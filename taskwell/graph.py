@@ -46,6 +46,7 @@ class State(TypedDict, total=False):
     messages: list[dict[str, str]]
     answers: list[dict[str, str]]
     fallback: bool
+    revisions: list[str]
 
 
 def parse_plan(text):
@@ -147,6 +148,42 @@ def prepare_custom(state, assignment):
     return {"current": step, "purchase_id": f"{state['run']}.{number}", "messages": messages}
 
 
+def prepare_revision(state, assignment, request):
+    """Checkpoint one follow-up using trusted saved answers, never an edited report."""
+    validate_assignment(request)
+    answers = state["answers"]
+    previous = state.get("revisions", [])
+    number = len(answers) + 1
+    if number > LIMIT or not answers or state["queue"]:
+        raise ReviewRequired()
+    title = f"Revision {len(previous) + 1}"
+    original = assignment or ASSIGNMENT
+    # Clear402 allows 6,000 history characters and a 500-character user message.
+    # Give the latest answer priority. Include earlier constraints and draft excerpts.
+    notes = "\n".join(previous)
+    context = ("Earlier requests:\n" + notes[-1200:] + "\n") if notes else ""
+    context += "Latest answer:\n"
+    room = 6000 - len(original)
+    latest = answers[-1]["answer"]
+    if len(latest) > room - len(context):
+        latest = latest[:room - len(context) - 14] + "\n[excerpt]"
+    context += latest
+    sections = answers[1:-1]
+    if sections and room - len(context) > 120:
+        size = (room - len(context)) // len(sections)
+        for entry in sections:
+            context += ("\n" + entry["step"] + ":\n" + entry["answer"])[:size]
+    instruction = ("Revise the deliverable per the request below. Return the complete updated "
+                   "answer in under 220 words. Preserve applicable constraints. No external actions.\n")
+    return {
+        "current": title, "queue": [title], "purchase_id": f"{state['run']}.{number}",
+        "revisions": [*previous, request],
+        "messages": [{"role": "user", "content": original},
+                     {"role": "assistant", "content": context},
+                     {"role": "user", "content": instruction + request}],
+    }
+
+
 def workflow(client, saver, assignment=None, stop=None):
     if assignment is not None:
         validate_assignment(assignment)
@@ -226,6 +263,23 @@ def safe_draft(text):
 
 
 def document(state, remaining, label, assignment=None):
+    requests = state.get("revisions", [])
+    if requests:
+        lines = ["# " + (assignment or "Community barbecue"),
+                 f"{label} · {len(state['answers'])} credits spent · {remaining} left"]
+        if assignment is None:
+            lines.extend([ASSIGNMENT, OUTDOOR_RULE])
+        versions = state["answers"][-len(requests):]
+        for request, entry in reversed(list(zip(requests, versions, strict=True))):
+            text = "".join(c for c in entry["answer"] if c.isprintable() or c == "\n")
+            lines.extend(["## " + entry["step"], "Requested change\n\n" + request,
+                          text if assignment else safe_draft(text)])
+        original = state["answers"][:-len(requests)]
+        lines.append("## Original answer")
+        for entry in (original[-1:] if assignment else original[1:]):
+            text = "".join(c for c in entry["answer"] if c.isprintable() or c == "\n")
+            lines.append(text if assignment else safe_draft(text))
+        return "\n\n".join(lines) + "\n"
     if assignment is not None:
         lines = ["# " + assignment, f"{label} · {len(state['answers'])} credits spent · {remaining} left"]
         if state.get("fallback"):

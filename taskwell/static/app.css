@@ -83,3 +83,7 @@ main{padding-inline:16px}
 #naming{max-width:none}
 .numbers span{font-size:12px}
 }
+
+#revision { margin-top: 20px; }
+#revision .actions { margin-top: 14px; }
+#change-count { white-space: nowrap; }

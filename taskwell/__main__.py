@@ -22,7 +22,10 @@ from cryptography.fernet import Fernet
 from langgraph.checkpoint.sqlite import SqliteSaver
 
 from .topup import aligned, top_up
-from .graph import ASSIGNMENT, LIMIT, POLICY, document, execute, safe_draft, validate_assignment, workflow
+from .graph import (
+    ASSIGNMENT, LIMIT, POLICY, document, execute, prepare_revision,
+    safe_draft, validate_assignment, workflow,
+)
 
 
 def private_dir(path):
@@ -92,14 +95,28 @@ class Status:
     recovery: PendingInfo | None = None
     drafts: str = field(default="", repr=False)
     synchronized: bool = True
+    revisions: tuple[str, ...] = ()
+
+    @property
+    def can_revise(self):
+        return self.can_continue and self.available > 0 and self.spent < LIMIT
+
+    @property
+    def revising(self):
+        return bool(self.revisions and not self.complete)
+
+    @property
+    def can_release(self):
+        return (not self.pending and (not self.revising or self.synchronized)
+                and bool(self.available or self.closed))
 
     @property
     def top_up_limit(self):
-        if self.closed or self.pending or not self.synchronized:
+        if self.closed or self.pending or self.revising or not self.synchronized:
             return 0
         if not self.complete and not self.available and not self.can_fund:
             return 0
-        # A completed assignment cannot buy more calls. Its change can fund the next one.
+        # Completed tasks allow full replenishment. Revisions still count toward LIMIT.
         return max(0, LIMIT - self.available - (0 if self.complete else self.spent))
 
     @property
@@ -159,6 +176,10 @@ def run_with_recovery(graph, config, run, client, report=console, stop=None):
                 time.sleep(delay)
             elif stop.wait(delay):
                 raise
+
+
+def revision_path(output, version):
+    return output.with_name(f"{output.stem}-revision-{version}.md") if version else output
 
 
 def command(args, report=console, stop=None, expected_run=None, expected_status=None):
@@ -225,7 +246,12 @@ def command(args, report=console, stop=None, expected_run=None, expected_status=
                 output = folder / f"result-{number}.md"
             recovery = pending_info(store, pending, values)
             complete = bool(values and not snapshot.next)
-            if args.action in ("inspect", "create", "next", "top-up", "status") or expected_status is not None:
+            base_output = output
+            revisions = tuple(values.get("revisions", ()))
+            output = revision_path(base_output, len(revisions))
+            if expected_status is not None or args.action in (
+                "inspect", "create", "next", "top-up", "status", "revise", "release"
+            ):
                 with store.transaction() as ledger:
                     synchronized = aligned(ledger, run, spent) and (not values or values.get("run") == run)
                 can_fund = not (closed.exists() or complete or pending or remaining or
@@ -235,10 +261,19 @@ def command(args, report=console, stop=None, expected_run=None, expected_status=
                     closed.exists(), complete, can_fund,
                     tuple(a["step"] for a in values.get("answers", [])),
                     tuple(values.get("queue", ["Plan"])), output, number, recovery,
-                    draft_preview(values, assignment is not None) if recovery else "", synchronized,
+                    draft_preview(values, assignment is not None) if recovery else "", synchronized, revisions,
                 )
                 if expected_status is not None and current != expected_status:
                     raise SystemExit("Run changed. Review the updated balance before continuing.")
+                if args.action == "revise":
+                    if not current.can_revise or expected_status is None:
+                        raise SystemExit("Reopen a completed, funded assignment below the ten-credit cap.")
+                    output = revision_path(base_output, len(revisions) + 1)
+                    if output.exists() or output.is_symlink():
+                        raise ReviewRequired()
+                    update = prepare_revision(values, assignment, args.assignment)
+                    # Same thread, same purchase node, one approved call. Persist before payment.
+                    graph.update_state(config, update, as_node="prepare")
                 if args.action == "top-up":
                     if not current.top_up_limit:
                         raise SystemExit("Top Up unavailable. Check the balance, cap and recovery status.")
@@ -274,6 +309,8 @@ def command(args, report=console, stop=None, expected_run=None, expected_status=
             if pending and pending != values.get("purchase_id"):
                 raise ReviewRequired()
             if args.action == "release":
+                if current.revising and not current.synchronized:
+                    raise SystemExit("Resume the saved revision before closing the balance.")
                 if pending or (not remaining and not closed.exists()):
                     raise SystemExit("No available change or payment pending.")
                 # Closing is final. Repeating release recovers the same bearer token.
@@ -282,7 +319,11 @@ def command(args, report=console, stop=None, expected_run=None, expected_status=
                 subprocess.run(["/usr/bin/pbcopy"], input=token.encode(), check=True)
                 report("Run closed. Change copied to clipboard. Import once in OakGate.")
                 return
-            if closed.exists() or remaining > LIMIT or (not complete and spent + remaining > LIMIT):
+            # A completed balance may have been replenished for the next assignment.
+            # Each approved revision adds only one call, even on replay.
+            if closed.exists() or remaining > LIMIT or (
+                not complete and not revisions and spent + remaining > LIMIT
+            ):
                 raise ReviewRequired()
             if args.action == "fund":
                 if pending or remaining or (values and snapshot.next and not (folder / "empty").exists()):
@@ -292,7 +333,7 @@ def command(args, report=console, stop=None, expected_run=None, expected_status=
                 client.fund(read_token(args.clipboard), amount=args.amount)
                 report(f"Loaded {client.remaining_credits} credits locally. Run separately to spend.")
                 return
-            if args.action != "run":
+            if args.action not in ("run", "revise"):
                 raise ValueError("Unknown action")
             if not values and not remaining:
                 raise FundingRequired()
@@ -326,6 +367,7 @@ def main():
     add = commands.add_parser("top-up", help="add a compatible token to an existing working balance")
     add.add_argument("--amount", required=True, type=int, help="exact number of credits to add")
     add.add_argument("--clipboard", action="store_true", help="read one token from the Mac clipboard")
+    commands.add_parser("revise", help="request a one-credit revision of the latest completed task")
     commands.add_parser("next", help="save another assignment against this completed balance")
     commands.add_parser("run", help="start or resume the paid assignment")
     commands.add_parser("status", help="show local checkpoint and available credits")
@@ -334,15 +376,23 @@ def main():
     if not re.fullmatch("[a-zA-Z0-9_-]{1,48}", args.name):
         parser.error("Invalid run name")
     try:
-        if args.action == "next":
+        if args.action in ("next", "revise"):
             previous = command(argparse.Namespace(action="inspect", name=args.name))
             if not previous.can_continue:
                 parser.error("Open a completed assignment with an available report and an open balance.")
-            args.assignment = input("Next assignment (no tokens): ").strip()
+            revising = args.action == "revise"
+            if revising and not previous.can_revise:
+                parser.error("Revisions require a credit and count toward the ten-credit assignment cap.")
+            args.assignment = input("Requested change: " if revising else "Next assignment (no tokens): ").strip()
             try:
                 validate_assignment(args.assignment)
             except ValueError as exc:
                 parser.error(str(exc))
+            if revising:
+                print(f"Assignment {previous.number} · {previous.assignment}")
+                if input("Send this task, prior work and request to the model for 1 credit? [y/N] ").lower() != "y":
+                    return
+                return command(args, expected_run=previous.run, expected_status=previous)
             saved = command(args, expected_run=previous.run, expected_status=previous)
             print(f"Assignment {saved.number} saved. {saved.available} credits available. Run separately to spend.")
         else:

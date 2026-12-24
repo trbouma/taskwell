@@ -108,6 +108,38 @@ poetry run taskwell
    to the Mac clipboard. Import it once in OakGate. **Re-copy** retrieves
    the same bearer token.
 
+### Revise a completed assignment
+
+Open a balance with a completed report in the browser or terminal console.
+Choose **Revise**, enter one line of up to 320 characters and review the
+charge. For example, after receiving a business plan, ask for a follow-up.
+
+> Keep the startup budget fixed. Show how many coffees per day we would
+> need to sell if the monthly rent increased by $500. State your assumptions.
+
+Each confirmed revision costs **one Inference Credit**. Taskwell asks for
+an updated answer in one call. It keeps the original assignment, the latest
+answer and as much earlier context as fits the service limits. Long drafts
+and older requests may be shortened. Changes you make directly to a Markdown
+file do not enter the conversation.
+
+- Each revision counts toward the original ten-credit assignment cap.
+  If five credits went to the initial report, at most five revisions remain.
+  **Top Up** adds funds without resetting the cap.
+- The newest report includes the requests and responses, newest first,
+  followed by the original answer. Earlier files remain intact. For example,
+  `result-2.md` gains a sibling named `result-2-revision-1.md`.
+- **Resume** retries an interrupted revision with its saved purchase ID.
+  Avoid submitting the same change as a new request.
+- **Next task** starts a separate assignment and resets its context.
+  Request any revisions to the current task before moving on.
+
+The CLI also prompts for a change and confirmation.
+
+```sh
+poetry run python -m taskwell --name book-fair revise
+```
+
 ### Reuse a working balance
 
 For example, if your first task spends four of ten credits, the next

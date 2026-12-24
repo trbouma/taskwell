@@ -47,7 +47,9 @@ def display(name, state):
                 steps=state.steps, queue=state.queue, report=report, drafts=state.drafts,
                 guidance=recovery.guidance if recovery else "",
                 locked=recovery.locked if recovery else 0, run=runnable,
-                release=not state.pending and bool(state.available or state.closed),
+                release=state.can_release, revise=state.can_revise,
+                revision=len(state.revisions), revising=state.revising,
+                request=state.revisions[-1] if state.revising else "",
                 next=state.can_continue)
 
 
@@ -83,13 +85,14 @@ class Workspace:
 
     def perform(self, args, previous):
         try:
-            result = command(args, self.update if args.action == "run" else lambda _: None,
+            result = command(args, self.update if args.action in ("run", "revise") else lambda _: None,
                              self.stop, previous.run if previous else None, previous)
             if args.action in ("create", "next"):
                 self.name = args.name
                 self.view = display(args.name, result)
                 self.status = result
             return {
+                "revise": "Revision saved. The previous report is unchanged.",
                 "run": "Assignment complete. Your report is saved locally.",
                 "create": "Saved locally. Top up to start work.",
                 "next": "Assignment saved. Review it before starting.",
@@ -146,7 +149,7 @@ class Workspace:
             args = argparse.Namespace(action=action, name=name, clipboard=True)
             if action == "create" and (previous or name.lower().startswith(("cashua", "cashub"))):
                 raise ValueError("name")
-            if action in ("next", "create"):
+            if action in ("next", "create", "revise"):
                 args.assignment = data.get("assignment")
                 if not isinstance(args.assignment, str):
                     raise ValueError("assignment")
@@ -158,7 +161,7 @@ class Workspace:
                     args.amount = data.get("amount")
                     if type(args.amount) is not int or not 1 <= args.amount <= previous.top_up_limit:
                         raise ValueError("amount")
-                elif action not in ("next", "run", "release") or not self.view[action]:
+                elif action not in ("next", "run", "release", "revise") or not self.view[action]:
                     raise ValueError("action")
                 if action != "next" and data.get("confirmed") is not True:
                     raise ValueError("confirmation")
@@ -167,7 +170,7 @@ class Workspace:
             self.progress = []
             if action in ("open", "new"):
                 self.refresh(name if action == "open" else "")
-            elif action == "run":
+            elif action in ("run", "revise"):
                 self.running = True
                 self.stop.clear()
                 self.worker = threading.Thread(target=self.run, args=(args, previous), daemon=False)

@@ -59,7 +59,8 @@ function render() {
   text("#assignment", s.assignment);
   for (const k of ["available", "spent", "locked"])
     text("#" + k, state.busy ? "…" : s[k]);
-  for (const k of ["run", "release", "next"]) show("#" + k, !state.busy && s[k]);
+  for (const k of ["run", "release", "next", "revise"]) show("#" + k, !state.busy && s[k]);
+  show("#revision", false);
   show("#top", !state.busy && s.limit);
   show("#pause", state.busy);
   show("#refresh", !state.busy);
@@ -68,11 +69,15 @@ function render() {
   text("#guide", state.busy ? "Leave the server running. Pause stops before the next purchase." :
     s.guidance || (s.closed ? "This balance is closed. Re-copy retrieves the same token." :
     "10-credit assignment cap. " + (s.limit ? "You can add up to " + s.limit + " credits. " : "") +
-    (s.complete ? "Next task reuses the balance." : "Only Run or Resume can spend credits.")));
+    (s.revising ? "Resume the saved revision." :
+      s.complete && s.spent >= 10 ? "Revision limit reached. Next task starts a new assignment." :
+      s.complete && !s.available ? "Top up to revise this assignment." :
+      s.complete ? "Revise this report or start a separate task." : "Only Run or Resume can spend credits.")));
   const list = $("#steps");
   list.replaceChildren();
   const entries = state.busy ? ["Working on your assignment…", ...state.progress] :
     [...s.steps.map(x => "✓  " + x), ...s.queue.map(x => "○  " + x)];
+  if (s.revising) entries.push("Requested change · " + s.request);
   for (const line of entries) {
     const li = document.createElement("li");
     li.textContent = line;
@@ -80,7 +85,7 @@ function render() {
   }
   show("#track", !s.complete || state.busy);
   show("article", !state.busy && (s.report || s.drafts));
-  text("#report-title", s.report ? "Saved report" : "Partial work · unreviewed drafts");
+  text("#report-title", s.report ? (s.revision ? "Saved report · Revision " + s.revision : "Saved report") : "Partial work · unreviewed drafts");
   text("#report", s.report || s.drafts);
 }
 async function send(action, fields = {}) {
@@ -126,6 +131,28 @@ $("#compose").onsubmit = event => {
 };
 $("#new").onclick = () => send("new");
 $("#refresh").onclick = () => send("open");
+function countChange() {
+  const value = $("#change").value.trim();
+  const size = [...value].length;
+  text("#change-count", size + " / 320");
+  $("#change").setCustomValidity(!size || size > 320 || /[\r\n]|cashu[ab]/i.test(value)
+    ? "Use one line of 1–320 characters without tokens." : "");
+}
+$("#change").oninput = countChange;
+$("#revise").onclick = () => {
+  $("#revision").reset();
+  show("#revision", true);
+  countChange();
+  $("#change").focus();
+};
+$("#discard").onclick = () => show("#revision", false);
+$("#revision").onsubmit = event => {
+  event.preventDefault();
+  const s = state.selected;
+  ask("revise", "Revision " + (s.revision + 1) + " · 1 credit",
+    "“" + $("#change").value.trim() + "” Send this request and context from your assignment to Clear402 and the model provider? Your balance will go from " +
+    s.available + " to " + (s.available - 1) + ". The previous report stays saved.", "Spend 1 credit");
+};
 $("#next").onclick = () => edit(true);
 $("#cancel-next").onclick = render;
 $("#pause").onclick = () => send("pause");
@@ -164,6 +191,7 @@ $("#confirm").onsubmit = event => {
   event.preventDefault();
   dialog.close();
   const fields = {confirmed:true};
+  if (confirmation === "revise") fields.assignment = $("#change").value.trim();
   if (confirmation === "top-up") fields.amount = Number($("#amount").value);
   send(confirmation, fields);
 };

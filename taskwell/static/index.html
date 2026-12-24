@@ -53,11 +53,18 @@
 </div>
 <div class="actions">
 <button id="run" class="primary">Run assignment</button><button id="pause">Pause</button>
-<button id="next" class="primary">Next task</button>
+<button id="revise" class="primary">Revise · 1 credit</button>
+<button id="next">Next task</button>
 <button id="top">Top Up</button><button id="release">Cash out</button>
 </div>
 <p id="guide"></p>
 </div>
+<form id="revision" class="paper" autocomplete="off" hidden>
+<label for="change">What would you like changed?</label>
+<textarea id="change" rows="3" placeholder="Keep the menu, cut the budget to $200 and explain the trade-offs." required></textarea>
+<div class="row"><small>One line. Keep tokens and private details out.</small><small id="change-count"></small></div>
+<div class="actions"><button class="primary">Review request</button><button type="button" id="discard">Cancel</button></div>
+</form>
 <div id="track"><h3>Work plan</h3><ol id="steps"></ol></div>
 <article class="paper" hidden><h3 id="report-title"></h3><div id="report"></div></article>
 </section>

@@ -92,6 +92,19 @@ Choose **Top Up** to add credits from OakGate without first cashing out.
 With one credit left after a task, you can add up to nine for the next
 one. The console shows the new balance before you confirm.
 
+## Ask for a revision
+
+Suppose the community supper budget drops to $200. Open the finished
+report and choose **Revise**.
+
+> Keep the vegetarian menu. Bring the cost under $200 and explain what
+> you changed.
+
+Review the request and approve **one credit** for the updated answer.
+The original report stays saved. You can refine the new version again
+while you have credits and room under the ten-credit assignment cap.
+Choose **Next task** when you want to start something different.
+
 ## One balance, two assignments
 
 In a live test, a weekend plan used four credits. We chose **Next task**

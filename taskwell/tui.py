@@ -39,19 +39,23 @@ class Confirm(ModalScreen[bool]):
 class NextTask(ModalScreen[str]):
     BINDINGS = [("escape", "cancel", "Cancel")]
 
-    def __init__(self, status):
+    def __init__(self, status, revision=False):
         super().__init__()
+        self.revision = revision
         self.previous = status
 
     def compose(self) -> ComposeResult:
         with Vertical(id="dialog"):
-            yield Static(f"Assignment {self.previous.number + 1}   ·   "
-                         f"{self.previous.available} credits available")
-            yield Input(placeholder=f"Next assignment (up to {MAX_ASSIGNMENT} characters)", id="task")
-            yield Static("Save for free. Run separately to spend.", id="feedback")
+            title = (f"Revise assignment {self.previous.number}" if self.revision else
+                     f"Assignment {self.previous.number + 1}")
+            yield Static(f"{title}   ·   {self.previous.available} credits available")
+            prompt = "What should change?" if self.revision else "Next assignment"
+            yield Input(placeholder=f"{prompt} (up to {MAX_ASSIGNMENT} characters)", id="task")
+            yield Static("Review before spending 1 credit." if self.revision else
+                         "Save for free. Run separately to spend.", id="feedback")
             with Horizontal():
                 yield Button("Cancel", id="cancel")
-                yield Button("Save", id="save-task", variant="success")
+                yield Button("Review" if self.revision else "Save", id="save-task", variant="success")
 
     def action_cancel(self):
         self.dismiss("")
@@ -111,6 +115,7 @@ class Taskwell(App):
             with Horizontal():
                 yield Input(placeholder="What should the agent work on?", id="assignment")
                 yield Button("Save", id="create", variant="success")
+                yield Button("Revise · 1 credit", id="revise", variant="success")
             yield Static(id="balance")
             with Horizontal():
                 yield Input("10", type="integer", id="amount", tooltip="Exact token value in Inference Credits")
@@ -153,16 +158,19 @@ class Taskwell(App):
         idle = not self.busy
         self.field("name").disabled = self.field("assignment").disabled = bool(s) or self.busy
         self.field("amount").disabled = not (idle and s and s.top_up_limit)
+        self.query_one("#create", Button).display = not s
+        self.query_one("#revise", Button).display = bool(s and s.complete)
         enabled = {
+            "revise": idle and s and s.can_revise,
             "next": idle and s and s.can_continue,
             "new": idle, "inspect": idle, "create": idle and not s,
             "fund": idle and s and s.top_up_limit,
             "run": idle and s and not s.closed and not s.can_fund and
                    (not s.recovery or s.recovery.stage != "review") and
                    (not s.complete or not s.output.exists()),
-            "pause": self.busy and self.operation == "run" and not self.stop.is_set(),
+            "pause": self.busy and self.operation in ("run", "revise") and not self.stop.is_set(),
             "view": idle and s and (s.drafts or (s.complete and s.output.is_file())),
-            "release": idle and s and not s.pending and (s.available or s.closed),
+            "release": idle and s and s.can_release,
         }
         for key, active in enabled.items():
             self.query_one("#" + key, Button).disabled = not active
@@ -179,7 +187,7 @@ class Taskwell(App):
             if s.recovery:
                 balance = (f"Task {s.number}  /  {s.spent} saved steps  /  "
                            f"{s.recovery.locked} locked  /  {s.available} available")
-        if self.busy and self.operation == "run":
+        if self.busy and self.operation in ("run", "revise"):
             balance = "Running   /   1 credit per call   /   10 credit cap"
         self.query_one("#balance", Static).update(balance)
 
@@ -211,6 +219,17 @@ class Taskwell(App):
             return self.say("Use a balance name here. Only Top Up reads the clipboard.")
         args = Namespace(action=action, name=name, clipboard=True)
         s = self.state
+        if action == "revise":
+            def review(request):
+                if not request:
+                    return
+                args.assignment = request
+                message = (f"“{request}”\n\nSend this change and assignment context to Clear402 and "
+                           f"the model provider? Spend 1 credit and keep {s.available - 1}. "
+                           "Your previous report stays saved.")
+                self.push_screen(Confirm(message, "Spend 1 credit"),
+                                 lambda ok: self.start_operation(args) if ok else None)
+            return self.push_screen(NextTask(s, revision=True), review)
         if action == "next":
             def save_next(task):
                 if task:
@@ -265,8 +284,12 @@ class Taskwell(App):
         try:
             self.show_text(self.state.output.read_text(encoding="utf-8"))
             self.query_one("#log").focus()
-            self.say(f"{self.state.output.name}  ·  Next task keeps your balance. New starts a separate one."
-                     if self.state.can_continue else str(self.state.output))
+            if self.state.can_continue and self.state.spent >= LIMIT:
+                self.say("Ten-credit task cap reached. Choose Next task for a new assignment.")
+            elif self.state.can_continue and not self.state.available:
+                self.say("Top up to revise this report or start another assignment.")
+            else:
+                self.say(str(self.state.output))
         except (OSError, UnicodeError):
             self.say("Report unavailable. Open the run again to check its state.")
 
@@ -276,7 +299,7 @@ class Taskwell(App):
         self.stop.clear()
         self.controls()
         self.say("Working…")
-        if args.action == "run":
+        if args.action in ("run", "revise"):
             self.lines = [self.state.assignment, ""]
             self.lines.extend(f"✓  {step}" for step in self.state.steps)
             self.show_text("\n".join(self.lines))
@@ -284,7 +307,7 @@ class Taskwell(App):
 
     def progress(self, message):
         self.say(message)
-        if self.operation == "run":
+        if self.operation in ("run", "revise"):
             self.lines.append(message)
             self.show_text("\n".join(self.lines))
             self.query_one("#log").scroll_end(animate=False)
@@ -331,6 +354,8 @@ class Taskwell(App):
         self.lines = [status.assignment, ""]
         self.lines.extend(f"✓  {step}" for step in status.steps)
         self.lines.extend(f"·  {step}" for step in status.queue)
+        if status.revising:
+            self.lines.append("Requested change · " + status.revisions[-1])
         self.show_text("\n".join(self.lines))
         if status.recovery:
             info = status.recovery

@@ -112,3 +112,21 @@ class Browser(SimulatedGateway, unittest.TestCase):
         self.server.workspace.worker.join(5)
         self.assertEqual(len(self.calls), 4)
         self.assertTrue(self.post("state")["selected"]["complete"])
+
+    def test_revision_confirmation_and_stale_tab(self):
+        self.left = 6
+        self.post("create", assignment="Plan a fair.")
+        with patch("taskwell.__main__.read_token", return_value=token(6)):
+            self.post("top-up", amount=6, confirmed=True)
+        self.post("run", confirmed=True)
+        self.server.workspace.worker.join(5)
+        self.assertTrue(self.post("state")["selected"]["revise"])
+        old = self.version
+        self.post("revise", assignment="Shorter", expect=409)
+        self.post("revise", assignment=token(1), confirmed=True, expect=409)
+        self.post("revise", assignment="Shorter", confirmed=True)
+        self.server.workspace.worker.join(5)
+        self.post("revise", assignment="Shorter", confirmed=True, version=old, expect=409)
+        result = self.post("state")["selected"]
+        self.assertIn("Shorter", result["report"])
+        self.assertEqual((result["revision"], result["available"], len(self.calls)), (1, 1, 5))
