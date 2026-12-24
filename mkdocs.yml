@@ -52,8 +52,10 @@ nav:
   - Home: index.md
   - "001 · Funded Agents": milestone-001.md
   - "002 · Taskwell in Action": milestone-002.md
+  - "003 · Prepaid Work": milestone-003.md
   - A funded task: funded-task.md
-  - Technical briefs:
+  - Repository briefs:
       - "001 · Architecture": 001-funded-agent-harness-architecture.md
       - "002 · Taskwell in Action": 002-taskwell-in-action.md
+      - "003 · Prepaid Knowledge Work and Sponsored Intelligence": 003-prepaid-knowledge-work-and-sponsored-intelligence.md
   - Mainstay family: https://mainstay.safebox.dev/product-family/

@@ -7,7 +7,11 @@ from mkdocs.structure.files import File
 
 def on_files(files, config):
     docs = Path(config["docs_dir"]).parent / "docs"
-    for name in ("001-funded-agent-harness-architecture.md", "002-taskwell-in-action.md"):
+    for name in (
+        "001-funded-agent-harness-architecture.md",
+        "002-taskwell-in-action.md",
+        "003-prepaid-knowledge-work-and-sponsored-intelligence.md",
+    ):
         brief = docs / name
         content = brief.read_text(encoding="utf-8").replace("](../website/", "](")
         files.append(File.generated(config, brief.name, content=content))

@@ -17,6 +17,11 @@ for an answer, keep the change and pause when its allowance runs out.
 balance through two assignments and a recovered final payment. Nine calls
 settled and one credit remained.
 
+[003 — Prepaid Knowledge Work and Sponsored Intelligence](docs/003-prepaid-knowledge-work-and-sponsored-intelligence.md)
+sets out Taskwell’s focus on everyday writing and planning. The
+[visitor overview](website/milestone-003.md) follows a volunteer who could
+use a neighbourhood association’s credits to plan a repair café.
+
 ## What can I try?
 
 The [homepage](website/index.md) includes a browser simulation. Give an
@@ -231,7 +236,7 @@ poetry run mkdocs serve
 
 Open [the local preview](http://127.0.0.1:8000/). Visitor pages live in
 `website/`. The build includes the milestone briefs from
-`docs/` so the website and repository share the same technical record.
+`docs/` so the website and repository share the same set of briefs.
 
 ## Publication
 

@@ -53,3 +53,8 @@ earlier steps and finished the business plan.
 
 [Read the full milestone](002-taskwell-in-action.md){ .md-button .md-button--primary }
 [Try the terminal console](https://github.com/trbouma/taskwell#run-the-terminal-console){ .md-button }
+
+## Who else could fund an assignment?
+
+[Explore a proposed community pilot](milestone-003.md) where an association
+provides the credits and volunteers choose their own tasks.

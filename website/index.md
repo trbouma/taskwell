@@ -13,7 +13,7 @@ hide:
 
 **How much can an agent spend?** Give it two credits and it can buy two one-credit answers. The rest of your wallet stays out of reach.
 
-Taskwell is a prototype for running AI tasks with a budget you control.
+Taskwell is a prepaid AI work assistant for small businesses, community groups and independent professionals. Give it a writing or planning assignment and decide how much to spend.
 
 [Explore Funded Agents](milestone-001.md){ .md-button .md-button--primary }
 [Taskwell in Action](milestone-002.md){ .md-button }
@@ -80,6 +80,15 @@ purchase. Both reports were complete with one credit left.
 
 [See how Taskwell recovered the payment](milestone-002.md){ .md-button }
 [Walk through the garden example](funded-task.md){ .md-button }
+
+## Who pays for the work?
+
+You can fund your own assignment, or someone else can give you an
+allowance. Imagine a neighbourhood association helping volunteers plan
+events. Each organizer chooses the work while the association decides
+how many credits to distribute.
+
+[Explore prepaid work and sponsored intelligence](milestone-003.md){ .md-button }
 
 ## Where Taskwell fits
 
