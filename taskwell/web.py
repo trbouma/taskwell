@@ -9,6 +9,8 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from markdown_it import MarkdownIt
+
 from clear402_agent import FundingRequired, PaymentPending, PolicyError, ReviewRequired, StoreError
 
 from .__main__ import command
@@ -32,6 +34,21 @@ def balances():
                   and not p.is_symlink() and (p / "run").is_file())
 
 
+def render_report(source):
+    """Render model text locally without active HTML, remote media or links."""
+    parser = (MarkdownIt("commonmark", {"html": False, "maxNesting": 32})
+              .enable(["table", "strikethrough"])
+              .disable(["link", "image", "autolink", "reference"]))
+    tokens = parser.parse(source)
+    # The local app blocks inline styles. Preserve Markdown table alignment via CSS.
+    for token in tokens:
+        if token.type in ("th_open", "td_open"):
+            style = token.attrs.pop("style", "")
+            if style in ("text-align:right", "text-align:center"):
+                token.attrSet("class", style.replace(":", "-"))
+    return parser.renderer.render(tokens, parser.options, {})
+
+
 def display(name, state):
     """Allowlist browser fields. Keep all SDK and clipboard data in Python."""
     report = ""
@@ -45,6 +62,7 @@ def display(name, state):
                 spent=state.spent, available=state.available, limit=state.top_up_limit,
                 complete=state.complete, closed=state.closed, pending=state.pending,
                 steps=state.steps, queue=state.queue, report=report, drafts=state.drafts,
+                formatted=render_report(report or state.drafts),
                 guidance=recovery.guidance if recovery else "",
                 locked=recovery.locked if recovery else 0, run=runnable,
                 release=state.can_release, revise=state.can_revise,

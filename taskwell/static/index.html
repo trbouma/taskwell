@@ -66,7 +66,13 @@
 <div class="actions"><button class="primary">Review request</button><button type="button" id="discard">Cancel</button></div>
 </form>
 <div id="track"><h3>Work plan</h3><ol id="steps"></ol></div>
-<article class="paper" hidden><h3 id="report-title"></h3><div id="report"></div></article>
+<article class="paper" hidden>
+<div class="row report-bar">
+<h3 id="report-title"></h3>
+<button id="source" aria-controls="report" aria-pressed="false">Show Markdown</button>
+</div>
+<div id="report"></div>
+</article>
 </section>
 </main>
 <dialog aria-labelledby="dialog-title">

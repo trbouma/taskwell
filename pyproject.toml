@@ -16,6 +16,7 @@ langgraph-checkpoint-sqlite = ">=3,<4"
 cryptography = ">=49,<51"
 cbor2 = ">=5.6.5,<6"
 textual = "^8.2.8"
+markdown-it-py = ">=4.4,<5"
 
 [tool.poetry.group.docs]
 optional = true

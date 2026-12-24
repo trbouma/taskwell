@@ -86,8 +86,20 @@ function render() {
   show("#track", !s.complete || state.busy);
   show("article", !state.busy && (s.report || s.drafts));
   text("#report-title", s.report ? (s.revision ? "Saved report · Revision " + s.revision : "Saved report") : "Partial work · unreviewed drafts");
-  text("#report", s.report || s.drafts);
+  displayReport(false);
 }
+function displayReport(raw) {
+  const s = state.selected;
+  const report = $("#report");
+  report.classList.toggle("raw", raw);
+  $("#source").setAttribute("aria-pressed", String(raw));
+  text("#source", raw ? "Show formatted" : "Show Markdown");
+  // Only the restricted server renderer produces markup. Source is always text.
+  if (raw) report.textContent = s.report || s.drafts;
+  else report.innerHTML = s.formatted;
+}
+$("#source").onclick = () => displayReport(!$("#report").classList.contains("raw"));
+
 async function send(action, fields = {}) {
   if (sending) return;
   sending = true;

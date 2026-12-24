@@ -6,7 +6,7 @@ from http.client import HTTPConnection
 from unittest.mock import patch
 
 from taskwell.__main__ import command
-from taskwell.web import LocalServer
+from taskwell.web import LocalServer, render_report
 from test_barbecue import SimulatedGateway, token
 
 
@@ -49,6 +49,17 @@ class Browser(SimulatedGateway, unittest.TestCase):
             read.assert_not_called()
         self.assertFalse(self.calls)
 
+    def test_render_inactive_markdown(self):
+        source = ("# Coffee shop\n\n1. **Rent**\n\n|Item|Monthly|\n|---|---:|\n|Rent|$3,500|\n\n"
+                  "<script>alert(1)</script>\n\n![photo](https://example.org/photo)\n"
+                  "[link](https://example.org)\n\n<https://example.org>")
+        html = render_report(source)
+        for part in ("<h1>Coffee shop</h1>", "<ol>", "<strong>Rent</strong>",
+                     "<table>", 'class="text-align-right">$3,500', "&lt;script&gt;"):
+            self.assertIn(part, html)
+        for part in ("<script", "<img", "<a ", "style="):
+            self.assertNotIn(part, html)
+
     def test_shared_working_balance(self):
         self.left = 6
         self.plan = '["Menu","Costs"]'
@@ -64,6 +75,8 @@ class Browser(SimulatedGateway, unittest.TestCase):
         result = self.post("state")["selected"]
         self.assertTrue(result["complete"])
         self.assertIn("Final answer", result["report"])
+        self.assertIn("<h2>Final answer</h2>", result["formatted"])
+        self.assertIn("## Final answer", result["report"])
         self.assertEqual(result["available"], 2)
         self.assertEqual(len(self.calls), 4)
         self.post("next", assignment="Write an invitation.")

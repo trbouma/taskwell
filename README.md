@@ -61,6 +61,9 @@ only on `127.0.0.1`. Do not publish or forward that port.
   model provider receive the assignment and drafts.
 - Watch progress, **Pause** before the next call, or **Resume** the same
   purchase. The browser shows the saved report or available pending drafts.
+  Reports, revisions and drafts display formatted Markdown. Choose
+  **Show Markdown** to see the saved source. Switching views costs no
+  credits. Raw HTML, links and external images stay inactive.
   **Next task** reuses the change. **Cash out** closes the balance and
   copies the token to the Mac clipboard.
 - The web interface and terminal console share the same local files and
