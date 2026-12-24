@@ -29,7 +29,7 @@ def token(n, unit=P.unit):
                                "t": [{"i": bytes.fromhex(P.keyset), "p": proofs}]})
 
 
-class Barbecue(unittest.TestCase):
+class SimulatedGateway:
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -87,6 +87,8 @@ class Barbecue(unittest.TestCase):
         self.left = amount
         self.cli("fund", amount)
 
+
+class Barbecue(SimulatedGateway, unittest.TestCase):
     def test_replay_and_release(self):
         self.fund()
         self.assertIn("8 spent | 2 left", self.cli("run"))

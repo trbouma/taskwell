@@ -58,6 +58,15 @@ If the next answer costs more than the remaining balance, the agent pauses. Keep
 </div>
 </div>
 
+## Give it your own assignment
+
+Try the [Taskwell terminal console](https://github.com/trbouma/taskwell#run-the-terminal-console)
+on your Mac. Ask it to plan a book fair, draft a newsletter or compare
+two ideas. Save your assignment for free, then choose how many Inference
+Credits to give it. Once you confirm, the agent buys a plan, drafts and
+a final answer for three to six credits in total. You can pause between
+calls, return to the same task and take back the change.
+
 ## Where Taskwell fits
 
 [Mainstay](https://mainstay.safebox.dev/product-family/) brings together independent projects. [Clear](https://trbouma.github.io/clear/) issues credits. Clear402 accepts payment for AI services. [SmartThing](https://smartthing.safebox.dev/) shows how a physical device can buy a briefing from its own allowance. Taskwell applies that idea to software agents.

@@ -1,4 +1,4 @@
-"""Plan, buy and review a barbecue proposal. Only trusted code touches funds."""
+"""Plan and complete text assignments. Only trusted code touches funds."""
 import json
 import re
 from typing import TypedDict
@@ -93,8 +93,65 @@ def prepare(state):
     return {"current": step, "purchase_id": f"{state['run']}.{number}", "messages": messages}
 
 
-def workflow(client, saver):
+MAX_ASSIGNMENT = 320
+FINAL = "Final answer"
+
+
+class Paused(Exception):
+    """A stop requested before the next paid call."""
+
+
+def validate_assignment(text):
+    if not 1 <= len(text) <= MAX_ASSIGNMENT or not text.isprintable() or not text.strip():
+        raise ValueError("Enter a short, single-line assignment.")
+    if re.search("cashu[AB]", text, re.I):
+        raise ValueError("Keep tokens out of assignments.")
+
+
+def custom_plan(text):
+    try:
+        steps = json.loads(text.strip().removeprefix('```json').removesuffix('```'))
+        if (isinstance(steps, list) and 1 <= len(steps) <= 4
+                and all(isinstance(t, str) and 1 <= len(t) <= 72 and t.isprintable()
+                        and t.strip() == t and t.casefold() not in ("plan", FINAL.casefold())
+                        and not re.search("cashu[AB]", t, re.I) for t in steps)
+                and len(set(steps)) == len(steps)):
+            return steps, False
+    except (ValueError, RecursionError):
+        pass
+    return ["Outline the response", "Develop the key details"], True
+
+
+def prepare_custom(state, assignment):
+    number = len(state["answers"]) + 1
+    if number > LIMIT:
+        raise ReviewRequired("Run limit reached")
+    step = state["queue"][0]
+    if step == "Plan":
+        instruction = ("Plan the writing task. Return only a JSON array of 1 to 4 distinct "
+                       "short step titles (72 characters each at most). Final synthesis is separate.")
+    elif step == FINAL:
+        instruction = ("Deliver the complete answer using the drafts. Check consistency, flag "
+                       "uncertainty and omit planning commentary. Do not claim external actions.")
+    else:
+        instruction = f"Draft only this part in under 120 words: {step}. Text only. No external actions."
+    messages = []
+    sections = state["answers"][1:]
+    if sections:
+        context = "\n".join(a["step"] + "\n" + a["answer"][:1200] for a in sections)
+        messages = [{"role": "user", "content": assignment},
+                    {"role": "assistant", "content": context}]
+    messages.append({"role": "user", "content": assignment + "\n" + instruction})
+    return {"current": step, "purchase_id": f"{state['run']}.{number}", "messages": messages}
+
+
+def workflow(client, saver, assignment=None, stop=None):
+    if assignment is not None:
+        validate_assignment(assignment)
+
     def purchase(state):
+        if stop is not None and stop.is_set():
+            raise Paused()
         pid = state["purchase_id"]
         if client.pending_purchase_id not in (None, pid):
             raise ReviewRequired("Mismatched purchase")
@@ -110,6 +167,9 @@ def workflow(client, saver):
         return {"answers": state["answers"] + [answer], "queue": state["queue"][1:]}
 
     def schedule(state):
+        if assignment is not None:
+            groups, fallback = custom_plan(state["answers"][0]["answer"])
+            return {"queue": groups + [FINAL], "fallback": fallback}
         groups, fallback = parse_plan(state["answers"][0]["answer"])
         return {"queue": groups + [AUDIT], "fallback": fallback}
 
@@ -119,7 +179,8 @@ def workflow(client, saver):
         return "prepare" if state["queue"] else END
 
     graph = StateGraph(State)
-    graph.add_node("prepare", prepare)
+    graph.add_node("prepare", prepare if assignment is None else
+                   lambda state: prepare_custom(state, assignment))
     graph.add_node("purchase", purchase)
     graph.add_node("schedule", schedule)
     graph.add_edge(START, "prepare")
@@ -162,7 +223,15 @@ def safe_draft(text):
     return "\n".join(parts).strip()
 
 
-def document(state, remaining, label):
+def document(state, remaining, label, assignment=None):
+    if assignment is not None:
+        lines = ["# " + assignment, f"{label} · {len(state['answers'])} credits spent · {remaining} left"]
+        if state.get("fallback"):
+            lines.append("Used the default outline because the model plan was invalid.")
+        for entry in reversed(state["answers"][1:]):
+            text = "".join(c for c in entry["answer"] if c.isprintable() or c == "\n")
+            lines.extend(["## " + entry["step"], text])
+        return "\n\n".join(lines) + "\n"
     lines = ["# Community barbecue", ASSIGNMENT, f"{label} · {len(state['answers'])} credits spent · {remaining} left"]
     lines.append("**Model draft.** Verify all estimates, quantities and assignments. " + OUTDOOR_RULE)
     if state.get("fallback"):

@@ -1,1 +1,1 @@
-"""Taskwell community barbecue pilot."""
+"""Taskwell funded assignment harness."""

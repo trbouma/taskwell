@@ -2,7 +2,10 @@
 name = "taskwell"
 version = "0.1.0"
 description = "LangGraph funded agent prototype for Clear402"
-package-mode = false
+authors = ["Taskwell contributors"]
+
+[tool.poetry.scripts]
+taskwell = "taskwell.tui:main"
 
 [tool.poetry.dependencies]
 python = ">=3.12,<3.14"
@@ -10,6 +13,7 @@ langgraph = ">=1.0,<2"
 clear402-agent = {git = "https://github.com/trbouma/clear402.git", rev = "7b2b753ea3484909d1df3fe7e5bc35a0755ebec9", subdirectory = "sdk"}
 langgraph-checkpoint-sqlite = ">=3,<4"
 cryptography = ">=49,<51"
+textual = "^8.2.8"
 
 [tool.poetry.group.docs]
 optional = true

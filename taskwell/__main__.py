@@ -10,6 +10,7 @@ import sys
 import time
 import warnings
 from contextlib import closing
+from dataclasses import dataclass
 from getpass import GetPassWarning, getpass
 from pathlib import Path
 
@@ -20,7 +21,7 @@ from clear402_agent import (
 from cryptography.fernet import Fernet
 from langgraph.checkpoint.sqlite import SqliteSaver
 
-from .graph import LIMIT, POLICY, document, execute, workflow
+from .graph import ASSIGNMENT, LIMIT, POLICY, document, execute, validate_assignment, workflow
 
 
 def private_dir(path):
@@ -37,18 +38,41 @@ def read_token(clipboard):
         return getpass("Clear Brazil Inference Credit token (hidden): ").strip()
 
 
-def run_with_recovery(graph, config, run, client):
+@dataclass(frozen=True)
+class Status:
+    run: str
+    assignment: str
+    spent: int
+    available: int
+    pending: bool
+    closed: bool
+    complete: bool
+    can_fund: bool
+    steps: tuple[str, ...]
+    queue: tuple[str, ...]
+    output: Path
+
+
+def console(message):
+    print(message, flush=True)
+
+
+def run_with_recovery(graph, config, run, client, report=console):
     for delay in (3, 8, None):
         try:
-            return execute(graph, config, run, lambda msg: print(msg, flush=True))
+            return execute(graph, config, run, report)
         except PaymentPending:
             if delay is None or not client.pending_purchase_id:
                 raise
-            print(f"Payment pending. Resuming the same purchase in {delay}s.", flush=True)
+            report(f"Payment pending. Resuming the same purchase in {delay}s.")
             time.sleep(delay)
 
 
-def command(args):
+def command(args, report=console, stop=None, expected_run=None, expected_status=None):
+    if not re.fullmatch("[a-zA-Z0-9_-]{1,48}", args.name):
+        raise SystemExit("Use 1–48 letters, numbers, underscores or hyphens for the run name.")
+    if args.action == "create":
+        validate_assignment(args.assignment)
     home = Path.home()
     folder = home / ".taskwell" / args.name
     keys = home / ".config" / "taskwell"
@@ -56,7 +80,9 @@ def command(args):
     budget = folder / "budget.sqlite3"
     tasks = folder / "tasks.sqlite3"
     marker = folder / "run"
-    if args.action == "fund" and not folder.exists():
+    if args.action == "create" and folder.exists():
+        raise SystemExit("Name in use. Open that run or choose another name.")
+    if args.action in ("create", "fund") and expected_run is None and not folder.exists():
         private_dir(folder.parent)
         private_dir(keys)
         folder.mkdir(mode=0o700)
@@ -67,14 +93,24 @@ def command(args):
             os.fsync(out.fileno())
         EncryptedStore.create(budget, key)
         tasks.touch(exist_ok=False)
-        marker.write_text(secrets.token_hex(16))
+        identity = secrets.token_hex(16)
+        # Original markers contain only the run ID. Custom runs bind the task at creation.
+        if args.action == "create":
+            identity = "custom:" + identity + "\n" + args.assignment
+        marker.write_text(identity, encoding="utf-8")
     if not all(p.is_file() for p in (budget, keyfile, marker, tasks)):
         raise SystemExit("Missing run, key or journal. Use fund for a new run. Never replace lost state.")
     private_dir(folder)
     private_dir(keys)
-    with marker.open() as lock:
+    with marker.open(encoding="utf-8") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         run = lock.read()
+        assignment = None
+        if run.startswith("custom:"):
+            run, _, assignment = run[7:].partition("\n")
+            validate_assignment(assignment)
+        if expected_run is not None and run != expected_run:
+            raise ReviewRequired()
         if not re.fullmatch("[0-9a-f]{32}", run):
             raise ReviewRequired()
         store = EncryptedStore(budget, keyfile.read_bytes())
@@ -82,13 +118,26 @@ def command(args):
         config = {"configurable": {"thread_id": run}, "recursion_limit": 32}
         with closing(sqlite3.connect(tasks.as_uri() + "?mode=rw", uri=True,
                                      check_same_thread=False)) as db:
-            graph = workflow(client, SqliteSaver(db))
+            graph = workflow(client, SqliteSaver(db), assignment, stop)
             snapshot = graph.get_state(config)
             values = snapshot.values
             spent = len(values.get("answers", []))
             pending = client.pending_purchase_id
             remaining = client.remaining_credits
             closed = folder / "closed"
+            output = folder / ("result.md" if assignment else "barbecue.md")
+            if args.action in ("inspect", "create") or expected_status is not None:
+                complete = bool(values and not snapshot.next)
+                can_fund = not (closed.exists() or complete or pending or remaining or
+                                spent >= LIMIT or (values and not (folder / "empty").exists()))
+                current = Status(run, assignment or ASSIGNMENT, spent, remaining, bool(pending),
+                              closed.exists(), complete, can_fund,
+                              tuple(a["step"] for a in values.get("answers", [])),
+                              tuple(values.get("queue", ["Plan"])), output)
+                if expected_status is not None and current != expected_status:
+                    raise SystemExit("Run changed. Review the updated balance before continuing.")
+                if args.action in ("inspect", "create"):
+                    return current
             if args.action == "status":
                 print(f"Checkpointed charges: {spent} | Available: {remaining} | Pending: {bool(pending)}")
                 print("Closed" if closed.exists() else
@@ -104,7 +153,7 @@ def command(args):
                 closed.touch()
                 token = store.release(run)
                 subprocess.run(["/usr/bin/pbcopy"], input=token.encode(), check=True)
-                print("Run closed. Change copied to clipboard. Import once in OakGate.")
+                report("Run closed. Change copied to clipboard. Import once in OakGate.")
                 return
             if closed.exists() or spent + remaining > LIMIT:
                 raise ReviewRequired()
@@ -114,22 +163,23 @@ def command(args):
                 if (values and not snapshot.next) or not 1 <= args.amount <= LIMIT - spent:
                     raise SystemExit("Completed run or funding outside the ten-credit cap.")
                 client.fund(read_token(args.clipboard), amount=args.amount)
-                print(f"Loaded {client.remaining_credits} credits locally. Run separately to spend.")
+                report(f"Loaded {client.remaining_credits} credits locally. Run separately to spend.")
                 return
+            if args.action != "run":
+                raise ValueError("Unknown action")
             if not values and not remaining:
                 raise FundingRequired()
             empty = folder / "empty"
             empty.unlink(missing_ok=True)
             try:
-                state = run_with_recovery(graph, config, run, client)
+                state = run_with_recovery(graph, config, run, client, report)
             except FundingRequired:
                 empty.touch()
                 raise
             remaining = client.remaining_credits
-            report = document(state, remaining, "Mistral Small 3.2 via Clear402")
-            output = folder / "barbecue.md"
-            output.write_text(report, encoding="utf-8")
-            print(f"Complete | {len(state['answers'])} spent | {remaining} left | {output}")
+            rendered = document(state, remaining, "Mistral Small 3.2 via Clear402", assignment)
+            output.write_text(rendered, encoding="utf-8")
+            report(f"Complete | {len(state['answers'])} spent | {remaining} left | {output}")
 
 
 def main():

@@ -20,6 +20,45 @@ agent two credits to compare two garden proposals. Once it spends the
 second credit, you decide whether to fund the comparison. No real tokens
 or model calls are involved.
 
+## Run the terminal console
+
+On macOS with Python 3.12 or 3.13 and Poetry, run these commands from
+the repository root.
+
+```sh
+poetry install
+poetry run taskwell
+```
+
+1. Give the run a short name such as `book-fair`. Enter a single line of
+   up to 320 characters, for example *Plan a Saturday book fair for 40
+   neighbours with $300. Include a timetable and volunteer roles.*
+   **Save** locks the assignment to that name locally. Saving is free.
+2. Copy a Clear Brazil Inference Credits token from OakGate. Enter its
+   exact value (1–10) beside **Fund** and confirm the clipboard import.
+   Clear the clipboard afterwards. Keep the token out of the assignment.
+3. Confirm **Run** to send the task to Mistral Small 3.2 through Clear402.
+   One planning call, one to four drafts and a final answer cost **3–6
+   credits** at one credit per call. If the proposed steps are invalid,
+   Taskwell uses two drafting steps. The agent produces text only. It
+   cannot browse, open files, place orders or execute commands.
+4. **Pause** stops before the next call. **Quit** waits for active work
+   to reach a safe stopping point. Enter the same name and choose **Open**
+   to recover progress, then **Resume**. A pending payment must be
+   resumed promptly with its original journal. Only refill after Taskwell
+   reports an empty budget. The cumulative cap stays at ten credits.
+5. **View** shows the saved report at `~/.taskwell/<name>/result.md`.
+   Scroll with Page Up and Page Down. **New** clears the form and leaves
+   the previous run intact. Each run has its own funds. **Cash out**
+   permanently closes a run and copies its change to the Mac clipboard.
+   Import it once in OakGate. **Re-copy** returns the same bearer token.
+
+The console can open the original `barbecue` run by name. It retains its
+original workflow and report. The CLI commands below also work for saved
+custom runs. The run marker, checkpoints and reports include plaintext
+task data. Clear402 and the model provider see task text when you run it.
+Keep sensitive information out of the assignment.
+
 ## Community barbecue prototype
 
 The Python CLI runs a LangGraph workflow for a community barbecue for
@@ -42,7 +81,7 @@ Use Python 3.12 or 3.13 and Poetry on macOS. The offline tests use
 synthetic proofs and a simulated network behind the actual SDK.
 
 ```sh
-poetry install --with docs --no-root
+poetry install --with docs
 poetry run python -m unittest discover -s tests -v
 poetry run python -m taskwell --help
 ```

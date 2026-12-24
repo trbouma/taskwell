@@ -1,0 +1,292 @@
+"""Interactive, local Taskwell console. Only the shared runner handles money."""
+import os
+import threading
+from argparse import Namespace
+
+from clear402_agent import FundingRequired, PaymentPending, PolicyError, ReviewRequired, StoreError
+from textual import on, work
+from textual.app import App, ComposeResult
+from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.screen import ModalScreen
+from textual.widgets import Button, Input, Static
+
+from .__main__ import Status, command
+from .graph import LIMIT, MAX_ASSIGNMENT, Paused, validate_assignment
+
+
+class Confirm(ModalScreen[bool]):
+    BINDINGS = [("escape", "cancel", "Cancel")]
+
+    def __init__(self, message, label):
+        super().__init__()
+        self.message, self.label = message, label
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="dialog"):
+            yield Static(self.message, markup=False)
+            with Horizontal():
+                yield Button("Cancel", id="cancel")
+                yield Button(self.label, id="confirm", variant="success")
+
+    def action_cancel(self):
+        self.dismiss(False)
+
+    @on(Button.Pressed)
+    def choose(self, event):
+        self.dismiss(event.button.id == "confirm")
+
+
+class Taskwell(App):
+    TITLE = "Taskwell"
+    BINDINGS = [("ctrl+q", "quit", "Quit"), ("ctrl+c", "quit", "Quit")]
+    CSS = """
+    Screen { background: #0b1826; color: #deebf4; }
+    #brand { background: #153247; color: #69e0c1; text-style: bold; padding: 0 1; }
+    #body { padding: 0 1; }
+    Horizontal { height: 3; }
+    Button { min-width: 8; margin-left: 1; background: #234159; }
+    Button:focus { text-style: bold underline; }
+    Input { width: 1fr; background: #14293c; border: tall #34546b; }
+    Input:focus { border: tall #69e0c1; }
+    #amount { width: 9; }
+    #balance { color: #ffc86a; text-style: bold; }
+    #status { color: #69e0c1; }
+    #log { height: 1fr; min-height: 4; border: round #34546b; padding: 0 1; }
+    #hint { color: #b6ccda; }
+    #dialog { background: #14293c; width: 66; max-width: 96%; height: auto;
+              padding: 1 2; border: round #69e0c1; }
+    #dialog Horizontal { margin-top: 1; align-horizontal: right; }
+    Confirm { align: center middle; background: #000000 60%; }
+    """
+    state: Status | None = None
+    busy = False
+    leaving = False
+
+    def compose(self) -> ComposeResult:
+        yield Static("TASKWELL   /   Mistral Small 3.2   ·   Clear402   ·   1 credit per call", id="brand")
+        with VerticalScroll(id="body"):
+            with Horizontal():
+                yield Input(placeholder="Run name  ·  e.g. picnic", id="name", max_length=48)
+                yield Button("Open", id="inspect")
+                yield Button("New", id="new")
+                yield Button("Quit", id="quit")
+            yield Static(f"Assignment  ·  up to {MAX_ASSIGNMENT} characters  ·  text only", id="hint")
+            with Horizontal():
+                yield Input(placeholder="What should the agent work on?", id="assignment")
+                yield Button("Save", id="create", variant="success")
+            yield Static(id="balance")
+            with Horizontal():
+                yield Input("10", type="integer", id="amount", tooltip="Exact token value in Inference Credits")
+                yield Button("Fund", id="fund")
+                yield Button("Run", id="run", variant="success")
+                yield Button("Pause", id="pause")
+                yield Button("View", id="view")
+                yield Button("Cash out", id="release")
+            yield Static(id="status", markup=False)
+            with VerticalScroll(id="log"):
+                yield Static(id="text", markup=False)
+        yield Static(" Tab  Move   ·   Enter  Select   ·   PgUp/PgDn  Scroll report   ·   Ctrl+Q  Quit")
+
+    def on_mount(self):
+        self.stop = threading.Event()
+        self.reset_draft()
+
+    def field(self, key):
+        return self.query_one("#" + key, Input)
+
+    def say(self, message):
+        self.query_one("#status", Static).update(message)
+
+    def show_text(self, message):
+        self.query_one("#text", Static).update(message)
+        self.query_one("#log").scroll_home(animate=False)
+
+    def reset_draft(self):
+        self.state = None
+        self.field("name").value = self.field("assignment").value = ""
+        self.controls()
+        self.field("name").focus()
+        self.say("Name a new run and save an assignment, or enter an existing name and open it.")
+        self.show_text("Save locally for free. Fund from the Mac clipboard with Clear Brazil Inference Credits.\n\n"
+                       "Run buys a plan, 1–4 drafts and a final answer. Maximum 10 credits per run. "
+                       "Taskwell produces text only. Keep tokens and private information out of your assignment.")
+
+    def controls(self):
+        s = self.state
+        idle = not self.busy
+        self.field("name").disabled = self.field("assignment").disabled = bool(s) or self.busy
+        self.field("amount").disabled = not (idle and s and s.can_fund)
+        enabled = {
+            "new": idle, "inspect": idle, "create": idle and not s,
+            "fund": idle and s and s.can_fund,
+            "run": idle and s and not s.closed and not s.can_fund and
+                   (not s.complete or not s.output.exists()),
+            "pause": self.busy and self.operation == "run" and not self.stop.is_set(),
+            "view": idle and s and s.complete and s.output.is_file(),
+            "release": idle and s and not s.pending and (s.available or s.closed),
+        }
+        for key, active in enabled.items():
+            self.query_one("#" + key, Button).disabled = not active
+        self.query_one("#run", Button).label = ("Rebuild" if s and s.complete else
+                                                "Resume" if s and (s.spent or s.pending) else "Run")
+        self.query_one("#release", Button).label = "Re-copy" if s and s.closed else "Cash out"
+        balance = "Allowance  ·  10 credit cap  /  Enter the exact token value below"
+        if s:
+            flag = "Closed" if s.closed else "Pending" if s.pending else "Complete" if s.complete else "Open"
+            balance = f"{flag}   /   {s.spent} spent   /   {s.available} available   /   10 credit cap"
+        if self.busy and self.operation == "run":
+            balance = "Running   /   1 credit per call   /   10 credit cap"
+        self.query_one("#balance", Static).update(balance)
+
+    def action_quit(self):
+        if self.busy:
+            self.leaving = True
+            self.pause()
+        else:
+            self.exit()
+
+    def pause(self):
+        self.stop.set()
+        self.controls()
+        self.say("Waiting for the current operation to finish safely…")
+
+    @on(Button.Pressed)
+    def choose(self, event):
+        action = event.button.id
+        if action == "quit":
+            return self.action_quit()
+        if action == "pause":
+            return self.pause()
+        if self.busy:
+            return
+        if action == "new":
+            return self.reset_draft()
+        name = self.field("name").value.strip()
+        if name.lower().startswith(("cashua", "cashub")) and not self.state:
+            return self.say("Use a run name here. Only Fund reads the clipboard.")
+        args = Namespace(action=action, name=name, clipboard=True)
+        s = self.state
+        if action == "create":
+            args.assignment = self.field("assignment").value.strip()
+            try:
+                validate_assignment(args.assignment)
+            except ValueError as exc:
+                return self.say(str(exc))
+        if action == "view":
+            return self.view()
+        if action == "fund":
+            value = self.field("amount").value
+            if not value.isascii() or not value.isdigit() or len(value) > 2 or not 1 <= int(value) <= LIMIT - s.spent:
+                return self.say(f"Enter the exact token amount from 1 to {LIMIT - s.spent}.")
+            args.amount = int(value)
+            message = (f"Load {args.amount} Clear Brazil Inference Credits from the Mac clipboard into {name}? "
+                       "This only saves the token locally. Clear the clipboard afterwards.")
+            label = "Load token"
+        elif action == "run" and not s.complete:
+            message = (f"Start or resume {name}? Taskwell sends your assignment and drafts to Clear402 "
+                       "and the model provider. Each call costs 1 credit. "
+                       f"The run may use all remaining funds within the {LIMIT}-credit cap. "
+                       "Any pending payment resumes first.")
+            label = "Proceed"
+        elif action == "release":
+            message = ("Copy the same released token again? Import it only once." if s.closed else
+                       f"Permanently close {name} and copy {s.available} credits to the Mac clipboard? "
+                       "Anyone with this token can spend it. Import once in OakGate.")
+            label = "Copy token"
+        else:
+            return self.start_operation(args)
+        self.push_screen(Confirm(message, label), lambda ok: self.start_operation(args) if ok else None)
+
+    def view(self):
+        try:
+            self.show_text(self.state.output.read_text(encoding="utf-8"))
+            self.query_one("#log").focus()
+            self.say(str(self.state.output))
+        except (OSError, UnicodeError):
+            self.say("Report unavailable. Open the run again to check its state.")
+
+    def start_operation(self, args):
+        self.busy = True
+        self.operation = args.action
+        self.stop.clear()
+        self.controls()
+        self.say("Working…")
+        if args.action == "run":
+            self.lines = [self.state.assignment, ""]
+            self.lines.extend(f"✓  {step}" for step in self.state.steps)
+            self.show_text("\n".join(self.lines))
+        self.transact(args, self.state)
+
+    def progress(self, message):
+        self.say(message)
+        if self.operation == "run":
+            self.lines.append(message)
+            self.show_text("\n".join(self.lines))
+            self.query_one("#log").scroll_end(animate=False)
+
+    @work(thread=True, exit_on_error=False)
+    def transact(self, args, previous):
+        status = None
+        notice = ""
+        try:
+            status = command(args, lambda msg: self.call_from_thread(self.progress, msg),
+                             self.stop, previous.run if previous else None, previous)
+        except Paused:
+            notice = "Paused before the next call. Resume with this run."
+        except FundingRequired:
+            notice = "Allowance empty. Fund the remaining steps within the cap."
+        except PaymentPending:
+            notice = "Payment pending. Resume the same run promptly. Do not reload."
+        except BlockingIOError:
+            notice = "Run busy. Wait and open it again."
+        except (ReviewRequired, StoreError, PolicyError):
+            notice = "Review required. Check the original journals, funding and offer terms."
+        except SystemExit as exc:
+            notice = str(exc)
+        except Exception:
+            notice = "Operation failed. Keep the original run and key. Open to check status."
+        if status is None and previous:
+            try:
+                status = command(Namespace(name=args.name, action="inspect"), expected_run=previous.run)
+            except (Exception, SystemExit):
+                notice += " Reopen the run to check its state."
+        self.call_from_thread(self.finished_operation, args, status, notice)
+
+    def finished_operation(self, args, status, notice):
+        self.busy = False
+        if self.leaving:
+            return self.exit()
+        self.state = status
+        self.controls()
+        if not status:
+            return self.say(notice)
+        self.field("name").value = args.name
+        self.field("assignment").value = status.assignment
+        self.field("amount").value = str(LIMIT - status.spent) if status.can_fund else ""
+        self.lines = [status.assignment, ""]
+        self.lines.extend(f"✓  {step}" for step in status.steps)
+        self.lines.extend(f"·  {step}" for step in status.queue)
+        self.show_text("\n".join(self.lines))
+        if notice:
+            return self.say(notice)
+        if args.action == "release":
+            self.say("Closed. Change copied to clipboard. Import once in OakGate.")
+        elif status.complete and status.output.is_file():
+            self.view()
+        elif status.closed:
+            self.say("Closed. Re-copy retrieves the same change token.")
+        elif status.pending:
+            self.say("Payment pending. Resume promptly with this run. Do not reload.")
+        elif status.can_fund:
+            self.say("Enter token value, copy the token in OakGate, then choose Fund.")
+        else:
+            self.say("Ready. Clear your clipboard. Run or resume when ready.")
+
+
+def main():
+    os.umask(0o077)
+    Taskwell().run()
+
+
+if __name__ == "__main__":
+    main()
