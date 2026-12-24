@@ -36,6 +36,42 @@ class Confirm(ModalScreen[bool]):
         self.dismiss(event.button.id == "confirm")
 
 
+class NextTask(ModalScreen[str]):
+    BINDINGS = [("escape", "cancel", "Cancel")]
+
+    def __init__(self, status):
+        super().__init__()
+        self.previous = status
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="dialog"):
+            yield Static(f"Assignment {self.previous.number + 1}   ·   "
+                         f"{self.previous.available} credits available")
+            yield Input(placeholder=f"Next assignment (up to {MAX_ASSIGNMENT} characters)", id="task")
+            yield Static("Save for free. Run separately to spend.", id="feedback")
+            with Horizontal():
+                yield Button("Cancel", id="cancel")
+                yield Button("Save", id="save-task", variant="success")
+
+    def action_cancel(self):
+        self.dismiss("")
+
+    @on(Input.Submitted)
+    @on(Button.Pressed, "#save-task")
+    def save(self):
+        task = self.query_one("#task", Input).value.strip()
+        try:
+            validate_assignment(task)
+        except ValueError as exc:
+            self.query_one("#feedback", Static).update(str(exc))
+            return
+        self.dismiss(task)
+
+    @on(Button.Pressed, "#cancel")
+    def cancel(self):
+        self.action_cancel()
+
+
 class Taskwell(App):
     TITLE = "Taskwell"
     BINDINGS = [("ctrl+q", "quit", "Quit"), ("ctrl+c", "quit", "Quit")]
@@ -56,7 +92,7 @@ class Taskwell(App):
     #dialog { background: #14293c; width: 66; max-width: 96%; height: auto;
               padding: 1 2; border: round #69e0c1; }
     #dialog Horizontal { margin-top: 1; align-horizontal: right; }
-    Confirm { align: center middle; background: #000000 60%; }
+    Confirm, NextTask { align: center middle; background: #000000 60%; }
     """
     state: Status | None = None
     busy = False
@@ -66,9 +102,10 @@ class Taskwell(App):
         yield Static("TASKWELL   /   Mistral Small 3.2   ·   Clear402   ·   1 credit per call", id="brand")
         with VerticalScroll(id="body"):
             with Horizontal():
-                yield Input(placeholder="Run name  ·  e.g. picnic", id="name", max_length=48)
+                yield Input(placeholder="Balance name  ·  e.g. picnic", id="name", max_length=48)
                 yield Button("Open", id="inspect")
-                yield Button("New", id="new")
+                yield Button("Next task", id="next", variant="success")
+                yield Button("New", id="new", tooltip="Start a separate balance")
                 yield Button("Quit", id="quit")
             yield Static(f"Assignment  ·  up to {MAX_ASSIGNMENT} characters  ·  text only", id="hint")
             with Horizontal():
@@ -106,9 +143,9 @@ class Taskwell(App):
         self.field("name").value = self.field("assignment").value = ""
         self.controls()
         self.field("name").focus()
-        self.say("Name a new run and save an assignment, or enter an existing name and open it.")
+        self.say("Open a named balance or save an assignment under a new name.")
         self.show_text("Save locally for free. Fund from the Mac clipboard with Clear Brazil Inference Credits.\n\n"
-                       "Run buys a plan, 1–4 drafts and a final answer. Maximum 10 credits per run. "
+                       "Run buys a plan, 1–4 drafts and a final answer. Next task reuses your change. "
                        "Taskwell produces text only. Keep tokens and private information out of your assignment.")
 
     def controls(self):
@@ -117,6 +154,7 @@ class Taskwell(App):
         self.field("name").disabled = self.field("assignment").disabled = bool(s) or self.busy
         self.field("amount").disabled = not (idle and s and s.can_fund)
         enabled = {
+            "next": idle and s and s.can_continue,
             "new": idle, "inspect": idle, "create": idle and not s,
             "fund": idle and s and s.can_fund,
             "run": idle and s and not s.closed and not s.can_fund and
@@ -130,10 +168,10 @@ class Taskwell(App):
         self.query_one("#run", Button).label = ("Rebuild" if s and s.complete else
                                                 "Resume" if s and (s.spent or s.pending) else "Run")
         self.query_one("#release", Button).label = "Re-copy" if s and s.closed else "Cash out"
-        balance = "Allowance  ·  10 credit cap  /  Enter the exact token value below"
+        balance = "Working balance  ·  10 credit cap per assignment"
         if s:
             flag = "Closed" if s.closed else "Pending" if s.pending else "Complete" if s.complete else "Open"
-            balance = f"{flag}   /   {s.spent} spent   /   {s.available} available   /   10 credit cap"
+            balance = f"Balance {s.available} credits  /  Task {s.number}  ·  {flag}  /  {s.spent} of {LIMIT} spent"
         if self.busy and self.operation == "run":
             balance = "Running   /   1 credit per call   /   10 credit cap"
         self.query_one("#balance", Static).update(balance)
@@ -163,9 +201,15 @@ class Taskwell(App):
             return self.reset_draft()
         name = self.field("name").value.strip()
         if name.lower().startswith(("cashua", "cashub")) and not self.state:
-            return self.say("Use a run name here. Only Fund reads the clipboard.")
+            return self.say("Use a balance name here. Only Fund reads the clipboard.")
         args = Namespace(action=action, name=name, clipboard=True)
         s = self.state
+        if action == "next":
+            def save_next(task):
+                if task:
+                    args.assignment = task
+                    self.start_operation(args)
+            return self.push_screen(NextTask(s), save_next)
         if action == "create":
             args.assignment = self.field("assignment").value.strip()
             try:
@@ -183,14 +227,14 @@ class Taskwell(App):
                        "This only saves the token locally. Clear the clipboard afterwards.")
             label = "Load token"
         elif action == "run" and not s.complete:
-            message = (f"Start or resume {name}? Taskwell sends your assignment and drafts to Clear402 "
+            message = (f"Start or resume task {s.number} in {name}? Taskwell sends your assignment and drafts to Clear402 "
                        "and the model provider. Each call costs 1 credit. "
                        f"The run may use all remaining funds within the {LIMIT}-credit cap. "
                        "Any pending payment resumes first.")
             label = "Proceed"
         elif action == "release":
             message = ("Copy the same released token again? Import it only once." if s.closed else
-                       f"Permanently close {name} and copy {s.available} credits to the Mac clipboard? "
+                       f"Permanently close balance {name} and copy {s.available} credits to the Mac clipboard? "
                        "Anyone with this token can spend it. Import once in OakGate.")
             label = "Copy token"
         else:
@@ -201,7 +245,8 @@ class Taskwell(App):
         try:
             self.show_text(self.state.output.read_text(encoding="utf-8"))
             self.query_one("#log").focus()
-            self.say(str(self.state.output))
+            self.say(f"{self.state.output.name}  ·  Next task keeps your balance. New starts a separate one."
+                     if self.state.can_continue else str(self.state.output))
         except (OSError, UnicodeError):
             self.say("Report unavailable. Open the run again to check its state.")
 
@@ -277,6 +322,8 @@ class Taskwell(App):
             self.say("Closed. Re-copy retrieves the same change token.")
         elif status.pending:
             self.say("Payment pending. Resume promptly with this run. Do not reload.")
+        elif args.action == "next" and status.available:
+            self.say("Assignment saved. Choose Run to use your working balance.")
         elif status.can_fund:
             self.say("Enter token value, copy the token in OakGate, then choose Fund.")
         else:

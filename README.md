@@ -30,7 +30,7 @@ poetry install
 poetry run taskwell
 ```
 
-1. Give the run a short name such as `book-fair`. Enter a single line of
+1. Give the working balance a short name such as `book-fair`. Enter a single line of
    up to 320 characters, for example *Plan a Saturday book fair for 40
    neighbours with $300. Include a timetable and volunteer roles.*
    **Save** locks the assignment to that name locally. Saving is free.
@@ -46,12 +46,38 @@ poetry run taskwell
    to reach a safe stopping point. Enter the same name and choose **Open**
    to recover progress, then **Resume**. A pending payment must be
    resumed promptly with its original journal. Only refill after Taskwell
-   reports an empty budget. The cumulative cap stays at ten credits.
-5. **View** shows the saved report at `~/.taskwell/<name>/result.md`.
-   Scroll with Page Up and Page Down. **New** clears the form and leaves
-   the previous run intact. Each run has its own funds. **Cash out**
-   permanently closes a run and copies its change to the Mac clipboard.
-   Import it once in OakGate. **Re-copy** returns the same bearer token.
+   reports an empty budget. Each assignment has a ten-credit cap, including refills.
+5. **View** shows the current report. Scroll with Page Up and Page Down.
+   **Next task** saves a new assignment using the remaining balance.
+   Confirm **Run** separately for each assignment. **New** starts a
+   separate balance and leaves the previous one intact.
+6. **Cash out** permanently closes the named balance and copies its change
+   to the Mac clipboard. Import it once in OakGate. **Re-copy** retrieves
+   the same bearer token.
+
+### Reuse a working balance
+
+For example, if your first task spends four of ten credits, the next
+task starts with six. After a restart, enter the original balance name,
+choose **Open**, then **Next task**. No clipboard transfer is needed.
+When the balance is empty, save the next task and fund it before running.
+
+Each balance handles one assignment at a time. Finish the current task
+and resolve any pending purchase before starting another. The encrypted
+budget stays in place. Each task has its own purchase IDs and checkpoints.
+The first report remains in `~/.taskwell/<name>/result.md` (or
+`barbecue.md` for the original CLI). Subsequent reports are saved as
+`result-2.md`, `result-3.md` and so on in the same directory. Earlier
+reports show the balance at completion. Use **Open** for the current amount.
+
+From the command line, `next` prompts for the assignment and saves it
+without spending. The following example uses an existing completed balance.
+
+```sh
+poetry run python -m taskwell --name book-fair next
+poetry run python -m taskwell --name book-fair status
+poetry run python -m taskwell --name book-fair run
+```
 
 The console can open the original `barbecue` run by name. It retains its
 original workflow and report. The CLI commands below also work for saved
@@ -114,7 +140,7 @@ check stops the run.
   must resume within the mint’s recovery window.
 - For a smaller starting token, use `fund --amount 3`. Only after the
   empty-budget pause, fund again with a new token for the exact amount
-  supplied and repeat `run`. Total funding cannot exceed ten credits.
+  supplied and repeat `run`. Total funding per assignment cannot exceed ten credits.
 - A completed run leaves change in Taskwell. Its report is
   `~/.taskwell/<name>/barbecue.md`. Repeating `run` on a completed task
   rebuilds the report without another purchase.

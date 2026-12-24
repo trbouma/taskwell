@@ -1,4 +1,4 @@
-"""Local CLI for the one-assignment Taskwell pilot."""
+"""Taskwell CLI and shared working balance operations."""
 import argparse
 import fcntl
 import os
@@ -51,6 +51,45 @@ class Status:
     steps: tuple[str, ...]
     queue: tuple[str, ...]
     output: Path
+    number: int
+
+    @property
+    def can_continue(self):
+        return self.complete and not self.pending and not self.closed and self.output.is_file()
+
+
+def active_assignment(db, root, original):
+    # Old workspaces have no index. Reading them doesn't create one.
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='taskwell_assignments'").fetchone():
+        return 1, root, original
+    row = db.execute(
+        "SELECT number, root, run, assignment FROM taskwell_assignments ORDER BY number DESC LIMIT 1"
+    ).fetchone()
+    if not row or row[1] != root or row[0] < 2 or row[2] == root or not re.fullmatch("[0-9a-f]{32}", row[2]):
+        raise ReviewRequired()
+    validate_assignment(row[3])
+    return row[0], row[2], row[3]
+
+
+def advance(db, root, current, assignment):
+    """Publish one fresh checkpoint thread without moving or releasing the bearer token."""
+    if not current.can_continue:
+        raise SystemExit("Finish the current assignment and save its report before starting another.")
+    validate_assignment(assignment)
+    run = secrets.token_hex(16)
+    number = current.number + 1
+    output = current.output.parent / f"result-{number}.md"
+    if output.exists() or run == root:
+        raise ReviewRequired()
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        db.execute("""CREATE TABLE IF NOT EXISTS taskwell_assignments (
+            number INTEGER PRIMARY KEY, root TEXT NOT NULL, run TEXT NOT NULL UNIQUE,
+            assignment TEXT NOT NULL)""")
+        db.execute("INSERT INTO taskwell_assignments VALUES (?, ?, ?, ?)",
+                   (number, root, run, assignment))
+    return Status(run, assignment, 0, current.available, False, False, False,
+                  not current.available, (), ("Plan",), output, number)
 
 
 def console(message):
@@ -109,15 +148,17 @@ def command(args, report=console, stop=None, expected_run=None, expected_status=
         if run.startswith("custom:"):
             run, _, assignment = run[7:].partition("\n")
             validate_assignment(assignment)
-        if expected_run is not None and run != expected_run:
-            raise ReviewRequired()
         if not re.fullmatch("[0-9a-f]{32}", run):
             raise ReviewRequired()
         store = EncryptedStore(budget, keyfile.read_bytes())
         client = FundedClient(policy=POLICY, store=store)
-        config = {"configurable": {"thread_id": run}, "recursion_limit": 32}
         with closing(sqlite3.connect(tasks.as_uri() + "?mode=rw", uri=True,
                                      check_same_thread=False)) as db:
+            root = run
+            number, run, assignment = active_assignment(db, root, assignment)
+            if expected_run is not None and run != expected_run:
+                raise ReviewRequired()
+            config = {"configurable": {"thread_id": run}, "recursion_limit": 32}
             graph = workflow(client, SqliteSaver(db), assignment, stop)
             snapshot = graph.get_state(config)
             values = snapshot.values
@@ -126,19 +167,28 @@ def command(args, report=console, stop=None, expected_run=None, expected_status=
             remaining = client.remaining_credits
             closed = folder / "closed"
             output = folder / ("result.md" if assignment else "barbecue.md")
-            if args.action in ("inspect", "create") or expected_status is not None:
+            if number > 1:
+                output = folder / f"result-{number}.md"
+            if args.action in ("inspect", "create", "next") or expected_status is not None:
                 complete = bool(values and not snapshot.next)
                 can_fund = not (closed.exists() or complete or pending or remaining or
                                 spent >= LIMIT or (values and not (folder / "empty").exists()))
-                current = Status(run, assignment or ASSIGNMENT, spent, remaining, bool(pending),
-                              closed.exists(), complete, can_fund,
-                              tuple(a["step"] for a in values.get("answers", [])),
-                              tuple(values.get("queue", ["Plan"])), output)
+                current = Status(
+                    run, assignment or ASSIGNMENT, spent, remaining, bool(pending),
+                    closed.exists(), complete, can_fund,
+                    tuple(a["step"] for a in values.get("answers", [])),
+                    tuple(values.get("queue", ["Plan"])), output, number,
+                )
                 if expected_status is not None and current != expected_status:
                     raise SystemExit("Run changed. Review the updated balance before continuing.")
+                if args.action == "next":
+                    if (values and values.get("run") != run) or spent + remaining > LIMIT:
+                        raise ReviewRequired()
+                    return advance(db, root, current, args.assignment)
                 if args.action in ("inspect", "create"):
                     return current
             if args.action == "status":
+                print(f"Assignment {number} | Working balance: {remaining}")
                 print(f"Checkpointed charges: {spent} | Available: {remaining} | Pending: {bool(pending)}")
                 print("Closed" if closed.exists() else
                       "Complete" if values and not snapshot.next else
@@ -184,12 +234,13 @@ def command(args, report=console, stop=None, expected_run=None, expected_status=
 
 def main():
     os.umask(0o077)
-    parser = argparse.ArgumentParser(description="Community barbecue for 50. Maximum 10 Inference Credits.")
+    parser = argparse.ArgumentParser(description="Taskwell working balance. Maximum 10 Inference Credits per assignment.")
     parser.add_argument("--name", default="barbecue", help="private local run name")
     commands = parser.add_subparsers(dest="action", required=True)
     load = commands.add_parser("fund", help="load an empty budget without spending")
     load.add_argument("--amount", type=int, default=LIMIT)
     load.add_argument("--clipboard", action="store_true", help="read one token from the Mac clipboard")
+    commands.add_parser("next", help="save another assignment against this completed balance")
     commands.add_parser("run", help="start or resume the paid assignment")
     commands.add_parser("status", help="show local checkpoint and available credits")
     commands.add_parser("release", help="close this run and copy unused change to the Mac clipboard")
@@ -197,7 +248,19 @@ def main():
     if not re.fullmatch("[a-zA-Z0-9_-]{1,48}", args.name):
         parser.error("Invalid run name")
     try:
-        command(args)
+        if args.action == "next":
+            previous = command(argparse.Namespace(action="inspect", name=args.name))
+            if not previous.can_continue:
+                parser.error("Open a completed assignment with an available report and an open balance.")
+            args.assignment = input("Next assignment (no tokens): ").strip()
+            try:
+                validate_assignment(args.assignment)
+            except ValueError as exc:
+                parser.error(str(exc))
+            saved = command(args, expected_run=previous.run, expected_status=previous)
+            print(f"Assignment {saved.number} saved. {saved.available} credits available. Run separately to spend.")
+        else:
+            command(args)
     except FundingRequired:
         sys.exit("Allowance empty. Fund the remaining steps within the cap, then run again.")
     except PaymentPending:

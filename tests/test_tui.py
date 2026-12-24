@@ -4,7 +4,7 @@ import unittest
 from argparse import Namespace
 from unittest.mock import patch
 
-from clear402_agent import FundingRequired, PaymentPending
+from clear402_agent import FundingRequired, PaymentPending, ReviewRequired
 from textual.widgets import Button
 
 from taskwell.__main__ import command
@@ -63,6 +63,76 @@ class Assignments(SimulatedGateway, unittest.TestCase):
         with self.assertRaises(SystemExit):
             self.act("create")
 
+    def test_reuse_after_restart_and_pending_recovery(self):
+        self.left = 10
+        self.plan = '["Research", "Outline"]'
+        self.act("create")
+        self.load()
+        self.act("run", report=lambda _: None)
+        first = self.act("inspect")
+        original = first.output.read_bytes()
+        self.assertEqual((first.spent, first.available), (4, 6))
+        with patch("taskwell.__main__.read_token") as read, patch("taskwell.__main__.subprocess.run") as copy:
+            second = self.act("next", expected_status=first)
+            self.assertEqual(self.act("inspect"), second)
+            self.assertEqual((second.number, second.spent, second.available), (2, 0, 6))
+            self.assertNotEqual(second.run, first.run)
+            self.assertEqual(len(self.calls), 4)
+            with self.assertRaises(ReviewRequired):
+                self.act("release", expected_run=first.run)
+            with self.assertRaises(SystemExit):
+                self.act("next", expected_status=first)
+            self.fail = True
+            with patch("taskwell.__main__.time.sleep", side_effect=PaymentPending), self.assertRaises(PaymentPending):
+                self.act("run", report=lambda _: None)
+            self.assertTrue(self.act("inspect").pending)
+            for action in ("next", "release", "fund"):
+                with self.assertRaises(SystemExit):
+                    self.act(action)
+            self.act("run", report=lambda _: None)
+            self.act("run", report=lambda _: None)
+            read.assert_not_called()
+            copy.assert_not_called()
+        done = self.act("inspect")
+        self.assertEqual((done.spent, done.available), (4, 2))
+        self.assertEqual(len(self.calls), 8)
+        self.assertEqual(done.output.name, "result-2.md")
+        self.assertTrue(done.output.is_file())
+        self.assertEqual(first.output.read_bytes(), original)
+        with patch("taskwell.__main__.subprocess.run") as copy:
+            self.act("release", report=lambda _: None)
+            self.act("release", report=lambda _: None)
+            self.assertEqual(*copy.call_args_list)
+        with self.assertRaises(SystemExit):
+            self.act("next")
+
+    def test_legacy_balance_and_empty_refill(self):
+        self.fund()
+        self.cli("run")
+        def legacy(action):
+            return command(Namespace(name="barbecue", action=action, assignment="Plan a concert."),
+                           report=lambda _: None)
+        first = legacy("inspect")
+        self.assertEqual(first.available, 2)
+        second = legacy("next")
+        self.assertEqual(second.available, 2)
+        with self.assertRaises(FundingRequired):
+            legacy("run")
+        self.assertTrue(legacy("inspect").can_fund)
+        with self.assertRaises(SystemExit):
+            legacy("next")
+        with self.assertRaises(SystemExit):
+            self.cli("fund", amount=9)
+        self.fund(2)
+        legacy("run")
+        self.assertEqual(legacy("inspect").available, 0)
+        self.assertTrue(first.output.is_file())
+        third = legacy("next")
+        self.assertEqual(third.number, 3)
+        self.assertTrue(third.can_fund)
+        self.fund()
+        self.assertEqual(legacy("inspect").available, 10)
+
     def test_reject_unsafe_inputs(self):
         for name, task in (("../escape", "hello"), ("x", token(5)), ("x", "a"*321)):
             with self.assertRaises((SystemExit, ValueError)):
@@ -107,6 +177,18 @@ class Console(SimulatedGateway, unittest.IsolatedAsyncioTestCase):
             self.assertTrue(app.state.complete)
             self.assertTrue(app.query_one("#run", Button).disabled)
             self.assertIn("Plan a book fair.", app.state.output.read_text())
+            await click("next")
+            await click("cancel")
+            self.assertEqual(app.state.number, 1)
+            await click("next")
+            app.screen.query_one("#task").value = "Write an invitation."
+            await click("save-task")
+            self.assertEqual((app.state.number, app.state.available), (2, 6))
+            self.assertEqual(len(self.calls), 4)
+            self.assertTrue(app.query_one("#next", Button).disabled)
+            await click("run")
+            await click("confirm")
+            self.assertEqual((app.state.spent, app.state.available), (4, 2))
             with patch("taskwell.__main__.subprocess.run") as copy:
                 await click("release")
                 await click("confirm")
@@ -115,4 +197,4 @@ class Console(SimulatedGateway, unittest.IsolatedAsyncioTestCase):
                 await click("confirm")
                 self.assertEqual(copy.call_count, 2)
                 self.assertEqual(*copy.call_args_list)
-            self.assertEqual(len(self.calls), 4)
+            self.assertEqual(len(self.calls), 8)

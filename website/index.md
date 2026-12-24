@@ -65,7 +65,12 @@ on your Mac. Ask it to plan a book fair, draft a newsletter or compare
 two ideas. Save your assignment for free, then choose how many Inference
 Credits to give it. Once you confirm, the agent buys a plan, drafts and
 a final answer for three to six credits in total. You can pause between
-calls, return to the same task and take back the change.
+calls and return to the same task later.
+
+If the first assignment uses four of ten credits, the other six stay in
+your **working balance**. Choose **Next task** to use them for another
+assignment. Each task starts with your approval and gets a separate
+report. Choose **Cash out** when you want the remaining credits back.
 
 ## Where Taskwell fits
 
