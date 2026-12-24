@@ -10,7 +10,7 @@ import sys
 import time
 import warnings
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from getpass import GetPassWarning, getpass
 from pathlib import Path
 
@@ -21,7 +21,7 @@ from clear402_agent import (
 from cryptography.fernet import Fernet
 from langgraph.checkpoint.sqlite import SqliteSaver
 
-from .graph import ASSIGNMENT, LIMIT, POLICY, document, execute, validate_assignment, workflow
+from .graph import ASSIGNMENT, LIMIT, POLICY, document, execute, safe_draft, validate_assignment, workflow
 
 
 def private_dir(path):
@@ -39,6 +39,42 @@ def read_token(clipboard):
 
 
 @dataclass(frozen=True)
+class PendingInfo:
+    stage: str
+    locked: int
+    step: str
+
+    @property
+    def guidance(self):
+        return {
+            "pay": "No confirmed answer. Resume the same request later. Do not reload.",
+            "refresh": "Change refresh pending. Resume promptly before mint recovery expires.",
+            "ticket": "Settlement pending. Resume the saved purchase. Do not reload.",
+        }.get(self.stage, "Review required. Preserve the journal and key. Do not retry or reload.")
+
+
+def pending_info(store, purchase, values):
+    """Read only display metadata from the pinned SDK. Never infer spendability here."""
+    if not purchase:
+        return None
+    with store.transaction() as data:
+        job = data.get("pending") or {}
+        stage = job.get("phase")
+        if (purchase != values.get("purchase_id") or job.get("id") != purchase
+                or stage not in ("pay", "refresh", "ticket")):
+            stage = "review"
+        return PendingInfo(stage, data["balance"], values.get("current", "Unknown step"))
+
+
+def draft_preview(values, custom):
+    parts = []
+    for entry in values.get("answers", [])[1:]:
+        text = "".join(c for c in entry["answer"] if c.isprintable() or c == "\n")
+        parts.append(entry["step"] + "\n" + (text if custom else safe_draft(text)))
+    return "\n\n".join(parts)
+
+
+@dataclass(frozen=True)
 class Status:
     run: str
     assignment: str
@@ -52,6 +88,8 @@ class Status:
     queue: tuple[str, ...]
     output: Path
     number: int
+    recovery: PendingInfo | None = None
+    drafts: str = field(default="", repr=False)
 
     @property
     def can_continue(self):
@@ -96,15 +134,19 @@ def console(message):
     print(message, flush=True)
 
 
-def run_with_recovery(graph, config, run, client, report=console):
-    for delay in (3, 8, None):
+def run_with_recovery(graph, config, run, client, report=console, stop=None):
+    for attempt, delay in enumerate((3, 8, None), 1):
         try:
             return execute(graph, config, run, report)
         except PaymentPending:
             if delay is None or not client.pending_purchase_id:
                 raise
-            report(f"Payment pending. Resuming the same purchase in {delay}s.")
-            time.sleep(delay)
+            step = graph.get_state(config).values.get("current", "Saved request")
+            report(f"{step} · Waiting for confirmation. Retry {attempt}/2 in {delay}s with the same ID.")
+            if stop is None:
+                time.sleep(delay)
+            elif stop.wait(delay):
+                raise
 
 
 def command(args, report=console, stop=None, expected_run=None, expected_status=None):
@@ -169,6 +211,7 @@ def command(args, report=console, stop=None, expected_run=None, expected_status=
             output = folder / ("result.md" if assignment else "barbecue.md")
             if number > 1:
                 output = folder / f"result-{number}.md"
+            recovery = pending_info(store, pending, values)
             if args.action in ("inspect", "create", "next") or expected_status is not None:
                 complete = bool(values and not snapshot.next)
                 can_fund = not (closed.exists() or complete or pending or remaining or
@@ -177,7 +220,8 @@ def command(args, report=console, stop=None, expected_run=None, expected_status=
                     run, assignment or ASSIGNMENT, spent, remaining, bool(pending),
                     closed.exists(), complete, can_fund,
                     tuple(a["step"] for a in values.get("answers", [])),
-                    tuple(values.get("queue", ["Plan"])), output, number,
+                    tuple(values.get("queue", ["Plan"])), output, number, recovery,
+                    draft_preview(values, assignment is not None) if recovery else "",
                 )
                 if expected_status is not None and current != expected_status:
                     raise SystemExit("Run changed. Review the updated balance before continuing.")
@@ -190,6 +234,9 @@ def command(args, report=console, stop=None, expected_run=None, expected_status=
             if args.action == "status":
                 print(f"Assignment {number} | Working balance: {remaining}")
                 print(f"Checkpointed charges: {spent} | Available: {remaining} | Pending: {bool(pending)}")
+                if recovery:
+                    print(f"{recovery.step} | {recovery.locked} locked | {recovery.guidance}")
+                    return
                 print("Closed" if closed.exists() else
                       "Complete" if values and not snapshot.next else
                       "Next: " + next(iter(values.get("queue", [])), "Plan"))
@@ -222,7 +269,13 @@ def command(args, report=console, stop=None, expected_run=None, expected_status=
             empty = folder / "empty"
             empty.unlink(missing_ok=True)
             try:
-                state = run_with_recovery(graph, config, run, client, report)
+                state = run_with_recovery(graph, config, run, client, report, stop)
+            except PaymentPending:
+                saved = graph.get_state(config).values
+                info = pending_info(store, client.pending_purchase_id, saved)
+                if info:
+                    report(f"{info.step} | {info.locked} locked | {info.guidance}")
+                raise
             except FundingRequired:
                 empty.touch()
                 raise
@@ -264,7 +317,7 @@ def main():
     except FundingRequired:
         sys.exit("Allowance empty. Fund the remaining steps within the cap, then run again.")
     except PaymentPending:
-        sys.exit("Purchase pending. Wait, then run again with the same name. Do not reload.")
+        sys.exit("Automatic retries stopped. Keep the original balance and check status. Do not reload.")
     except (ReviewRequired, StoreError, PolicyError):
         sys.exit("Stopped for review. Check funding, terms and the original journals before continuing.")
     except BlockingIOError:

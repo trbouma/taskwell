@@ -131,8 +131,10 @@ def prepare_custom(state, assignment):
         instruction = ("Plan the writing task. Return only a JSON array of 1 to 4 distinct "
                        "short step titles (72 characters each at most). Final synthesis is separate.")
     elif step == FINAL:
-        instruction = ("Deliver the complete answer using the drafts. Check consistency, flag "
-                       "uncertainty and omit planning commentary. Do not claim external actions.")
+        # The hosted route discards replies that run into its output ceiling.
+        # Only newly prepared calls use this instruction. Replays use saved messages.
+        instruction = ("Synthesize the drafts in at most 100 words of plain text. Prioritize "
+                       "key facts, check consistency and flag estimates. No tables or external actions.")
     else:
         instruction = f"Draft only this part in under 120 words: {step}. Text only. No external actions."
     messages = []

@@ -133,6 +133,30 @@ class Assignments(SimulatedGateway, unittest.TestCase):
         self.fund()
         self.assertEqual(legacy("inspect").available, 10)
 
+    def test_refresh_failure_resumes_change_only(self):
+        self.left = 10
+        self.act("create")
+        self.load()
+        stop = threading.Event()
+
+        def fail_refresh(origin, path, **kwargs):
+            if path == "/v1/token/refresh":
+                stop.set()
+                raise TimeoutError()
+            return self.request(origin, path, **kwargs)
+
+        with patch("clear402_agent.protocol.request", fail_refresh), self.assertRaises(PaymentPending):
+            self.act("run", stop=stop, report=lambda _: None)
+        state = self.act("inspect")
+        self.assertEqual((state.available, state.recovery.locked), (0, 9))
+        self.assertEqual(state.recovery.stage, "refresh")
+        self.assertIn("promptly", state.recovery.guidance)
+        self.assertFalse(state.can_fund)
+        self.assertEqual(len(self.calls), 1)
+        self.act("run", report=lambda _: None)
+        self.assertEqual(len(self.calls), 4)
+        self.assertEqual(self.act("inspect").available, 6)
+
     def test_reject_unsafe_inputs(self):
         for name, task in (("../escape", "hello"), ("x", token(5)), ("x", "a"*321)):
             with self.assertRaises((SystemExit, ValueError)):
@@ -143,6 +167,54 @@ class Assignments(SimulatedGateway, unittest.TestCase):
 
 
 class Console(SimulatedGateway, unittest.IsolatedAsyncioTestCase):
+    async def test_fifth_call_unavailable(self):
+        self.left = 6
+        self.plan = '["Costs", "Staffing", "Schedule"]'
+        args = Namespace(name="sample", action="create", assignment="Plan a fair.")
+        command(args)
+        args.action, args.clipboard, args.amount = "fund", True, 6
+        with patch("taskwell.__main__.read_token", return_value=token(6)):
+            command(args, report=lambda _: None)
+        retries = []
+
+        def unavailable(origin, path, **kwargs):
+            headers = kwargs.get("headers") or {}
+            if len(self.calls) == 4 and "Authorization" in headers:
+                retries.append((headers["Idempotency-Key"], kwargs["body"]))
+                raise OSError("Service unavailable")
+            return self.request(origin, path, **kwargs)
+
+        args.action = "run"
+        progress = []
+        with patch("clear402_agent.protocol.request", unavailable), patch("taskwell.__main__.time.sleep"), self.assertRaises(PaymentPending):
+            command(args, report=progress.append)
+        self.assertEqual(len(retries), 3)
+        self.assertTrue(all(request == retries[0] for request in retries))
+        self.assertIn("at most 100 words", retries[0][1]["messages"][-1]["content"])
+        self.assertIn("Retry 2/2", " ".join(progress))
+        self.assertNotIn("cashuB", " ".join(progress))
+        app = Taskwell()
+        async with app.run_test(size=(80, 24)) as pilot:
+            app.field("name").value = "sample"
+            await pilot.click("#inspect")
+            await app.workers.wait_for_complete()
+            await pilot.pause()
+            state = app.state
+            self.assertEqual((state.spent, state.available, state.recovery.locked), (4, 0, 2))
+            self.assertEqual(state.recovery.step, "Final answer")
+            self.assertIn("Draft 3", state.drafts)
+            self.assertFalse(state.output.exists())
+            for button in ("#release", "#next", "#fund"):
+                self.assertTrue(app.query_one(button, Button).disabled)
+            await pilot.click("#view")
+            self.assertEqual(len(self.calls), 4)
+            await pilot.click("#run")
+            await pilot.click("#confirm")
+            await app.workers.wait_for_complete()
+            self.assertTrue(app.state.complete)
+            self.assertIn(retries[0][0], self.calls)
+            self.assertEqual((len(self.calls), app.state.available), (5, 1))
+
     async def test_console(self):
         self.left = 10
         self.plan = '["List activities", "Estimate time"]'

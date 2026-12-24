@@ -158,20 +158,25 @@ class Taskwell(App):
             "new": idle, "inspect": idle, "create": idle and not s,
             "fund": idle and s and s.can_fund,
             "run": idle and s and not s.closed and not s.can_fund and
+                   (not s.recovery or s.recovery.stage != "review") and
                    (not s.complete or not s.output.exists()),
             "pause": self.busy and self.operation == "run" and not self.stop.is_set(),
-            "view": idle and s and s.complete and s.output.is_file(),
+            "view": idle and s and (s.drafts or (s.complete and s.output.is_file())),
             "release": idle and s and not s.pending and (s.available or s.closed),
         }
         for key, active in enabled.items():
             self.query_one("#" + key, Button).disabled = not active
         self.query_one("#run", Button).label = ("Rebuild" if s and s.complete else
                                                 "Resume" if s and (s.spent or s.pending) else "Run")
+        self.query_one("#view", Button).label = "Drafts" if s and s.drafts else "View"
         self.query_one("#release", Button).label = "Re-copy" if s and s.closed else "Cash out"
         balance = "Working balance  ·  10 credit cap per assignment"
         if s:
             flag = "Closed" if s.closed else "Pending" if s.pending else "Complete" if s.complete else "Open"
             balance = f"Balance {s.available} credits  /  Task {s.number}  ·  {flag}  /  {s.spent} of {LIMIT} spent"
+            if s.recovery:
+                balance = (f"Task {s.number}  /  {s.spent} saved steps  /  "
+                           f"{s.recovery.locked} locked  /  {s.available} available")
         if self.busy and self.operation == "run":
             balance = "Running   /   1 credit per call   /   10 credit cap"
         self.query_one("#balance", Static).update(balance)
@@ -226,6 +231,11 @@ class Taskwell(App):
             message = (f"Load {args.amount} Clear Brazil Inference Credits from the Mac clipboard into {name}? "
                        "This only saves the token locally. Clear the clipboard afterwards.")
             label = "Load token"
+        elif action == "run" and s.recovery:
+            message = (f"Resume {s.recovery.step} with the same purchase ID and saved request? "
+                       f"{s.recovery.locked} credits are locked. Taskwell will retry up to twice "
+                       "and continue any remaining steps within the assignment cap.")
+            label = "Resume"
         elif action == "run" and not s.complete:
             message = (f"Start or resume task {s.number} in {name}? Taskwell sends your assignment and drafts to Clear402 "
                        "and the model provider. Each call costs 1 credit. "
@@ -242,6 +252,11 @@ class Taskwell(App):
         self.push_screen(Confirm(message, label), lambda ok: self.start_operation(args) if ok else None)
 
     def view(self):
+        if self.state.drafts:
+            self.show_text("Partial work · unreviewed drafts\n\n" + self.state.drafts)
+            self.query_one("#log").focus()
+            self.say(self.state.recovery.guidance)
+            return
         try:
             self.show_text(self.state.output.read_text(encoding="utf-8"))
             self.query_one("#log").focus()
@@ -281,7 +296,7 @@ class Taskwell(App):
         except FundingRequired:
             notice = "Allowance empty. Fund the remaining steps within the cap."
         except PaymentPending:
-            notice = "Payment pending. Resume the same run promptly. Do not reload."
+            notice = "Automatic retries stopped."
         except BlockingIOError:
             notice = "Run busy. Wait and open it again."
         except (ReviewRequired, StoreError, PolicyError):
@@ -312,6 +327,16 @@ class Taskwell(App):
         self.lines.extend(f"✓  {step}" for step in status.steps)
         self.lines.extend(f"·  {step}" for step in status.queue)
         self.show_text("\n".join(self.lines))
+        if status.recovery:
+            info = status.recovery
+            self.lines.extend(["", f"Waiting on step {status.spent + 1} · {info.step}",
+                               info.guidance])
+            if info.stage == "pay":
+                self.lines.append("A missing response does not tell us whether payment went through.")
+            if status.drafts:
+                self.lines.append("Drafts shows completed work without making another request.")
+            self.show_text("\n".join(self.lines))
+            return self.say((notice + " " + info.guidance).strip())
         if notice:
             return self.say(notice)
         if args.action == "release":
@@ -320,8 +345,6 @@ class Taskwell(App):
             self.view()
         elif status.closed:
             self.say("Closed. Re-copy retrieves the same change token.")
-        elif status.pending:
-            self.say("Payment pending. Resume promptly with this run. Do not reload.")
         elif args.action == "next" and status.available:
             self.say("Assignment saved. Choose Run to use your working balance.")
         elif status.can_fund:

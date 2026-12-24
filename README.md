@@ -85,6 +85,29 @@ custom runs. The run marker, checkpoints and reports include plaintext
 task data. Clear402 and the model provider see task text when you run it.
 Keep sensitive information out of the assignment.
 
+### If a purchase is pending
+
+Taskwell retries the saved purchase after three seconds and again after
+eight seconds. **Pause** interrupts a retry wait. Once retries stop, open
+the original balance to see the current step, completed steps and locked
+credits. **Drafts** shows any saved sections locally for free. These are
+partial results and may still need review.
+
+- **No confirmed answer** means the outcome is unknown. A provider timeout
+  or truncated reply can occur before settlement. A lost response can also
+  occur after settlement. Keep the journal and use **Resume** with the same
+  balance. If it keeps failing, investigate the gateway before trying again.
+- **Change refresh pending** means the gateway has returned change.
+  Resume promptly within the mint recovery window.
+- **Settlement pending** means the SDK is waiting for settlement.
+  **Review required** means you should preserve the original files for
+  reconciliation.
+
+Do not reload, cash out or start another task against a pending balance.
+Taskwell preserves the saved request and purchase ID across restarts.
+New final-answer prompts ask for a concise synthesis to reduce the risk
+of hitting the provider's output limit. This cannot alter a saved purchase.
+
 ## Community barbecue prototype
 
 The Python CLI runs a LangGraph workflow for a community barbecue for
