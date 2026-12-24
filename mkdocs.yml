@@ -1,0 +1,56 @@
+site_name: Taskwell
+site_description: Give an agent an allowance. Let it get to work. Explore prepaid AI tasks with Taskwell and Clear402.
+site_url: https://trbouma.github.io/taskwell/
+repo_url: https://github.com/trbouma/taskwell
+repo_name: trbouma/taskwell
+docs_dir: website
+site_dir: site
+hooks:
+  - overrides/brief.py
+watch:
+  - docs
+theme:
+  name: material
+  language: en
+  custom_dir: overrides
+  font: false
+  logo: assets/taskwell-logo.svg
+  favicon: assets/taskwell-logo.svg
+  features:
+    - navigation.tabs
+    - navigation.footer
+    - navigation.top
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-night
+        name: Use dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-sunny
+        name: Use light mode
+extra_css:
+  - assets/taskwell.css
+extra_javascript:
+  - assets/allowance.js
+markdown_extensions:
+  - attr_list
+  - md_in_html
+  - admonition
+  - tables
+  - pymdownx.superfences
+nav:
+  - Home: index.md
+  - "001 · Funded Agents": milestone-001.md
+  - A funded task: funded-task.md
+  - Architecture: 001-funded-agent-harness-architecture.md
+  - Mainstay family: https://mainstay.safebox.dev/product-family/

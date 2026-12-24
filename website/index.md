@@ -1,0 +1,65 @@
+---
+title: Taskwell
+hide:
+  - navigation
+  - toc
+---
+
+<div class="intro" markdown>
+<div markdown>
+<p class="eyebrow">Taskwell &nbsp; / &nbsp; Mainstay</p>
+
+# Give an agent an allowance.<br>Let it get to work.
+
+**How much can an agent spend?** Give it two credits and it can buy two one-credit answers. The rest of your wallet stays out of reach.
+
+Taskwell is a proposed tool for running AI tasks with a budget you control.
+
+[Explore Funded Agents](milestone-001.md){ .md-button .md-button--primary }
+[Follow the example](funded-task.md){ .md-button }
+</div>
+
+<section class="allowance" aria-label="Simulated research task">
+<div class="task-label"><img src="assets/taskwell-logo.svg" width="44" height="44" alt=""> Research task</div>
+<h2 id="garden">Compare two garden proposals</h2>
+<div aria-live="polite" aria-atomic="true">
+<strong id="balance">2 credits left</strong>
+<p id="progress">Each summary costs one credit. A comparison costs one more.</p>
+</div>
+<button type="button" id="advance" hidden>Summarize proposal A</button>
+<button type="button" id="restart" hidden>Reset</button>
+<small>Simulation only. No payments or AI calls.</small>
+</section>
+</div>
+
+## How a funded agent works
+
+<div class="steps" markdown>
+<div markdown>
+
+### 01 &nbsp; Set the allowance
+
+Choose a task and a price you accept. Give the agent a prepaid token using Clear credits or bitcoin in satoshis.
+
+</div>
+<div markdown>
+
+### 02 &nbsp; Pay for each answer
+
+The agent checks the offer from [Clear402](https://trbouma.github.io/clear402/). On a route that supports change, it can reuse the balance for its next request.
+
+</div>
+<div markdown>
+
+### 03 &nbsp; Decide whether to continue
+
+If the next answer costs more than the remaining balance, the agent pauses. Keep the work so far or add funds to finish.
+
+</div>
+</div>
+
+## Where Taskwell fits
+
+[Mainstay](https://mainstay.safebox.dev/product-family/) brings together independent projects. [Clear](https://trbouma.github.io/clear/) issues credits. Clear402 accepts payment for AI services. [SmartThing](https://smartthing.safebox.dev/) shows how a physical device can buy a briefing from its own allowance. Taskwell applies that idea to software agents.
+
+The [Clear402 Python client](https://github.com/trbouma/clear402/tree/main/sdk) has already demonstrated payments and change. The Taskwell harness is at the [architecture stage](001-funded-agent-harness-architecture.md).
