@@ -51,6 +51,9 @@ markdown_extensions:
 nav:
   - Home: index.md
   - "001 · Funded Agents": milestone-001.md
+  - "002 · Taskwell in Action": milestone-002.md
   - A funded task: funded-task.md
-  - Architecture: 001-funded-agent-harness-architecture.md
+  - Technical briefs:
+      - "001 · Architecture": 001-funded-agent-harness-architecture.md
+      - "002 · Taskwell in Action": 002-taskwell-in-action.md
   - Mainstay family: https://mainstay.safebox.dev/product-family/

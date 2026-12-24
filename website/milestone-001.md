@@ -55,3 +55,4 @@ bought two answers using two credits. The client stopped a third request
 even though its sponsor still had five credits. Taskwell’s offline tests simulate a restart and a top-up after a run exhausts its starting allowance.
 
 [Read the full architecture](001-funded-agent-harness-architecture.md){ .md-button }
+[See Taskwell in Action](milestone-002.md){ .md-button }

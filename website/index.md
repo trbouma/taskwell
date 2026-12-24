@@ -16,7 +16,7 @@ hide:
 Taskwell is a prototype for running AI tasks with a budget you control.
 
 [Explore Funded Agents](milestone-001.md){ .md-button .md-button--primary }
-[Follow the example](funded-task.md){ .md-button }
+[Taskwell in Action](milestone-002.md){ .md-button }
 </div>
 
 <section class="allowance" aria-label="Simulated research task">
@@ -67,10 +67,15 @@ Credits to give it. Once you confirm, the agent buys a plan, drafts and
 a final answer for three to six credits in total. You can pause between
 calls and return to the same task later.
 
-If the first assignment uses four of ten credits, the other six stay in
-your **working balance**. Choose **Next task** to use them for another
-assignment. Each task starts with your approval and gets a separate
-report. Choose **Cash out** when you want the remaining credits back.
+## One balance, two assignments
+
+In a live test, a weekend plan used four credits. We chose **Next task**
+and used the same **working balance** for a coffee shop business plan.
+When the final answer stalled, Taskwell kept the drafts and resumed the
+purchase. Both reports were complete with one credit left.
+
+[See how Taskwell recovered the payment](milestone-002.md){ .md-button }
+[Walk through the garden example](funded-task.md){ .md-button }
 
 ## Where Taskwell fits
 

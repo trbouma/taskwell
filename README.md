@@ -11,7 +11,11 @@ Taskwell is part of the [Mainstay family](https://mainstay.safebox.dev/product-f
 It explores how a software agent can pay [Clear402](https://trbouma.github.io/clear402/)
 for an answer, keep the change and pause when its allowance runs out.
 
-[Visitor introduction](website/index.md) · [001 — Funded Agent Harness Architecture](docs/001-funded-agent-harness-architecture.md) · [A funded task](website/funded-task.md)
+[Visitor introduction](website/index.md) · [001 — Funded Agent Harness Architecture](docs/001-funded-agent-harness-architecture.md) · [002 — Taskwell in Action](docs/002-taskwell-in-action.md) · [A funded task](website/funded-task.md)
+
+[Taskwell in Action](website/milestone-002.md) follows a live ten-credit
+balance through two assignments and a recovered final payment. Nine calls
+settled and one credit remained.
 
 ## What can I try?
 
@@ -201,8 +205,8 @@ poetry run mkdocs serve
 ```
 
 Open [the local preview](http://127.0.0.1:8000/). Visitor pages live in
-`website/`. The build includes the original brief from `docs/` so the
-website and repository share one technical specification.
+`website/`. The build includes the milestone briefs from
+`docs/` so the website and repository share the same technical record.
 
 ## Publication
 

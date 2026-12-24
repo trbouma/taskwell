@@ -21,15 +21,15 @@
 .md-typeset .md-button { margin: .35rem .2rem 0 0; border-radius: .4rem; padding: .65em 1em; font-size: .73rem; }
 .md-typeset .md-button--primary { background: #2458bf; border-color: #2458bf; color: white; }
 .md-typeset .md-button:hover, .md-typeset .md-button:focus { background: #63e1c6; color: #102e5c; border-color: #63e1c6; }
-.allowance { background: #0a203e; color: #fff; border-radius: 1rem; padding: clamp(1rem, 3vw, 1.65rem); }
+.allowance, .live-balance { background: #0a203e; color: #fff; border-radius: 1rem; padding: clamp(1rem, 3vw, 1.65rem); }
 .task-label { display: flex; align-items: center; gap: .6rem; color: #a8c8ff; }
 .md-typeset .allowance h2 { color: white; font-size: 1.12rem; font-weight: 650; margin: 1rem 0 .5rem; }
-.allowance strong { color: #63e1c6; font-size: 1.5rem; }
+.allowance strong, .live-balance strong { color: #63e1c6; font-size: 1.5rem; }
 .allowance #progress { font-size: .77rem; min-height: 4.9em; }
 .allowance button { background: #ffbe4e; color: #071d38; font-size: .73rem; padding: .62rem .8rem; border-radius: .4rem; cursor: pointer; font-weight: 700; }
 .allowance #restart { color: white; background: transparent; text-decoration: underline; }
 .allowance button:focus-visible { outline: 3px solid white; outline-offset: 3px; }
-.allowance small { display: block; color: #c3d5ec; margin-top: .8rem; }
+.allowance small, .live-balance small { display: block; color: #c3d5ec; margin-top: .8rem; }
 .steps { grid-template-columns: repeat(3, 1fr); }
 .steps > div { border-top: .16rem solid #3267d8; }
 .md-typeset .steps h3 { margin-top: .7rem; font-weight: 700; color: var(--tw-heading); }
@@ -40,3 +40,15 @@
   color: #a8c8ff;
   border-color: #a8c8ff;
 }
+
+.credit-strip {
+  display: grid;
+  grid-template-columns: 4fr 5fr 1fr;
+  gap: .3rem;
+  margin: .9rem 0 .4rem;
+  height: .85rem;
+}
+.credit-strip span { border-radius: .15rem; background: currentColor; }
+.credit-strip span:first-child, .live-balance strong:first-of-type { color: #a8c8ff; }
+.credit-strip span:nth-child(2), .live-balance strong:nth-of-type(2) { color: #63e1c6; }
+.credit-strip span:last-child, .live-balance strong:last-of-type { color: #ffbe4e; }
