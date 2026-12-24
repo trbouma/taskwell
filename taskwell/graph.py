@@ -1,0 +1,173 @@
+"""Plan, buy and review a barbecue proposal. Only trusted code touches funds."""
+import json
+import re
+from typing import TypedDict
+
+from clear402_agent import Policy, ReviewRequired
+from langgraph.graph import END, START, StateGraph
+
+LIMIT = 10
+POLICY = Policy(
+    gateway="https://compute.safebox.dev",
+    route="inference-mistral",
+    model="openrouter://mistralai/mistral-small-3.2-24b-instruct",
+    mint="https://brazil-mint.safebox.dev",
+    unit="cmu-008057f10479383f",
+    keyset="01cce3f368fe30d2557424c024ad6f6d5320f7934129c7d6b914fd9e2e5e3354e7",
+    price=1, max_tender=LIMIT, change="mint",
+)
+ASSIGNMENT = (
+    "Plan a community barbecue for 50 people with a $1,000 event budget. "
+    "Include a menu, shopping list, expenses, activity schedule, volunteer "
+    "assignments and a bad-weather backup. Estimates only. Do not buy anything. Grill outdoors only."
+)
+TOPICS = ("menu", "shopping", "expenses", "schedule", "volunteers", "weather")
+PLAN = (
+    "Choose the work order. Return ONLY a JSON array of groups, each an array "
+    "of 1 or 2 topic names. Use each exactly once: " + ", ".join(TOPICS) +
+    ". Keep menu before shopping before expenses. No commentary."
+)
+AUDIT = "Final review"
+GUIDANCE = {
+    "menu": "include a vegetarian option",
+    "shopping": "give quantities for 50",
+    "expenses": "show line items, reserve, total and headroom",
+    "schedule": "give times and activities",
+    "volunteers": "assign shifts and headcounts",
+    "weather": "give a trigger and indoor venue with ready-to-eat food only",
+}
+
+
+class State(TypedDict, total=False):
+    run: str
+    queue: list[str]
+    current: str
+    purchase_id: str
+    messages: list[dict[str, str]]
+    answers: list[dict[str, str]]
+    fallback: bool
+
+
+def parse_plan(text):
+    """The model can order and group work, never add tools or raise the cap."""
+    try:
+        groups = json.loads(re.sub(r"^~~~json|~~~$|^\x60{3}(?:json)?|\x60{3}$", "", text.strip()))
+        if isinstance(groups, list) and all(
+            isinstance(g, list) and 1 <= len(g) <= 2 for g in groups
+        ):
+            flat = [topic for group in groups for topic in group]
+            if (all(isinstance(t, str) for t in flat)
+                    and sorted(flat) == sorted(TOPICS)
+                    and flat.index("menu") < flat.index("shopping") < flat.index("expenses")):
+                return [" + ".join(g) for g in groups], False
+    except (ValueError, RecursionError):
+        pass
+    return list(TOPICS), True
+
+
+def prepare(state):
+    number = len(state["answers"]) + 1
+    if number > LIMIT:
+        raise ReviewRequired("Run limit reached")
+    step = state["queue"][0]
+    messages = []
+    if step == "Plan":
+        instruction = PLAN
+    else:
+        # Keep a bounded summary of every section within Clear402's history limits.
+        sections = state["answers"][1:]
+        if sections:
+            context = "\n".join(a["step"] + "\n" + a["answer"][:840] for a in sections)
+            messages = [{"role": "user", "content": ASSIGNMENT},
+                        {"role": "assistant", "content": context}]
+        if step == AUDIT:
+            instruction = (
+                "Audit the drafts above. Check quantities, costs and volunteer coverage. "
+                "Check arithmetic, avoid double counting drinks, and list corrections. "
+                "Do not repeat the whole plan. Under 140 words."
+            )
+        else:
+            details = ", ".join(GUIDANCE[key] for key in step.split(" + "))
+            instruction = f"Write ONLY {step}: {details}. Match prior drafts. Use concise plain text, under 110 words."
+    messages.append({"role": "user", "content": ASSIGNMENT + "\n" + instruction})
+    return {"current": step, "purchase_id": f"{state['run']}.{number}", "messages": messages}
+
+
+def workflow(client, saver):
+    def purchase(state):
+        pid = state["purchase_id"]
+        if client.pending_purchase_id not in (None, pid):
+            raise ReviewRequired("Mismatched purchase")
+        # create replays cached results or advances this exact pending purchase.
+        # Always try the saved ID, even if a prior settlement left zero available.
+        result = client.chat.completions.create(
+            purchase_id=pid, model=POLICY.model, messages=state["messages"]
+        )
+        if result.model != POLICY.model or result.charged != 1 or result.fee != 0:
+            raise ReviewRequired("Unexpected settlement")
+        text = result.choices[0].message.content
+        answer = {"step": state["current"], "answer": text}
+        return {"answers": state["answers"] + [answer], "queue": state["queue"][1:]}
+
+    def schedule(state):
+        groups, fallback = parse_plan(state["answers"][0]["answer"])
+        return {"queue": groups + [AUDIT], "fallback": fallback}
+
+    def route(state):
+        if state["current"] == "Plan":
+            return "schedule"
+        return "prepare" if state["queue"] else END
+
+    graph = StateGraph(State)
+    graph.add_node("prepare", prepare)
+    graph.add_node("purchase", purchase)
+    graph.add_node("schedule", schedule)
+    graph.add_edge(START, "prepare")
+    graph.add_edge("prepare", "purchase")
+    graph.add_conditional_edges("purchase", route, ["schedule", "prepare", END])
+    graph.add_edge("schedule", "prepare")
+    return graph.compile(checkpointer=saver)
+
+
+def execute(graph, config, run, report=print):
+    snapshot = graph.get_state(config)
+    if snapshot.values and snapshot.values["run"] != run:
+        raise ReviewRequired("Run mismatch")
+    if not snapshot.values or snapshot.next:
+        initial = None if snapshot.values else {"run": run, "queue": ["Plan"], "answers": []}
+        for update in graph.stream(initial, config, stream_mode="updates", durability="sync"):
+            if "purchase" in update:
+                answers = update["purchase"]["answers"]
+                report(f"{len(answers)} credit(s) spent  |  {answers[-1]['step']}")
+            if "schedule" in update:
+                plan = update["schedule"]
+                report(("Default plan" if plan["fallback"] else "Model plan")
+                       + "  |  " + ", ".join(plan["queue"]))
+    return graph.get_state(config).values
+
+
+OUTDOOR_RULE = (
+    "Use barbecue grills outdoors only. If the event moves indoors, "
+    "cancel grilling and arrange ready-to-eat food."
+)
+
+
+def safe_draft(text):
+    # Conservative screen for unsafe relocation suggestions, not a safety review.
+    parts = text.splitlines()
+    for i, part in enumerate(parts):
+        if (re.search(r"\b(grill\w*|barbecue\w*|bbq)\b", part, re.I)
+                and re.search(r"\b(inside|indoors?|into the (hall|building|garage))\b", part, re.I)):
+            parts[i] = "- " + OUTDOOR_RULE
+    return "\n".join(parts).strip()
+
+
+def document(state, remaining, label):
+    lines = ["# Community barbecue", ASSIGNMENT, f"{label} · {len(state['answers'])} credits spent · {remaining} left"]
+    lines.append("**Model draft.** Verify all estimates, quantities and assignments. " + OUTDOOR_RULE)
+    if state.get("fallback"):
+        lines.append("Taskwell used the default topic order because the planner returned an invalid grouping.")
+    for entry in state["answers"][1:]:
+        text = "".join(c for c in entry["answer"] if c.isprintable() or c == "\n")
+        lines.extend(["## " + entry["step"].title(), safe_draft(text)])
+    return "\n\n".join(lines) + "\n"

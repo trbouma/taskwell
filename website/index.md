@@ -13,7 +13,7 @@ hide:
 
 **How much can an agent spend?** Give it two credits and it can buy two one-credit answers. The rest of your wallet stays out of reach.
 
-Taskwell is a proposed tool for running AI tasks with a budget you control.
+Taskwell is a prototype for running AI tasks with a budget you control.
 
 [Explore Funded Agents](milestone-001.md){ .md-button .md-button--primary }
 [Follow the example](funded-task.md){ .md-button }
@@ -39,7 +39,7 @@ Taskwell is a proposed tool for running AI tasks with a budget you control.
 
 ### 01 &nbsp; Set the allowance
 
-Choose a task and a price you accept. Give the agent a prepaid token using Clear credits or bitcoin in satoshis.
+Choose a task and a price you accept. The prototype uses Clear credits. Bitcoin payments are planned.
 
 </div>
 <div markdown>
@@ -62,4 +62,4 @@ If the next answer costs more than the remaining balance, the agent pauses. Keep
 
 [Mainstay](https://mainstay.safebox.dev/product-family/) brings together independent projects. [Clear](https://trbouma.github.io/clear/) issues credits. Clear402 accepts payment for AI services. [SmartThing](https://smartthing.safebox.dev/) shows how a physical device can buy a briefing from its own allowance. Taskwell applies that idea to software agents.
 
-The [Clear402 Python client](https://github.com/trbouma/clear402/tree/main/sdk) has already demonstrated payments and change. The Taskwell harness is at the [architecture stage](001-funded-agent-harness-architecture.md).
+The [Clear402 Python client](https://github.com/trbouma/clear402/tree/main/sdk) has already demonstrated payments and change. The [Taskwell CLI prototype](https://github.com/trbouma/taskwell#community-barbecue-prototype) uses LangGraph to plan a community barbecue with a ten-credit allowance.

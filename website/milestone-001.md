@@ -13,12 +13,22 @@ proposal and decide later whether to pay for a comparison.
 
 ## What does a harness do?
 
-A harness is the software that runs the agent. Taskwell would remember
+A harness is the software that runs the agent. Taskwell remembers
 what the volunteer asked for, which steps finished and what still needs
-doing. LangGraph would coordinate those steps. The Clear402 Python client
-would handle purchases and keep the payment token out of the conversation.
+doing. LangGraph coordinates those steps. The Clear402 Python client
+handles purchases and keeps the payment token out of the conversation.
+
+## The first prototype
+
+The command-line prototype asks Mistral Small to plan a barbecue for 50.
+The event has a $1,000 budget. The agent has a separate allowance of
+ten Inference Credits. Mistral decides how to group the work and reviews
+the drafts. Taskwell saves the plan between purchases. Only the model
+calls cost credits. The agent cannot order supplies.
 
 ## Bring your own funds
+
+The prototype supports Clear credits. The remaining options are planned.
 
 | Choice | How a request gets paid |
 | --- | --- |
@@ -42,8 +52,6 @@ review. Sending more money would not resolve the uncertainty.
 
 A [live Clear402 test](https://github.com/trbouma/clear402/blob/main/docs/007-clear402-agent-sdk-and-agent-harness-integration.md)
 bought two answers using two credits. The client stopped a third request
-even though its sponsor still had five credits. The next step for Taskwell
-is to demonstrate a complete task that survives a restart and resumes
-after a top-up.
+even though its sponsor still had five credits. Taskwell’s offline tests simulate a restart and a top-up after a run exhausts its starting allowance.
 
 [Read the full architecture](001-funded-agent-harness-architecture.md){ .md-button }

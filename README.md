@@ -20,11 +20,83 @@ agent two credits to compare two garden proposals. Once it spends the
 second credit, you decide whether to fund the comparison. No real tokens
 or model calls are involved.
 
-**Status** — Architecture and documentation. The Python harness and CLI
-are planned. [Milestone 001](website/milestone-001.md) explains what the
-first prototype will test.
+## Community barbecue prototype
 
-| Planned option | How the agent pays |
+The Python CLI runs a LangGraph workflow for a community barbecue for
+50 people. The $1,000 event budget is a planning constraint. The agent
+can spend at most **10 Clear Brazil Inference Credits** on Mistral Small
+3.2 through Clear402. It cannot place orders or spend dollars.
+
+Mistral groups and orders six topics. Taskwell accepts groups of one or
+two topics, with menu before shopping before expenses. If the model
+returns an invalid plan, Taskwell uses the default six steps. Planning,
+three to six drafting calls and one review cost five to eight credits at
+the pinned one-credit rate. Taskwell assembles the drafts and review
+locally. Treat the output as a draft. The renderer screens for obvious
+indoor grilling suggestions. Verify the estimates, safety and corrections
+before using the plan.
+
+### Setup and offline tests
+
+Use Python 3.12 or 3.13 and Poetry on macOS. The offline tests use
+synthetic proofs and a simulated network behind the actual SDK.
+
+```sh
+poetry install --with docs --no-root
+poetry run python -m unittest discover -s tests -v
+poetry run python -m taskwell --help
+```
+
+### Paid run
+
+Issue a single 10-credit Inference Credits token from Clear Brazil in
+OakGate. Copy it to your Mac clipboard. Keep it out of prompts and shell
+history. Use a fresh name for a new assignment. The default is
+`barbecue`. The following example uses `picnic`.
+
+```sh
+poetry run python -m taskwell --name picnic fund --clipboard
+poetry run python -m taskwell --name picnic status
+poetry run python -m taskwell --name picnic run
+```
+
+Funding checks the token locally. Clear402 and the mint check spendability
+during payment. Omit `--clipboard` for hidden terminal input. Clear the
+clipboard after funding. The gateway sees the tender, and Clear Brazil
+refreshes change at zero fee. The gateway and model provider see task text.
+The CLI pins the route, mint, unit, keyset, price and model. A failed offer
+check stops the run.
+
+### Resume, refill or return change
+
+- Use `status` to read local progress. A pending operation locks the token.
+  The CLI retries pending steps at most twice per invocation. Wait before repeating `run` with the same name. It reuses the saved
+  purchase ID. Never reload a pending payment. An interrupted mint refresh
+  must resume within the mint’s recovery window.
+- For a smaller starting token, use `fund --amount 3`. Only after the
+  empty-budget pause, fund again with a new token for the exact amount
+  supplied and repeat `run`. Total funding cannot exceed ten credits.
+- A completed run leaves change in Taskwell. Its report is
+  `~/.taskwell/<name>/barbecue.md`. Repeating `run` on a completed task
+  rebuilds the report without another purchase.
+- To close the run and return idle funds, use
+  `poetry run python -m taskwell --name picnic release`. This copies
+  spendable value to the Mac clipboard. Import once in OakGate. Repeating
+  release retrieves the same token. A closed run cannot spend again.
+- Keep the private run directory and the separate local key at
+  `~/.config/taskwell/<name>.key`. Both reside on the same Mac. The
+  payment store is encrypted. Task checkpoints and reports contain
+  plaintext. Do not copy a running budget, roll it back, or share the key.
+  For review or missing state, preserve both locations and reconcile
+  before proceeding.
+
+### Funding roadmap
+
+The barbecue CLI currently supports Clear credits only. The full
+[architecture](docs/001-funded-agent-harness-architecture.md) includes
+two additional options.
+
+| Funding option | How the agent pays |
 | --- | --- |
 | Clear credits | Send a token from an accepted issuer and keep any change. |
 | Cashu sats | Check the bitcoin price and mint fee against the sponsor’s limits. |
