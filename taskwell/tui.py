@@ -114,7 +114,7 @@ class Taskwell(App):
             yield Static(id="balance")
             with Horizontal():
                 yield Input("10", type="integer", id="amount", tooltip="Exact token value in Inference Credits")
-                yield Button("Fund", id="fund")
+                yield Button("Top Up", id="fund")
                 yield Button("Run", id="run", variant="success")
                 yield Button("Pause", id="pause")
                 yield Button("View", id="view")
@@ -144,7 +144,7 @@ class Taskwell(App):
         self.controls()
         self.field("name").focus()
         self.say("Open a named balance or save an assignment under a new name.")
-        self.show_text("Save locally for free. Fund from the Mac clipboard with Clear Brazil Inference Credits.\n\n"
+        self.show_text("Save locally for free. Top up from the Mac clipboard with Clear Brazil Inference Credits.\n\n"
                        "Run buys a plan, 1–4 drafts and a final answer. Next task reuses your change. "
                        "Taskwell produces text only. Keep tokens and private information out of your assignment.")
 
@@ -152,11 +152,11 @@ class Taskwell(App):
         s = self.state
         idle = not self.busy
         self.field("name").disabled = self.field("assignment").disabled = bool(s) or self.busy
-        self.field("amount").disabled = not (idle and s and s.can_fund)
+        self.field("amount").disabled = not (idle and s and s.top_up_limit)
         enabled = {
             "next": idle and s and s.can_continue,
             "new": idle, "inspect": idle, "create": idle and not s,
-            "fund": idle and s and s.can_fund,
+            "fund": idle and s and s.top_up_limit,
             "run": idle and s and not s.closed and not s.can_fund and
                    (not s.recovery or s.recovery.stage != "review") and
                    (not s.complete or not s.output.exists()),
@@ -174,6 +174,8 @@ class Taskwell(App):
         if s:
             flag = "Closed" if s.closed else "Pending" if s.pending else "Complete" if s.complete else "Open"
             balance = f"Balance {s.available} credits  /  Task {s.number}  ·  {flag}  /  {s.spent} of {LIMIT} spent"
+            if s.top_up_limit:
+                balance += f"  /  Add up to {s.top_up_limit}"
             if s.recovery:
                 balance = (f"Task {s.number}  /  {s.spent} saved steps  /  "
                            f"{s.recovery.locked} locked  /  {s.available} available")
@@ -206,7 +208,7 @@ class Taskwell(App):
             return self.reset_draft()
         name = self.field("name").value.strip()
         if name.lower().startswith(("cashua", "cashub")) and not self.state:
-            return self.say("Use a balance name here. Only Fund reads the clipboard.")
+            return self.say("Use a balance name here. Only Top Up reads the clipboard.")
         args = Namespace(action=action, name=name, clipboard=True)
         s = self.state
         if action == "next":
@@ -224,13 +226,16 @@ class Taskwell(App):
         if action == "view":
             return self.view()
         if action == "fund":
+            args.action = "top-up"
             value = self.field("amount").value
-            if not value.isascii() or not value.isdigit() or len(value) > 2 or not 1 <= int(value) <= LIMIT - s.spent:
-                return self.say(f"Enter the exact token amount from 1 to {LIMIT - s.spent}.")
+            if (not value.isascii() or not value.isdigit() or len(value) > 2
+                    or not 1 <= int(value) <= s.top_up_limit):
+                return self.say(f"Enter the exact token amount from 1 to {s.top_up_limit}.")
             args.amount = int(value)
-            message = (f"Load {args.amount} Clear Brazil Inference Credits from the Mac clipboard into {name}? "
-                       "This only saves the token locally. Clear the clipboard afterwards.")
-            label = "Load token"
+            message = (f"Add {args.amount} Clear Brazil Inference Credits from the Mac clipboard to {name}? "
+                       f"Balance goes from {s.available} to {s.available + args.amount}. "
+                       "Use a fresh token. Spendability is checked at payment. Clear the clipboard afterwards.")
+            label = "Top Up"
         elif action == "run" and s.recovery:
             message = (f"Resume {s.recovery.step} with the same purchase ID and saved request? "
                        f"{s.recovery.locked} credits are locked. Taskwell will retry up to twice "
@@ -294,7 +299,7 @@ class Taskwell(App):
         except Paused:
             notice = "Paused before the next call. Resume with this run."
         except FundingRequired:
-            notice = "Allowance empty. Fund the remaining steps within the cap."
+            notice = "Allowance empty. Use Top Up to fund the remaining steps."
         except PaymentPending:
             notice = "Automatic retries stopped."
         except BlockingIOError:
@@ -322,7 +327,7 @@ class Taskwell(App):
             return self.say(notice)
         self.field("name").value = args.name
         self.field("assignment").value = status.assignment
-        self.field("amount").value = str(LIMIT - status.spent) if status.can_fund else ""
+        self.field("amount").value = str(status.top_up_limit) if status.top_up_limit else ""
         self.lines = [status.assignment, ""]
         self.lines.extend(f"✓  {step}" for step in status.steps)
         self.lines.extend(f"·  {step}" for step in status.queue)
@@ -341,6 +346,9 @@ class Taskwell(App):
             return self.say(notice)
         if args.action == "release":
             self.say("Closed. Change copied to clipboard. Import once in OakGate.")
+        elif args.action == "top-up":
+            self.say(f"Added {args.amount}. Balance {status.available}. Clear your clipboard. "
+                     + ("Choose Next task." if status.complete else "Run when ready."))
         elif status.complete and status.output.is_file():
             self.view()
         elif status.closed:
@@ -348,7 +356,7 @@ class Taskwell(App):
         elif args.action == "next" and status.available:
             self.say("Assignment saved. Choose Run to use your working balance.")
         elif status.can_fund:
-            self.say("Enter token value, copy the token in OakGate, then choose Fund.")
+            self.say("Enter token value, copy the token in OakGate, then choose Top Up.")
         else:
             self.say("Ready. Clear your clipboard. Run or resume when ready.")
 

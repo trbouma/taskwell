@@ -67,6 +67,10 @@ Credits to give it. Once you confirm, the agent buys a plan, drafts and
 a final answer for three to six credits in total. You can pause between
 calls and return to the same task later.
 
+Choose **Top Up** to add credits from OakGate without first cashing out.
+With one credit left after a task, you can add up to nine for the next
+one. The console shows the new balance before you confirm.
+
 ## One balance, two assignments
 
 In a live test, a weekend plan used four credits. We chose **Next task**

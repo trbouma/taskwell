@@ -39,7 +39,7 @@ poetry run taskwell
    neighbours with $300. Include a timetable and volunteer roles.*
    **Save** locks the assignment to that name locally. Saving is free.
 2. Copy a Clear Brazil Inference Credits token from OakGate. Enter its
-   exact value (1–10) beside **Fund** and confirm the clipboard import.
+   exact value (1–10) beside **Top Up** and confirm the clipboard import.
    Clear the clipboard afterwards. Keep the token out of the assignment.
 3. Confirm **Run** to send the task to Mistral Small 3.2 through Clear402.
    One planning call, one to four drafts and a final answer cost **3–6
@@ -49,8 +49,8 @@ poetry run taskwell
 4. **Pause** stops before the next call. **Quit** waits for active work
    to reach a safe stopping point. Enter the same name and choose **Open**
    to recover progress, then **Resume**. A pending payment must be
-   resumed promptly with its original journal. Only refill after Taskwell
-   reports an empty budget. Each assignment has a ten-credit cap, including refills.
+   resumed promptly with its original journal. Each assignment has a
+   ten-credit cap, including top-ups.
 5. **View** shows the current report. Scroll with Page Up and Page Down.
    **Next task** saves a new assignment using the remaining balance.
    Confirm **Run** separately for each assignment. **New** starts a
@@ -64,7 +64,7 @@ poetry run taskwell
 For example, if your first task spends four of ten credits, the next
 task starts with six. After a restart, enter the original balance name,
 choose **Open**, then **Next task**. No clipboard transfer is needed.
-When the balance is empty, save the next task and fund it before running.
+You can top up before or after saving the next task.
 
 Each balance handles one assignment at a time. Finish the current task
 and resolve any pending purchase before starting another. The encrypted
@@ -88,6 +88,32 @@ original workflow and report. The CLI commands below also work for saved
 custom runs. The run marker, checkpoints and reports include plaintext
 task data. Clear402 and the model provider see task text when you run it.
 Keep sensitive information out of the assignment.
+
+### Top up a working balance
+
+Open the balance by name. The field beside **Top Up** starts at the
+maximum you can add. For example, after a completed assignment leaves
+one credit, you can add up to nine. Issue a fresh Clear Brazil Inference
+Credits token in OakGate, copy it and enter the **amount being added**.
+Review the old and new balances, confirm, then clear your clipboard.
+The same action is available from the CLI for an existing balance.
+
+```sh
+poetry run python -m taskwell --name book-fair status
+poetry run python -m taskwell --name book-fair top-up --amount 9 --clipboard
+```
+
+During an unfinished assignment, the credits already spent plus the
+working balance cannot exceed ten. After completion you can replenish
+the balance to ten for the next assignment. A full or closed balance,
+pending purchase or incomplete recovery blocks top-ups.
+
+Taskwell checks the amount, mint, unit, keyset and proof overlap against
+the named budget locally. It packages existing and new proofs into one
+token in the encrypted journal. No mint swap or model call occurs.
+Only use fresh tokens you control. The mint checks spendability at
+payment time, so a previously spent proof can block the combined payment.
+Never spend a copied token elsewhere after loading it.
 
 ### If a purchase is pending
 
@@ -165,9 +191,8 @@ check stops the run.
   The CLI retries pending steps at most twice per invocation. Wait before repeating `run` with the same name. It reuses the saved
   purchase ID. Never reload a pending payment. An interrupted mint refresh
   must resume within the mint’s recovery window.
-- For a smaller starting token, use `fund --amount 3`. Only after the
-  empty-budget pause, fund again with a new token for the exact amount
-  supplied and repeat `run`. Total funding per assignment cannot exceed ten credits.
+- For a smaller starting token, use `fund --amount 3`. The original `fund` command
+  still requires an empty budget. Use `top-up` to add to an existing balance.
 - A completed run leaves change in Taskwell. Its report is
   `~/.taskwell/<name>/barbecue.md`. Repeating `run` on a completed task
   rebuilds the report without another purchase.

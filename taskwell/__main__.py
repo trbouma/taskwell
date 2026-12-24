@@ -21,6 +21,7 @@ from clear402_agent import (
 from cryptography.fernet import Fernet
 from langgraph.checkpoint.sqlite import SqliteSaver
 
+from .topup import aligned, top_up
 from .graph import ASSIGNMENT, LIMIT, POLICY, document, execute, safe_draft, validate_assignment, workflow
 
 
@@ -90,10 +91,21 @@ class Status:
     number: int
     recovery: PendingInfo | None = None
     drafts: str = field(default="", repr=False)
+    synchronized: bool = True
+
+    @property
+    def top_up_limit(self):
+        if self.closed or self.pending or not self.synchronized:
+            return 0
+        if not self.complete and not self.available and not self.can_fund:
+            return 0
+        # A completed assignment cannot buy more calls. Its change can fund the next one.
+        return max(0, LIMIT - self.available - (0 if self.complete else self.spent))
 
     @property
     def can_continue(self):
-        return self.complete and not self.pending and not self.closed and self.output.is_file()
+        return (self.complete and self.synchronized and not self.pending
+                and not self.closed and self.output.is_file())
 
 
 def active_assignment(db, root, original):
@@ -212,8 +224,10 @@ def command(args, report=console, stop=None, expected_run=None, expected_status=
             if number > 1:
                 output = folder / f"result-{number}.md"
             recovery = pending_info(store, pending, values)
-            if args.action in ("inspect", "create", "next") or expected_status is not None:
-                complete = bool(values and not snapshot.next)
+            complete = bool(values and not snapshot.next)
+            if args.action in ("inspect", "create", "next", "top-up", "status") or expected_status is not None:
+                with store.transaction() as ledger:
+                    synchronized = aligned(ledger, run, spent) and (not values or values.get("run") == run)
                 can_fund = not (closed.exists() or complete or pending or remaining or
                                 spent >= LIMIT or (values and not (folder / "empty").exists()))
                 current = Status(
@@ -221,18 +235,34 @@ def command(args, report=console, stop=None, expected_run=None, expected_status=
                     closed.exists(), complete, can_fund,
                     tuple(a["step"] for a in values.get("answers", [])),
                     tuple(values.get("queue", ["Plan"])), output, number, recovery,
-                    draft_preview(values, assignment is not None) if recovery else "",
+                    draft_preview(values, assignment is not None) if recovery else "", synchronized,
                 )
                 if expected_status is not None and current != expected_status:
                     raise SystemExit("Run changed. Review the updated balance before continuing.")
+                if args.action == "top-up":
+                    if not current.top_up_limit:
+                        raise SystemExit("Top Up unavailable. Check the balance, cap and recovery status.")
+                    if type(args.amount) is not int or not 1 <= args.amount <= current.top_up_limit:
+                        raise SystemExit(f"Enter a token amount from 1 to {current.top_up_limit}.")
+                    token = read_token(args.clipboard)
+                    try:
+                        if current.can_fund:
+                            client.fund(token, amount=args.amount)
+                            total = client.remaining_credits
+                        else:
+                            total = top_up(store, current, token, args.amount)
+                    except PolicyError:
+                        raise SystemExit("Token rejected. Check amount, mint, unit and duplicate proofs.") from None
+                    report(f"Added {args.amount} credits locally. Working balance: {total}.")
+                    return
                 if args.action == "next":
-                    if (values and values.get("run") != run) or spent + remaining > LIMIT:
+                    if not synchronized or remaining > LIMIT:
                         raise ReviewRequired()
                     return advance(db, root, current, args.assignment)
                 if args.action in ("inspect", "create"):
                     return current
             if args.action == "status":
-                print(f"Assignment {number} | Working balance: {remaining}")
+                print(f"Assignment {number} | Working balance: {remaining} | Top Up limit: {current.top_up_limit}")
                 print(f"Checkpointed charges: {spent} | Available: {remaining} | Pending: {bool(pending)}")
                 if recovery:
                     print(f"{recovery.step} | {recovery.locked} locked | {recovery.guidance}")
@@ -252,7 +282,7 @@ def command(args, report=console, stop=None, expected_run=None, expected_status=
                 subprocess.run(["/usr/bin/pbcopy"], input=token.encode(), check=True)
                 report("Run closed. Change copied to clipboard. Import once in OakGate.")
                 return
-            if closed.exists() or spent + remaining > LIMIT:
+            if closed.exists() or remaining > LIMIT or (not complete and spent + remaining > LIMIT):
                 raise ReviewRequired()
             if args.action == "fund":
                 if pending or remaining or (values and snapshot.next and not (folder / "empty").exists()):
@@ -293,6 +323,9 @@ def main():
     load = commands.add_parser("fund", help="load an empty budget without spending")
     load.add_argument("--amount", type=int, default=LIMIT)
     load.add_argument("--clipboard", action="store_true", help="read one token from the Mac clipboard")
+    add = commands.add_parser("top-up", help="add a compatible token to an existing working balance")
+    add.add_argument("--amount", required=True, type=int, help="exact number of credits to add")
+    add.add_argument("--clipboard", action="store_true", help="read one token from the Mac clipboard")
     commands.add_parser("next", help="save another assignment against this completed balance")
     commands.add_parser("run", help="start or resume the paid assignment")
     commands.add_parser("status", help="show local checkpoint and available credits")
