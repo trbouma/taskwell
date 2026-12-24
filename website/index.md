@@ -9,11 +9,11 @@ hide:
 <div markdown>
 <p class="eyebrow">Taskwell &nbsp; / &nbsp; Mainstay</p>
 
-# Give an agent an allowance.<br>Let it get to work.
+# Stop prompting.<br>Start assigning.
 
-**How much can an agent spend?** Give it two credits and it can buy two one-credit answers. The rest of your wallet stays out of reach.
+**Describe the result you want and set an allowance.** Taskwell plans the steps, pays for each answer and saves the work. You keep the change.
 
-Taskwell is a prepaid AI work assistant for small businesses, community groups and independent professionals. Give it a writing or planning assignment and decide how much to spend.
+Try the garden example here for free, or use Taskwell on your Mac for a real assignment.
 
 [Explore Funded Agents](milestone-001.md){ .md-button .md-button--primary }
 [Taskwell in Action](milestone-002.md){ .md-button }
@@ -31,6 +31,23 @@ Taskwell is a prepaid AI work assistant for small businesses, community groups a
 <small>Simulation only. No payments or AI calls.</small>
 </section>
 </div>
+
+## Who manages the work?
+
+Imagine planning a community supper. In a typical chatbot conversation,
+you ask for a menu, follow up for a shopping list and ask again to check
+the costs. You decide when to move on.
+
+With Taskwell, you can give one assignment.
+
+> Plan a supper for 30 neighbours with a $250 budget. Include a vegetarian
+> menu, a shopping list and a cost estimate. Flag anything I should verify.
+
+The **agent harness** is the software that coordinates the work. It asks
+the model for a plan, carries the drafts into the next steps and assembles
+a report. It also tracks spending and remembers where a purchase stopped.
+A chatbot can have these capabilities too. The difference is who keeps
+the work moving. You still review the estimates and make the decisions.
 
 ## How a funded agent works
 
@@ -60,8 +77,12 @@ If the next answer costs more than the remaining balance, the agent pauses. Keep
 
 ## Give it your own assignment
 
-Try the [Taskwell terminal console](https://github.com/trbouma/taskwell#run-the-terminal-console)
-on your Mac. Ask it to plan a book fair, draft a newsletter or compare
+On your Mac, use the [local web interface](https://github.com/trbouma/taskwell#run-the-local-web-interface)
+or the [terminal console](https://github.com/trbouma/taskwell#run-the-terminal-console).
+Both open the same balances and reports. The browser app runs on your
+Mac, separately from this public simulation.
+
+Ask it to plan a book fair, draft a newsletter or compare
 two ideas. Save your assignment for free, then choose how many Inference
 Credits to give it. Once you confirm, the agent buys a plan, drafts and
 a final answer for three to six credits in total. You can pause between

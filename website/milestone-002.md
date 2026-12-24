@@ -52,7 +52,7 @@ earlier steps and finished the business plan.
 - **Next task** uses the remaining balance after a job finishes. **Cash out** closes the balance and returns the change to you.
 
 [Read the full milestone](002-taskwell-in-action.md){ .md-button .md-button--primary }
-[Try the terminal console](https://github.com/trbouma/taskwell#run-the-terminal-console){ .md-button }
+[Try the local web app](https://github.com/trbouma/taskwell#run-the-local-web-interface){ .md-button }
 
 ## Who else could fund an assignment?
 

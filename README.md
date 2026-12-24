@@ -4,12 +4,21 @@
 
 # Taskwell
 
-**Give an agent an allowance.**<br>
-**Let it get to work.**
+**Stop prompting. Start assigning.**
 
-Taskwell is part of the [Mainstay family](https://mainstay.safebox.dev/product-family/).
-It explores how a software agent can pay [Clear402](https://trbouma.github.io/clear402/)
-for an answer, keep the change and pause when its allowance runs out.
+Taskwell is a prepaid work assistant in the [Mainstay family](https://mainstay.safebox.dev/product-family/).
+Give it a short assignment and an allowance. It plans the work, buys
+individual answers through [Clear402](https://trbouma.github.io/clear402/),
+saves progress and assembles a Markdown report. You keep the change.
+
+## Who manages the work?
+
+In a typical chatbot conversation you steer each turn. You might ask
+for a menu, then request a shopping list and finally ask for a cost check.
+In Taskwell, you describe the whole assignment and approve a budget.
+The harness coordinates those steps, saves the drafts and tracks what
+each call costs. You review the result. A chat interface can run an agent
+too. The distinction is who manages the steps.
 
 [Visitor introduction](website/index.md) · [001 — Funded Agent Harness Architecture](docs/001-funded-agent-harness-architecture.md) · [002 — Taskwell in Action](docs/002-taskwell-in-action.md) · [A funded task](website/funded-task.md)
 
@@ -28,6 +37,41 @@ The [homepage](website/index.md) includes a browser simulation. Give an
 agent two credits to compare two garden proposals. Once it spends the
 second credit, you decide whether to fund the comparison. No real tokens
 or model calls are involved.
+
+## Run the local web interface
+
+On macOS with Python 3.12 or 3.13 and Poetry, run these commands from
+the repository root.
+
+```sh
+poetry install
+poetry run taskwell-web
+```
+
+Keep the terminal open. The launcher opens a private link on this Mac.
+Use `poetry run taskwell-web --no-browser` to print the link without
+launching a browser. Anyone with the link on this Mac can operate the
+balance and use the clipboard actions. Keep it private. The server listens
+only on `127.0.0.1`. Do not publish or forward that port.
+
+- Select a saved balance in the sidebar or name a new one. Enter a
+  one-line assignment of up to 320 characters. Saving is free.
+- **Top Up** reads a fresh token from the Mac clipboard after confirmation.
+  **Run assignment** asks separately before spending. Clear402 and the
+  model provider receive the assignment and drafts.
+- Watch progress, **Pause** before the next call, or **Resume** the same
+  purchase. The browser shows the saved report or available pending drafts.
+  **Next task** reuses the change. **Cash out** closes the balance and
+  copies the token to the Mac clipboard.
+- The web interface and terminal console share the same local files and
+  exclusive balance lock. Use one at a time. Choose **Refresh** after
+  changes in the other interface. Tabs on the same server share a selection.
+- Closing the tab leaves work running. Use **Pause** to stop before the
+  next purchase. Press Ctrl+C in the launcher terminal to stop the server
+  after the current operation. Restart to get a new private link.
+
+The public documentation contains a simulation. Real balances stay in
+the local app.
 
 ## Run the terminal console
 

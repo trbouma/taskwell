@@ -1,0 +1,170 @@
+"use strict";
+const $ = selector => document.querySelector(selector);
+const text = (selector, value) => { $(selector).textContent = value; };
+const show = (selector, visible) => { $(selector).hidden = !visible; };
+const dialog = $("dialog");
+const key = location.hash.slice(1) || sessionStorage.getItem("taskwell");
+history.replaceState(null, "", "/");
+if (key) sessionStorage.setItem("taskwell", key);
+
+let state, editingNext = false, sending = false, timer, confirmation;
+function count() {
+  const value = $("#task").value.trim();
+  const size = [...value].length;
+  text("#count", size + " / 320");
+  $("#task").setCustomValidity(!size || size > 320 || /[\r\n]|cashu[ab]/i.test(value)
+    ? "Use one line of 1–320 characters. Keep tokens out of assignments." : "");
+}
+function edit(next) {
+  editingNext = next;
+  show("#editor", true);
+  show("#work", false);
+  show("#naming", !next);
+  show("#cancel-next", next);
+  $("#name").disabled = next;
+  text("#reuse", next ? state.selected.name + " · " + state.selected.available + " credits" : "");
+  $("#compose").reset();
+  $("#name").setCustomValidity("");
+  count();
+}
+function render() {
+  const s = state.selected;
+  $("#new").disabled = state.busy;
+  const nav = $("nav");
+  nav.replaceChildren();
+  for (const name of state.balances) {
+    const button = document.createElement("button");
+    button.textContent = name;
+    if (s && name === s.name) button.setAttribute("aria-current", "true");
+    button.disabled = state.busy;
+    button.onclick = () => send("open", {name});
+    nav.append(button);
+  }
+  if (!nav.childElementCount) {
+    const empty = document.createElement("p");
+    empty.textContent = "Your saved balances will appear here.";
+    nav.append(empty);
+  }
+  text("#notice", state.notice);
+  if (!s) {
+    if ($("#editor").hidden || editingNext) edit(false);
+    return;
+  }
+  editingNext = false;
+  show("#editor", false);
+  show("#work", true);
+  const status = state.busy ? "Running" : s.closed ? "Closed" : s.pending ? "Pending" :
+    s.complete ? "Complete" : s.spent ? "Paused" : "Saved";
+  text("#heading", s.name + "  /  Task " + s.number + "  /  " + status);
+  text("#assignment", s.assignment);
+  for (const k of ["available", "spent", "locked"])
+    text("#" + k, state.busy ? "…" : s[k]);
+  for (const k of ["run", "release", "next"]) show("#" + k, !state.busy && s[k]);
+  show("#top", !state.busy && s.limit);
+  show("#pause", state.busy);
+  show("#refresh", !state.busy);
+  text("#run", s.complete ? "Rebuild report" : s.pending || s.spent ? "Resume" : "Run assignment");
+  text("#release", s.closed ? "Re-copy change" : "Cash out");
+  text("#guide", state.busy ? "Leave the server running. Pause stops before the next purchase." :
+    s.guidance || (s.closed ? "This balance is closed. Re-copy retrieves the same token." :
+    "10-credit assignment cap. " + (s.limit ? "You can add up to " + s.limit + " credits. " : "") +
+    (s.complete ? "Next task reuses the balance." : "Only Run or Resume can spend credits.")));
+  const list = $("#steps");
+  list.replaceChildren();
+  const entries = state.busy ? ["Working on your assignment…", ...state.progress] :
+    [...s.steps.map(x => "✓  " + x), ...s.queue.map(x => "○  " + x)];
+  for (const line of entries) {
+    const li = document.createElement("li");
+    li.textContent = line;
+    list.append(li);
+  }
+  show("#track", !s.complete || state.busy);
+  show("article", !state.busy && (s.report || s.drafts));
+  text("#report-title", s.report ? "Saved report" : "Partial work · unreviewed drafts");
+  text("#report", s.report || s.drafts);
+}
+async function send(action, fields = {}) {
+  if (sending) return;
+  sending = true;
+  clearTimeout(timer);
+  try {
+    const res = await fetch("/api", {
+      method:"POST", cache:"no-store", credentials:"omit",
+      headers:{"Content-Type":"application/json", "X-Taskwell":key || ""},
+      body:JSON.stringify({action, version:state?.version, name:state?.selected?.name, ...fields})
+    });
+    if (res.status === 403) {
+      text("#notice", "Open the private link from your Taskwell terminal.");
+      return;
+    }
+    if (!res.ok) throw new Error();
+    state = await res.json();
+    if (action === "new") edit(false);
+    render();
+    if (state.busy) timer = setTimeout(() => send("state"), 1000);
+  } catch {
+    text("#notice", "Could not confirm the action. Reload this page to check progress before retrying.");
+  } finally {
+    sending = false;
+  }
+}
+$("#task").oninput = count;
+$("#name").oninput = () => $("#name").setCustomValidity(/^cashu[ab]/i.test($("#name").value)
+  ? "Use a balance name. Keep tokens out of this field." : "");
+for (const example of document.querySelectorAll("[data-example]")) {
+  example.onclick = () => {
+    $("#task").value = example.dataset.example;
+    count();
+    $("#task").focus();
+  };
+}
+$("#compose").onsubmit = event => {
+  event.preventDefault();
+  const assignment = $("#task").value.trim();
+  if (editingNext) send("next", {assignment});
+  else send("create", {name:$("#name").value, assignment});
+};
+$("#new").onclick = () => send("new");
+$("#refresh").onclick = () => send("open");
+$("#next").onclick = () => edit(true);
+$("#cancel-next").onclick = render;
+$("#pause").onclick = () => send("pause");
+function total() {
+  text("#total", "Balance after top-up: " + (state.selected.available + Number($("#amount").value)));
+}
+$("#amount").oninput = total;
+function ask(action, title, message, label) {
+  confirmation = action;
+  text("#dialog-title", title);
+  text("#explain", message);
+  text("#accept", label);
+  show("#adding", action === "top-up");
+  $("#amount").disabled = action !== "top-up";
+  $("#amount").required = action === "top-up";
+  $("#amount").max = $("#amount").value = state.selected.limit;
+  total();
+  dialog.showModal();
+  $("#cancel").focus();
+}
+$("#top").onclick = () => ask("top-up", "Top up " + state.selected.name,
+  "Copy a fresh Clear Brazil Inference Credits token from OakGate to this Mac’s clipboard. Enter the exact amount. Spendability is checked at payment time.", "Load from clipboard");
+$("#run").onclick = () => {
+  const s = state.selected;
+  if (s.complete) return send("run", {confirmed:true});
+  ask("run", $("#run").textContent + " · " + s.name,
+    (s.pending ? "Resume the original purchase with the same ID. " : "") +
+    "Clear402 and the model provider receive your assignment and drafts. Each call costs one credit. Taskwell can spend the remaining allowance within the 10-credit task cap. It retries a pending call up to twice.", $("#run").textContent);
+};
+$("#release").onclick = () => ask("release", $("#release").textContent + " · " + state.selected.name,
+  (state.selected.closed ? "Copy the same token again? " :
+   "Permanently close this balance and copy " + state.selected.available + " credits to the Mac clipboard? ") +
+  "Anyone holding the token can spend it. Import it only once in OakGate.", "Copy change");
+$("#cancel").onclick = () => dialog.close();
+$("#confirm").onsubmit = event => {
+  event.preventDefault();
+  dialog.close();
+  const fields = {confirmed:true};
+  if (confirmation === "top-up") fields.amount = Number($("#amount").value);
+  send(confirmation, fields);
+};
+send("state");

@@ -5,7 +5,7 @@ description: See how a neighbourhood association could give volunteers a small A
 
 # 003 — Prepaid Knowledge Work and Sponsored Intelligence
 
-**Give it a task. Give it an allowance. Get the work done.**
+**Stop prompting. Start assigning.**
 
 Imagine you run a Saturday repair café. Six people have volunteered,
 the doors open at ten and you still need a shift plan. You want a draft
@@ -73,10 +73,10 @@ paid for a weekend getaway plan and a coffee shop business plan. Even
 after a payment stalled, Taskwell finished both reports and had **one
 credit left**.
 
-You can try text assignments in the Mac terminal today. Check the draft
+Try text assignments in a browser on your Mac or in the terminal. Check the draft
 before using it, and keep private information out of the prompt. The
 service and its AI provider see what you submit.
 
 [See the live example](milestone-002.md){ .md-button .md-button--primary }
 [Read the pilot proposal](003-prepaid-knowledge-work-and-sponsored-intelligence.md){ .md-button }
-[Try Taskwell](https://github.com/trbouma/taskwell#run-the-terminal-console){ .md-button }
+[Try Taskwell](https://github.com/trbouma/taskwell#run-the-local-web-interface){ .md-button }

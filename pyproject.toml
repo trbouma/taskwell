@@ -6,6 +6,7 @@ authors = ["Taskwell contributors"]
 
 [tool.poetry.scripts]
 taskwell = "taskwell.tui:main"
+taskwell-web = "taskwell.web:main"
 
 [tool.poetry.dependencies]
 python = ">=3.12,<3.14"
