@@ -124,6 +124,15 @@ how many credits to distribute.
 
 [Explore prepaid work and sponsored intelligence](milestone-003.md){ .md-button }
 
+## Where could you spend your credits?
+
+Two services could offer the same model at different prices. A third
+might accept only credits issued by your university. Our proposal would let
+you compare offers and see which balance would pay for the assignment
+before you approve it.
+
+[Explore credit acceptance and rates](milestone-004.md){ .md-button }
+
 ## Where Taskwell fits
 
 [Mainstay](https://mainstay.safebox.dev/product-family/) brings together independent projects. [Clear](https://trbouma.github.io/clear/) issues credits. Clear402 accepts payment for AI services. [SmartThing](https://smartthing.safebox.dev/) shows how a physical device can buy a briefing from its own allowance. Taskwell applies that idea to software agents.

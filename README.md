@@ -31,6 +31,11 @@ sets out Taskwell’s focus on everyday writing and planning. The
 [visitor overview](website/milestone-003.md) follows a volunteer who could
 use a neighbourhood association’s credits to plan a repair café.
 
+[004 — Provider Independence, Credit Acceptance and Inference Rate Discovery](docs/004-provider-independence-credit-acceptance-and-inference-rate-discovery.md)
+proposes a way to compare services and choose an accepted balance before
+spending. The [visitor overview](website/milestone-004.md) shows what
+eight credits could buy at two different rates.
+
 ## What can I try?
 
 The [homepage](website/index.md) includes a browser simulation. Give an

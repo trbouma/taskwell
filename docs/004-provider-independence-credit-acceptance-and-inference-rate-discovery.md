@@ -1,0 +1,136 @@
+# 004 — Provider Independence, Credit Acceptance and Inference Rate Discovery
+
+**Architecture proposal · No change to live payments**
+
+[Visitor overview](../website/milestone-004.md) · [003 — Prepaid Knowledge Work and Sponsored Intelligence](003-prepaid-knowledge-work-and-sponsored-intelligence.md) · [002 — Taskwell in Action](002-taskwell-in-action.md)
+
+## Decision
+
+Let people start with either an assignment and a preferred model or a
+balance they already hold. Taskwell should show which services accept those
+funds, how much each call costs and which service will receive the work.
+The user approves one offer, one balance and a spending ceiling for the
+assignment. The planner can choose steps within those terms. It cannot
+choose a new payee or a different source of funds.
+
+This keeps the [agent harness](001-funded-agent-harness-architecture.md)
+independent of any one inference provider. A treasury can arrange for
+several providers to accept its credits. A provider can accept several
+units for the same model, price them separately or accept just one.
+
+## Starting point
+
+Taskwell currently pins a single policy in `taskwell/graph.py`. Clear402
+at `compute.safebox.dev` sells access to Mistral Small 3.2 through
+OpenRouter on the `inference-mistral` route. Each call costs one Clear
+Brazil Inference Credit. A named balance can fund successive assignments.
+Each assignment has a ten-credit cap including revisions.
+
+The [Clear402 API](https://github.com/trbouma/clear402#readme) already
+exposes configured offers through `GET /v1/models`. The Python SDK checks
+`GET /api/terms?route=inference-mistral` and the unpaid HTTP 402 challenge
+against its configured policy. Taskwell does not yet search across
+providers, select among credit types or spend sats.
+
+## Who decides what?
+
+| Participant | Responsibility |
+| --- | --- |
+| Treasury and mint | The treasury authorizes issuance and defines redemption arrangements. The mint issues proofs and checks whether they have been spent. |
+| Inference service | Publishes its rate sheet, chooses which units to accept, delivers answers and settles payments. It may run a model itself or purchase capacity through a broker. |
+| Sponsor or holder | Supplies credits and decides which services, models, fees and spending limits are acceptable. |
+| Taskwell | Matches offers locally, obtains approval, tracks work and enforces the selected terms through a payment adapter. |
+
+The service accepting payment and the upstream model host can be
+different organizations. Show both when known. Buying access to Mistral
+through Clear402 does not imply that OpenRouter accepts Clear credits
+directly.
+
+## An illustrative rate sheet
+
+These are hypothetical offers for the same writing task. Each row is
+independently selectable.
+
+| Service | Model | Accepted unit | Price per completed call |
+| --- | --- | --- | ---: |
+| Harbour Compute | Small | Community AI Credits | 2 credits |
+| Harbour Compute | Small | Research Credits | 1 credit |
+| North Studio | Small | Community AI Credits | 1 credit |
+| North Studio | Reasoning | Research Credits | 3 credits |
+| North Studio | Small | Cashu sats | 21 sats plus applicable mint fees |
+
+With eight Community AI Credits a user could buy up to four calls at
+Harbour Compute or eight at North Studio, assuming zero fees and compatible
+change. Research Credits and sats have independent purchasing power.
+A smaller number in a different unit says nothing about relative cost.
+Do not pool balances or infer an exchange rate.
+
+## Discover, verify and authorize
+
+1. **Discover.** Query explicitly configured HTTPS service origins for
+   public offers. Send no prompt, wallet inventory or bearer token.
+   Cache discovery results for display only. A service-specific adapter
+   can translate another catalogue format into the same local offer.
+2. **Match.** Check the requested operation, model and payment method.
+   Match the mint URL, unit and full keyset ID against the selected
+   balance. A friendly label is for display only. Exclude unsupported
+   providers and explain mismatches without contacting them with funds.
+3. **Quote.** Fetch fresh route terms. Record the service origin, route,
+   model, operation, asset identity, price basis, amount per call, fee cap,
+   maximum tender, change and recovery requirements, and any offer version
+   or expiry. Reject missing required terms. Initially support fixed-price
+   completed calls only.
+4. **Approve.** Show the recipient of the prompt, payment unit, available
+   balance, per-call charge, possible fees, maximum amount tendered and
+   assignment ceiling. A four-call estimate is distinct from a hard cap.
+   A user may approve fewer calls than a task needs.
+5. **Execute.** Save the approved policy with the assignment. Before each
+   new purchase, check fresh terms and the payment challenge against it.
+   Bound the charge plus fees by the remaining allowance and separately
+   check the face value of the tender. A price cap alone cannot protect a
+   larger token sent for change. Require a compatible split or stop.
+6. **Reconcile.** Record verified charges, fees and change in the original
+   unit. Show outstanding commitments separately from available funds.
+   Apply the same rules to revisions. A new assignment can choose a
+   different eligible offer after the current purchase is resolved.
+
+## Preserve the recovery boundary
+
+Keep balances separate by asset and maintain one authoritative copy of
+each spendable token. The current SDK binds an encrypted budget to its
+full policy, including the provider and price. For the first pilot, keep
+each funded balance bound to that policy. Offer selection happens before
+funding. Existing balances open under their original settings.
+
+Using the same balance at another compatible service will require an
+explicit, recoverable handoff or an SDK that separates custody from
+purchase policy. Never copy a bearer token into two provider journals.
+Changing the catalogue must not rewrite a funded budget.
+
+| Event | Required behaviour |
+| --- | --- |
+| Rate or model changes before a new call | Pause and show the changed terms. Require fresh approval before proceeding. |
+| Selected credit is unsupported or insufficient | Keep the drafts. Offer a compatible top-up or stop. Never charge another balance or a provider account automatically. |
+| Reply missing after payment submission | Lock the tender. Resume with the original endpoint, body, purchase ID, retry key and terms, even if discovery now prefers another offer. |
+| Settlement or mint refresh remains pending | Continue the original recovery procedure within its time window. Block switching, top-up and cash-out while unresolved. |
+| Provider disappears or the recovery window expires | Preserve the journals for reconciliation. A missing response cannot establish that funds are safe to reuse. |
+
+## Delivery sequence and acceptance tests
+
+- **Read-only discovery.** Compare configured catalogues against synthetic
+  holdings. Test identical labels from different issuers, stale quotes,
+  unsupported payment methods and unreachable services. No funds move.
+- **Explicit selection.** Enable a second compatible offer for new
+  balances. Verify both the web and terminal interfaces show the same
+  terms. Keep legacy balances and pending purchases on the current path.
+- **Recovery rehearsal.** Change the advertised price during a task and
+  interrupt a payment after settlement. Verify the price change blocks
+  new calls and recovery returns the original answer and change exactly
+  once. Repeat with a pending revision.
+- **Portability pilot.** Demonstrate a safe handoff between two services
+  accepting the same unit before enabling cross-provider reuse. Check
+  that only one journal can spend the funds at every interruption point.
+
+The pilot succeeds when a participant can explain who receives their
+work, which credits will be spent, the maximum they authorize and what
+happens if a provider changes its terms mid-assignment.

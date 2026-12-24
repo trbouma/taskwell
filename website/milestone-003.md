@@ -80,3 +80,8 @@ service and its AI provider see what you submit.
 [See the live example](milestone-002.md){ .md-button .md-button--primary }
 [Read the pilot proposal](003-prepaid-knowledge-work-and-sponsored-intelligence.md){ .md-button }
 [Try Taskwell](https://github.com/trbouma/taskwell#run-the-local-web-interface){ .md-button }
+
+## Where could organizers use those credits?
+
+[Compare two example rate sheets](milestone-004.md) to see how a
+provider’s price and choice of credits affect a sponsored allowance.

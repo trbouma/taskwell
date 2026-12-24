@@ -11,6 +11,7 @@ def on_files(files, config):
         "001-funded-agent-harness-architecture.md",
         "002-taskwell-in-action.md",
         "003-prepaid-knowledge-work-and-sponsored-intelligence.md",
+        "004-provider-independence-credit-acceptance-and-inference-rate-discovery.md",
     ):
         brief = docs / name
         content = brief.read_text(encoding="utf-8").replace("](../website/", "](")
