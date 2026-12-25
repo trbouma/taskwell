@@ -1,0 +1,29 @@
+services:
+  app:
+    image: taskwell:auth
+    build:
+      context: .
+      dockerfile: hosted/Dockerfile
+    environment:
+      TASKWELL_CLIENT_SECRET: ${TASKWELL_CLIENT_SECRET:?Set the Taskwell client secret}
+    depends_on:
+      sessions:
+        condition: service_healthy
+    networks: [default, private]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+  sessions:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "32mb", "--maxmemory-policy", "allkeys-lru"]
+    restart: unless-stopped
+    networks: [private]
+    tmpfs: ["/data"]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+networks:
+  private:
+    internal: true

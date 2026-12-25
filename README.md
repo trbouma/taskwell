@@ -11,6 +11,10 @@ Give it a short assignment and an allowance. It plans the work, buys
 individual answers through [Clear402](https://trbouma.github.io/clear402/),
 saves progress and assembles a Markdown report. You keep the change.
 
+The [hosted preview](https://taskwell.safebox.dev) lets you sign in through the
+existing OakGate realm with a separate Taskwell session. The public exercise
+uses simulated credits. See [hosted sign-in and deployment](deploy/hosted-auth.md).
+
 ## Who manages the work?
 
 In a typical chatbot conversation you steer each turn. You might ask

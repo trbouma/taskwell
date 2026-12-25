@@ -4,3 +4,5 @@
 !hosted/nginx.conf
 !assets/taskwell-logo.svg
 !website/assets/allowance.js
+!hosted/server.py
+!hosted/requirements.txt

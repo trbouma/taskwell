@@ -1,0 +1,14 @@
+[tool.poetry]
+name = "taskwell-hosted"
+version = "0.1.0"
+description = "Hosted Taskwell sign-in and simulation"
+authors = ["Taskwell contributors"]
+package-mode = false
+
+[tool.poetry.dependencies]
+python = ">=3.12,<3.14"
+fastapi = ">=0.121,<1"
+uvicorn = ">=0.35,<1"
+httpx = "^0.28.1"
+pyjwt = {version = ">=2.12,<3", extras = ["crypto"]}
+redis = ">=6,<9"

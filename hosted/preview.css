@@ -25,3 +25,13 @@ button:hover, a:hover { text-decoration: underline }
   h1 { font-size: 10vw }
   header { flex-wrap: wrap }
 }
+nav { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center }
+.signin { background: #255bd6; color: white; font-weight: 600; text-decoration: none; padding: .6rem 1.1rem; border-radius: 9px }
+.identity { color: #495e78; font-size: .8rem; line-height: 1.4; max-width: min(20rem, 100%); overflow-wrap: anywhere }
+.identity bdi { display: block; color: #102848; font-size: .95rem; font-weight: 650 }
+header nav { min-width: 0 }
+@media (max-width: 600px) {
+  nav:has(.identity) { width: 100%; gap: .75rem; justify-content: space-between }
+  nav:has(.identity) > a { width: 100% }
+  .identity { flex: 1 1 8rem; min-width: 0 }
+}
