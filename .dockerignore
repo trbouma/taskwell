@@ -19,3 +19,7 @@
 !hosted/vault.py
 !hosted/balances.html
 !hosted/balances.js
+!hosted/vendor/clear402/client.py
+!hosted/vendor/clear402/protocol.py
+!hosted/assignments.py
+!hosted/assignments.js

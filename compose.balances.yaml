@@ -1,6 +1,7 @@
 services:
   app:
     environment:
+      TASKWELL_ASSIGNMENTS: ${TASKWELL_ASSIGNMENTS:-false}
       TASKWELL_BALANCES: "true"
       TASKWELL_BALANCE_KEY: ${TASKWELL_BALANCE_KEY:?Set the independent balance key}
     volumes:

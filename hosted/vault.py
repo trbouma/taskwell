@@ -58,10 +58,24 @@ class Vault:
         raw = row[0]
         return key, json.loads(self.cipher.decrypt(raw[:12], raw[12:], key))
 
+    def write(self, db, key, state):
+        state["version"] += 1
+        nonce = secrets.token_bytes(12)
+        sealed = nonce + self.cipher.encrypt(nonce, json.dumps(state).encode(), key)
+        db.execute("INSERT OR REPLACE INTO balances VALUES (?,?)", (key, sealed))
+
     @staticmethod
     def summary(credit, state):
         tokens = state["tokens"]
-        return dict(credit.public(), version=state["version"], spent=state["spent"],
+        job = state.get("assignment")
+        # Never expose SDK checkpoints, requests, tokens or recovery keys.
+        visible = None
+        if job:
+            visible = {k: job[k] for k in ("id", "title", "model", "provider", "cap", "status", "reserved")}
+            visible["charged"] = len(job["answers"])
+        return dict(credit.public(), assignment=visible, reports=state.get("reports", []),
+                    singles=sum(t["amount"] == 1 for t in tokens),
+                    largest=max((t["amount"] for t in tokens), default=0), version=state["version"], spent=state["spent"],
                     available=sum(t["amount"] for t in tokens), count=len(tokens),
                     next=tokens[0]["amount"] if tokens else 0,
                     pending=state["pending"]["amount"] if state["pending"] else 0)
@@ -84,7 +98,7 @@ class Vault:
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
             key, state = self.read(db, owner, credit)
-            if command["version"] != state["version"]:
+            if command["version"] != state["version"] or state.get("assignment"):
                 raise Conflict
             items = state["tokens"]
             pending = state["pending"]
@@ -105,10 +119,7 @@ class Vault:
                 state["pending"] = None
             else:
                 raise Conflict
-            state["version"] += 1
-            nonce = secrets.token_bytes(12)
-            sealed = nonce + self.cipher.encrypt(nonce, json.dumps(state).encode(), key)
-            db.execute("INSERT OR REPLACE INTO balances VALUES (?,?)", (key, sealed))
+            self.write(db, key, state)
             result = dict(balance=self.summary(credit, state))
             if op == "withdraw":
                 result["token"] = state["pending"]["token"]

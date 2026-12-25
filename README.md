@@ -26,9 +26,36 @@ to compare accepted credits, prices and estimated calls.
 
 Taskwell holds the original tokens. It cannot tell whether someone has
 already spent a copy. Use small test amounts. **Cash out** returns one
-original token at a time. Redeem it in OakGate before confirming removal.
+stored token at a time. Redeem it in OakGate before confirming removal.
 Reopen a pending cash-out after an interruption. No Acorn pairing is
-required and hosted assignments cannot spend these credits yet.
+required.
+
+### Hosted funded assignments · Phase 5B
+
+When [hosted assignments](deploy/hosted-auth.md#hosted-funded-assignments-phase-5b)
+are enabled, choose **Assign work** on an eligible rate in either view.
+Enter a short task, choose a spending limit and review the payment before
+confirming. One credit buys a direct answer. Two buy a draft and answer.
+With three to six, Taskwell plans, drafts and synthesizes within the limit.
+
+| Model | Working balance | Accepted token |
+| --- | --- | --- |
+| Mistral Small via OpenRouter | Inference Credits | 1–1,000 credits with mint-refreshed change |
+| DeepSeek V4.1 Flash via Numes | Clear Brazil | One exact credit per call |
+| Gemma 3 via Ollama | ImagineIF Credits | One exact credit per call |
+
+Each call costs one credit. For example, an assignment that takes three
+calls leaves 97 from a 100-credit token. **Clear402 receives the entire
+selected token** and returns change. The spending limit caps authorized
+charges. It cannot limit the value exposed to the provider if a payment
+fails. Start small. Keep secrets out of assignments and drafts.
+
+Work continues after you leave. Reopen **Working balances** and select
+the same credit to see progress and the last ten reports. A pending
+payment reserves its token. Choose **Resume saved purchase** to recover
+the same step. If review is required, contact the operator. Creating another
+assignment can incur new charges. The hosted reports stay in Taskwell's
+encrypted balance store. No OakGate wallet permissions are needed.
 
 ## Who manages the work?
 

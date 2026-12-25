@@ -171,8 +171,7 @@ access in OakGate to end the grant. Stored records are retained.
 ## Hosted working balances (Phase 5A)
 
 This optional single-host pilot lets a signed-in user store Clear bearer
-tokens for later use. The hosted demo still uses simulated funds. No hosted
-inference or wallet permissions are enabled. The operator controls the
+tokens for later use. The hosted demo still uses simulated funds. Phase 5A on its own enables neither paid inference nor wallet access. The operator controls the
 encryption key and can access funds. Use dedicated test tokens only.
 
 ### First installation
@@ -226,8 +225,7 @@ registry even after offers disappear.
 
 Funding is an offline format and identity check. It neither authenticates
 mint signatures nor detects externally spent proofs. Available is stored
-face value. Pending is a cash-out awaiting acknowledgement. Spent stays
-zero until paid execution exists. A cash-out removes the oldest token
+face value. Pending is a cash-out awaiting acknowledgement. Spent tracks settled assignment calls. A cash-out removes the oldest token
 from available before returning it. If interrupted, reopen **Show pending
 token** and check OakGate before attempting redemption again. Confirmation
 removes Taskwell's recoverable copy. Investigate failed redemptions before
@@ -240,8 +238,7 @@ tokens. Reconcile against holder records and mint state before reopening.
 Never run two independent copies with the same funds.
 
 Discovery compares Clear402's public chat models and terms on each refresh.
-Only matching, approved Clear identities appear. No account, tokens or
-amounts are sent. An outage leaves deposits and cash-out independent.
+Only matching, approved Clear identities appear. Discovery sends no account, tokens or amounts. An outage leaves deposits and cash-out independent.
 Use the hosted Poetry environment for offline tests with synthetic funds.
 
 ```sh
@@ -249,3 +246,54 @@ cd hosted
 poetry install --no-root
 poetry run python -m unittest -q
 ```
+
+## Hosted funded assignments (Phase 5B)
+
+This single-host pilot uses the existing Phase 5A database, encryption key,
+session checks and Compose files. The default is off. No schema change,
+Keycloak change, Acorn grant or new Redis data is needed. Never reinitialize
+an existing vault. Back up and rehearse recovery of the current vault before
+enabling payments. Keep the same host directory and key.
+
+1. Build and check the hosted image with assignments off. Verify existing
+   balances, sign-in, Acorn status and any pending cash-outs.
+2. Set `TASKWELL_ASSIGNMENTS=true` in the private deployment environment.
+   Run `docker compose config --quiet` followed by
+   `docker compose up -d --no-deps --build --wait app`.
+3. Check guest denial on the balance endpoints, the authenticated rates and
+   the assignment confirmation. Opening the form costs nothing. A funded
+   smoke test requires separate spending approval.
+
+The hosted worker uses a bounded Python step queue and an embedded copy of
+the pinned Clear402 client. The local LangGraph harness and local journals
+remain separate. The encrypted balance contains the selected assignment,
+next prompt, reserved token and SDK journal. A per-balance OS lock excludes
+concurrent workers. Run on a local filesystem with SQLite and flock support.
+Four threads can work on separate balances. A busy service rejects new work.
+The worker never holds a SQLite write transaction during a network call.
+
+Each fresh step checks terms and the unpaid 402 challenge. A balance with
+an assignment blocks new deposits and cash-outs until resolution. Settlement
+records the charge, change and next step together. The last ten reports
+per credit include prompts and answers. They are visible to the signed-in
+holder and readable by the server operator with the key. No automatic
+Acorn synchronization occurs.
+
+### Interrupted purchases and rollback
+
+- Closing a tab or signing out does not cancel an approved run. After
+  restart, the user explicitly resumes the same job. No startup spending.
+- A preflight failure stops work before the next token is submitted.
+  Previously settled charges and drafts remain. The unused token is released.
+- For a pending purchase, resume with the original request and idempotency
+  key, settlement ticket or mint refresh key. Resume promptly within the
+  mint recovery window. An already settled SDK result can be accounted
+  locally without another paid request.
+- Unexpected settlement, proof reuse or expired refresh requires manual
+  reconciliation. Preserve the encrypted state and matching key. Never
+  reset a pending payment, disclose tokens in logs or replay a backup
+  against a live service.
+- Drain workers before maintenance. To disable new execution set the flag
+  to false and recreate only the app on this revision. Reserved tokens
+  remain locked. Re-enable this version to resume. Avoid downgrading to
+  Phase 5A while any assignment exists, since that code has no job guard.

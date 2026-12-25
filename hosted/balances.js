@@ -46,6 +46,7 @@ function compare() {
       };
       card.append(open);
     }
+    if (window.assignments) window.assignments.offer(card, b, r);
     list.append(card);
   }
 }
@@ -75,7 +76,7 @@ function render(id = el("credit").value) {
   clearFields();
   el("wallet").hidden = false;
   el("credit").replaceChildren(...balances.map(b => new Option(
-    b.name + " · " + b.available + (b.pending ? " · cash-out pending" : ""), b.id)));
+    b.name + " · " + b.available + (b.assignment ? " · assignment" : b.pending ? " · cash-out pending" : ""), b.id)));
   if (id) el("credit").value = id;
   const b = selected();
   el("totals").replaceChildren(...["available","pending","spent"].map(k => {
@@ -84,11 +85,15 @@ function render(id = el("credit").value) {
     return item;
   }));
   el("identity").textContent = [b.mint,b.unit,b.keyset].join("\n");
-  el("deposit").hidden = !!b.pending;
+  el("deposit").hidden = !!b.pending || !!b.assignment;
+  el("reserved").hidden = !b.assignment;
+  if (b.assignment) el("reserved").textContent = b.assignment.reserved + " reserved for an assignment. " +
+    (window.assignments ? "See progress below." : "Contact the operator to restore assignment access.");
   el("handoff").hidden = !b.pending;
   el("withdraw").hidden = !b.count;
   el("withdraw").textContent = "Cash out " + b.next + " · token 1 of " + b.count;
   el("notice").textContent = b.pending ? "Finish the pending cash-out to top up." : "";
+  if (window.assignments) window.assignments.render(b);
   compare();
 }
 async function request(data) {
@@ -111,7 +116,7 @@ async function act(op) {
   try {
     if (!op) {
       balances = await request();
-      render((balances.find(c => c.pending) || balances.find(c => c.available))?.id);
+      render((balances.find(c => c.assignment || c.pending) || balances.find(c => c.available) || balances.find(c => c.reports?.length))?.id);
       return;
     }
     const data = {op, credit:b.id, version:b.version};

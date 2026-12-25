@@ -1,0 +1,265 @@
+"""One bounded, explicitly approved writing assignment per hosted credit balance."""
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing, contextmanager
+from copy import deepcopy
+from dataclasses import asdict
+import fcntl
+import json
+import re
+import secrets
+from threading import BoundedSemaphore
+
+from credits import CREDITS, SERVICE, inspect_token
+from vault import Conflict
+from vendor.clear402.client import FundedClient, PaymentPending, ReviewRequired
+from vendor.clear402.protocol import Policy, PolicyError
+
+# Discovery can narrow these choices, never authorize another route.
+ROUTES = {
+    "inference-mistral": ("cmu-008057f10479383f", "openrouter",
+                          "openrouter://mistralai/mistral-small-3.2-24b-instruct", 1000),
+    "brazil-deepseek": ("cmu-0021d2d6267eec95", "numes",
+                        "numes://deepseek/deepseek-v4.1-flash:free", 1),
+    "imagineif-gemma": ("cmu-00edb0f368474cc2", "ollama", "gemma3:1b", 1),
+}
+POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="assign")
+SLOTS = BoundedSemaphore(4)
+
+
+def policy_for(route, credit):
+    unit, provider, model, tender = ROUTES[route]
+    if credit.unit != unit or sum(c.unit == unit for c in CREDITS.values()) != 1:
+        raise Conflict
+    return Policy(gateway=SERVICE, route=route, model=model, provider=provider, mint=credit.mint,
+                  unit=unit, keyset=credit.keyset, price=1, max_tender=tender,
+                  change="mint" if tender > 1 else "exact")
+
+
+def approved(row):
+    if row["route"] not in ROUTES or row["credit"] not in CREDITS:
+        return False
+    unit, provider, model, limit = ROUTES[row["route"]]
+    return (CREDITS[row["credit"]].unit == unit and row["provider"] == provider
+            and row["model"] == model and row["price"] == 1
+            and (row["max_tender"] or 1) == limit)
+
+
+def validate(data):
+    title = data["title"]
+    if (not isinstance(title, str) or not title.strip() or not title.isprintable()
+            or len(title) > 320 or re.search("cashu[AB]", title, re.I)
+            or type(data["cap"]) is not int or not 1 <= data["cap"] <= 6
+            or data["route"] not in ROUTES):
+        raise ValueError
+
+
+def plan(answer, slots):
+    try:
+        steps = json.loads(answer.strip().removeprefix("\x60\x60\x60json").removesuffix("\x60\x60\x60"))
+        if (isinstance(steps, list) and 1 <= len(steps) <= slots
+                and all(isinstance(s, str) and s.strip() and s.isprintable() and len(s) <= 72
+                        and s not in ("Plan", "Final") and not re.search("cashu[AB]", s, re.I)
+                        for s in steps) and len(set(steps)) == len(steps)):
+            return steps
+    except (ValueError, RecursionError):
+        pass
+    return ["Draft"]
+
+
+def messages(job):
+    step = job["queue"][0]
+    if step == "Plan":
+        instruction = (f"Return only a JSON array of 1 to {job['cap']-2} short writing step titles. "
+                       "A separate final synthesis follows.")
+    elif step == "Final":
+        instruction = "Deliver the complete answer in under 220 words. Check facts and flag estimates. No external actions."
+    else:
+        instruction = f"Draft this part in under 120 words. No external actions. {step}"
+    history = "\n".join(a["answer"][:1200] for a in job["answers"] if a["step"] != "Plan")
+    result = []
+    if history:
+        result.extend([dict(role="user", content=job["title"]), dict(role="assistant", content=history)])
+    result.append(dict(role="user", content=job["title"] + "\n" + instruction))
+    return result
+
+
+def reserve(state, job, policy):
+    tokens = state["tokens"]
+    eligible = [i for i, t in enumerate(tokens) if t["amount"] <= policy.max_tender]
+    if not eligible:
+        raise Conflict
+    item = tokens.pop(min(eligible, key=lambda i: tokens[i]["amount"]))
+    proofs = policy.proofs(item["token"], item["amount"])
+    job["reserved"] = item["amount"]
+    job["sdk"] = dict(policy=asdict(policy), token=item["token"], balance=item["amount"],
+                      pending=None, completed={}, used=sorted(proofs))
+    job["step"] = job["id"] + "." + str(len(job["answers"]) + 1)
+    job["messages"] = messages(job)
+
+
+class Journal:
+    """SDK transactions snapshot under a per-balance file lock. No SQL lock over HTTP."""
+    def __init__(self, vault, owner, credit):
+        self.vault, self.owner, self.credit = vault, owner, credit
+
+    @contextmanager
+    def edit(self):
+        with closing(self.vault.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            key, state = self.vault.read(db, self.owner, self.credit)
+            yield db, state
+            self.vault.write(db, key, state)
+
+    def current(self):
+        with closing(self.vault.connect()) as db:
+            return self.vault.read(db, self.owner, self.credit)[1]["assignment"]
+
+    @contextmanager
+    def transaction(self):
+        job = self.current()
+        old = job["sdk"]
+        sdk = deepcopy(old)
+        yield sdk
+        if sdk == old:
+            return
+        with self.edit() as (db, state):
+            live = state["assignment"]
+            if live["step"] != job["step"] or live["sdk"] != old:
+                raise Conflict
+            if sdk["token"] and sdk["token"] != old["token"]:
+                try:
+                    amount, proofs = inspect_token(sdk["token"], self.credit)
+                    if amount != sdk["balance"]:
+                        raise ValueError
+                    db.executemany("INSERT INTO used VALUES (?)",
+                                   [(self.vault.tag("proof", self.credit.mint, s),) for s in proofs])
+                except Exception:
+                    raise ReviewRequired from None
+            live["sdk"] = sdk
+
+    def start(self, data):
+        with self.edit() as (_, state):
+            if state["version"] != data["version"] or state["pending"]:
+                raise Conflict
+            job = state.get("assignment")
+            if data["op"] == "assign":
+                if job:
+                    raise Conflict
+                validate(data)
+                policy = policy_for(data["route"], self.credit)
+                cap = data["cap"]
+                if sum(t["amount"] for t in state["tokens"] if t["amount"] <= policy.max_tender) < cap:
+                    raise Conflict
+                queue = {1:["Final"], 2:["Draft", "Final"]}.get(cap, ["Plan"])
+                job = state["assignment"] = dict(
+                    id=secrets.token_hex(16), title=data["title"], cap=cap,
+                    provider=ROUTES[policy.route][1], model=policy.model,
+                    answers=[], queue=queue, status="running")
+                reserve(state, job, policy)
+            elif (not job or data["id"] != job["id"]
+                  or job["status"] not in ("running", "pending")):
+                raise Conflict
+            else:
+                job["status"] = "running"
+            return job["id"]
+
+    @staticmethod
+    def finish(state, status):
+        job = state.pop("assignment")
+        report = {k: job[k] for k in ("id", "title", "provider", "model", "answers", "cap")}
+        report.update(status=status, charged=len(job["answers"]))
+        state["reports"] = [report, *state.get("reports", [])][:10]
+
+    def settle(self, result, policy):
+        with self.edit() as (_, state):
+            job = state["assignment"]
+            sdk = job["sdk"]
+            if (job["step"] not in sdk["completed"] or sdk["pending"]
+                    or result.charged != 1 or result.fee or result.model != policy.model
+                    or sdk["balance"] != job["reserved"] - 1 or len(job["answers"]) >= job["cap"]):
+                raise ReviewRequired
+            if sdk["balance"]:
+                state["tokens"].append(dict(amount=sdk["balance"], token=sdk["token"]))
+            state["spent"] += 1
+            step = job["queue"].pop(0)
+            answer = result.choices[0].message.content
+            job["answers"].append(dict(step=step, answer=answer[:12000]))
+            if step == "Plan":
+                job["queue"] = plan(answer, job["cap"] - 2) + ["Final"]
+            if not job["queue"]:
+                self.finish(state, "complete")
+                return True
+            if len(job["answers"]) >= job["cap"]:
+                raise ReviewRequired
+            reserve(state, job, policy)
+            return False
+
+    def run(self):
+        try:
+            while True:
+                job = self.current()
+                policy = policy_for(job["sdk"]["policy"]["route"], self.credit)
+                client = FundedClient(policy=policy, store=self)
+                result = client.chat.completions.create(
+                    model=policy.model, messages=job["messages"], purchase_id=job["step"])
+                if self.settle(result, policy):
+                    return
+        except PaymentPending:
+            status = "pending"
+        except PolicyError:
+            status = "preflight"
+        except (ReviewRequired, Conflict):
+            status = "review"
+        except Exception:
+            # Includes a lost checkpoint write. Reopen the same durable step.
+            status = "pending"
+        with self.edit() as (_, state):
+            job = state["assignment"]
+            sdk = job["sdk"]
+            if status == "preflight" and not sdk["pending"] and not sdk["completed"]:
+                state["tokens"].append(dict(amount=sdk["balance"], token=sdk["token"]))
+                self.finish(state, "stopped")
+            else:
+                job["status"] = "review" if status == "preflight" else status
+
+
+def worker(journal, lock):
+    try:
+        journal.run()
+    finally:
+        lock.close()
+        SLOTS.release()
+
+
+def submit(vault, owner, data):
+    """A crash releases flock. Resume needs the saved version and run ID."""
+    if not SLOTS.acquire(blocking=False):
+        raise Conflict
+    lock = None
+    try:
+        credit = CREDITS[data["credit"]]
+        name = vault.tag("worker", *owner, credit.id).hex()
+        lock = vault.path.with_name(name + ".lock").open("a")
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise Conflict from None
+        journal = Journal(vault, owner, credit)
+        run_id = journal.start(data)
+        POOL.submit(worker, journal, lock)
+        return {"id":run_id}
+    except Exception:
+        if lock:
+            lock.close()
+        SLOTS.release()
+        raise
+
+
+def recoverable(vault, owner, credit_id):
+    name = vault.tag("worker", *owner, credit_id).hex()
+    with vault.path.with_name(name + ".lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return False
+        return True

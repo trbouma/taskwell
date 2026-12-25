@@ -1,0 +1,270 @@
+"""Run real SDK state transitions against synthetic Clear402 and mint responses."""
+import base64
+import json
+import os
+import threading
+import time
+import unittest
+from unittest.mock import patch
+
+import cbor2
+
+import assignments
+import server
+import test_balances as fixtures
+from credits import inspect_token
+from vendor.clear402 import protocol
+
+A, B = fixtures.A, fixtures.B
+ROUTE = "inference-mistral"
+
+
+def envelope(n, label, credit=A):
+    return "cashuB" + base64.urlsafe_b64encode(cbor2.dumps(dict(
+        m=credit.mint, u=credit.unit, t=[dict(i=bytes.fromhex(credit.keyset),
+        p=[dict(a=1 << bit, s=label+str(bit), c=fixtures.SIG)
+           for bit in range(n.bit_length()) if n & (1 << bit)])]))).decode()
+
+
+class Assignments(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch.dict(os.environ, TASKWELL_ASSIGNMENTS="true"))
+        self.f = fixtures.Balances()
+        self.f.setUp()
+        self.addCleanup(self.f.doCleanups)
+        self.post = self.f.post
+        self.client = self.f.client
+        self.credit, self.route = A, ROUTE
+        self.client_secret = "secret-test"
+        self.configure()
+        self.calls, self.refreshes = [], []
+        self.fault = None
+        self.enterContext(patch("balances.catalogue",side_effect=lambda:dict(offers=[self.row.copy()])))
+        self.enterContext(patch.object(protocol,"request",side_effect=self.remote))
+
+    def configure(self):
+        p = assignments.policy_for(self.route,self.credit)
+        self.row = dict(route=p.route,model=p.model,price=1,provider=assignments.ROUTES[p.route][1],
+                        credit=self.credit.id,max_tender=p.max_tender if p.change=="mint" else None)
+        self.p = p
+
+    def remote(self, origin, path, *, body=None, headers=None, status=200):
+        p = self.p
+        asset = dict(mint=p.mint,unit=p.unit,keyset=p.keyset)
+        challenge = "creqA"+base64.urlsafe_b64encode(cbor2.dumps(dict(a=1,m=[p.mint],u=p.unit))).decode()
+        if path.startswith("/api/terms"):
+            return dict(**asset,challenge=challenge,model=p.model,route_id=p.route,
+                        provider="changed" if self.fault=="provider" else p.provider,
+                        early_reply=False,price=2 if self.fault=="price" else 1,preview=False,
+                        paid_stub=False,change=dict(max_tender=1000,quote="f"*64))
+        if path=="/v1/info":
+            return dict(mint_url=p.mint,clear_token_refresh=dict(
+                mode="on",fee=0,path="/v1/token/refresh",recovery_seconds=600))
+        if status==402:
+            return challenge
+        if path=="/v1/token/refresh":
+            n,_=inspect_token(body["token"],self.credit)
+            self.refreshes.append((headers["Idempotency-Key"],body["token"]))
+            if self.fault=="refresh":
+                raise OSError
+            return dict(mint=p.mint,unit=p.unit,keyset_id=p.keyset,amount=n,
+                        token=envelope(n,"safe"+headers["Idempotency-Key"],self.credit))
+        if path=="/api/settlement":
+            return dict(settlement="pending" if self.fault=="ticket" else "settled")
+        n,_=inspect_token(headers["Authorization"][7:],self.credit)
+        key=headers["Idempotency-Key"]
+        self.calls.append((key,body,headers["Authorization"]))
+        if self.fault=="pay":
+            raise OSError
+        if self.fault=="hold":
+            self.entered.set()
+            self.release.wait(5)
+        reply = dict(model=p.model, object="chat.completion", id="chatcmpl-"+"a"*32,
+            choices=[dict(message=dict(role="assistant",content='["Outline"]' if len(self.calls)==1 else "Answer"))],
+            settlement="settled")
+        if n>1:
+            reply["payment"] = dict(**asset,received=n,charged=1,change=n-1,
+                change_token=envelope(n-1,"direct"+key,self.credit))
+            if self.fault=="invalid":
+                reply["payment"]["charged"]=2
+        elif self.fault=="ticket":
+            reply.update(settlement="pending",ticket="b"*64)
+        return reply
+
+    def get(self):
+        rows=self.client.get("/balances/data").json()
+        return next(r for r in rows if r["id"]==self.credit.id)
+
+    def fund(self, n=100, label="start"):
+        r=self.post("fund",self.get()["version"],self.credit,token=envelope(n,label,self.credit))
+        self.assertEqual(r.status_code,200,r.text)
+
+    def start(self, cap=1, **fields):
+        data=dict(title="Plan a garden party",cap=cap,route=self.route)
+        data.update(fields)
+        return self.post("assign",self.get()["version"],self.credit,**data)
+
+    def resume(self):
+        row=self.get()
+        return self.post("continue",row["version"],self.credit,id=row["assignment"]["id"])
+
+    def wait(self, status=None):
+        for _ in range(200):
+            row=self.get()
+            if (row["assignment"] or {}).get("status")==status:
+                return row
+            time.sleep(.01)
+        self.fail("Unexpected state " + str(row))
+
+    def test_complete_and_cash_out(self):
+        self.fund()
+        self.assertEqual(self.start(6).status_code,200)
+        row=self.wait()
+        self.assertEqual((row["available"],row["spent"],len(self.calls),len(self.refreshes)),(97,3,3,3))
+        self.assertEqual(row["reports"][0]["answers"][-1]["answer"],"Answer")
+        self.assertNotIn("cashuB",json.dumps(row))
+        self.assertNotIn(self.calls[0][0],json.dumps(row))
+        self.assertNotIn(b"garden party",self.f.vault.path.read_bytes())
+        self.assertNotIn("garden party",self.f.login("other").get("/balances/data").text)
+        self.assertEqual(self.post("assign",1,A,title="Duplicate",cap=1,route=ROUTE).status_code,409)
+        direct=self.refreshes[-1][1]
+        self.assertEqual(self.post("fund",row["version"],token=direct).status_code,409)
+        cash=self.post("withdraw",row["version"]).json()
+        self.assertEqual(cash["token"],envelope(97,"safe"+self.refreshes[-1][0]))
+
+    def test_lost_payment_and_restart(self):
+        self.fund()
+        self.fault="pay"
+        self.start()
+        row=self.wait("pending")
+        self.assertEqual((row["available"],row["assignment"]["reserved"]),(0,100))
+        self.assertEqual(self.post("withdraw",row["version"]).status_code,409)
+        self.assertEqual(self.post("fund",row["version"],token=envelope(2,"x")).status_code,409)
+        self.assertEqual(self.start().status_code,409)
+        self.assertEqual(self.post("continue",row["version"],id="bad").status_code,409)
+        self.f.app=server.create_app(self.f.cache,"test")
+        self.f.client=self.client=self.f.login()
+        self.fault=None
+        self.assertEqual(self.resume().status_code,200)
+        self.assertEqual(self.wait()["available"],99)
+        self.assertEqual(self.calls[0],self.calls[1])
+
+    def test_pending_mint_refresh(self):
+        self.fund()
+        self.fault="refresh"
+        self.start()
+        self.wait("pending")
+        self.fault=None
+        self.resume()
+        self.assertEqual(self.wait()["available"],99)
+        self.assertEqual(len(self.calls),1)
+        self.assertEqual(self.refreshes[0],self.refreshes[1])
+
+    def test_settled_sdk_checkpoint_without_accounting(self):
+        self.fund()
+        with patch.object(assignments.Journal,"settle",side_effect=OSError):
+            self.start()
+            self.wait("pending")
+        self.resume()
+        self.assertEqual(self.wait()["spent"],1)
+        self.assertEqual((len(self.calls),len(self.refreshes)),(1,1))
+
+    def test_exclusive_and_unrelated_access(self):
+        self.fund()
+        self.fault="hold"
+        self.entered,self.release=threading.Event(),threading.Event()
+        self.start()
+        try:
+            self.assertTrue(self.entered.wait(2))
+            self.assertEqual(self.resume().status_code,409)
+            self.assertEqual(self.post("fund",0,B,token=envelope(1,"b",B)).status_code,200)
+        finally:
+            self.release.set()
+        self.wait()
+        self.assertEqual(len(self.calls),1)
+
+    def test_exact_and_settlement_ticket(self):
+        self.credit,self.route=B,"brazil-deepseek"
+        self.configure()
+        self.fund(10)
+        self.assertEqual(self.start().status_code,409)
+        self.fund(1,"one")
+        self.fund(1,"two")
+        self.fault="ticket"
+        self.start(2)
+        self.wait("pending")
+        self.fault=None
+        self.resume()
+        row=self.wait()
+        self.assertEqual((row["available"],row["spent"],len(self.calls)),(10,2,2))
+
+    def test_bad_settlement_is_locked(self):
+        self.fund()
+        self.fault="invalid"
+        self.start()
+        row=self.wait("review")
+        self.assertEqual(row["available"],0)
+        self.assertEqual(self.resume().status_code,409)
+        self.assertEqual(self.post("withdraw",row["version"]).status_code,409)
+
+    def test_guardrails(self):
+        self.fund(3)
+        for cap in (False,0,7,2.5):
+            self.assertEqual(self.start(cap).status_code,400)
+        self.assertEqual(self.start(4).status_code,409)
+        self.assertEqual(self.start(title="cashuBsecret").status_code,400)
+        self.assertEqual(self.start(route="imagineif-gemma").status_code,409)
+        self.assertEqual(self.start(client=self.f.login(None)).status_code,401)
+        self.assertEqual(self.start(owner="other").status_code,400)
+        self.row["provider"]="unexpected"
+        self.assertEqual(self.start().status_code,409)
+        self.configure()
+        self.fault="price"
+        self.start()
+        row=self.wait()
+        self.assertEqual((row["available"],row["reports"][0]["status"],self.calls),(3,"stopped",[]))
+
+    def test_provider_drift_before_tender(self):
+        self.fund()
+        self.fault="provider"
+        self.start()
+        row=self.wait()
+        self.assertEqual((row["available"],row["reports"][0]["status"],self.calls),(100,"stopped",[]))
+
+    def test_interrupted_before_first_request_and_flag_off(self):
+        self.fund()
+        with patch.object(assignments.Journal,"run",return_value=None):
+            self.assertEqual(self.start().status_code,200)
+            row=self.wait("interrupted")
+        with patch.dict(os.environ,TASKWELL_ASSIGNMENTS="false"):
+            app=self.f.app
+            self.f.app=server.create_app(self.f.cache,"test")
+            disabled=self.f.login()
+            self.assertEqual(self.post("withdraw",row["version"],client=disabled).status_code,409)
+            self.assertEqual(self.post("continue",row["version"],client=disabled,id=row["assignment"]["id"]).status_code,400)
+            self.f.app=app
+        self.assertEqual(self.resume().status_code,200)
+        self.assertEqual(self.wait()["available"],99)
+        self.assertEqual(len(self.calls),1)
+
+    def test_multiple_assignments_and_top_up(self):
+        self.fund(3)
+        self.fund(1,"extra")
+        self.start(2)
+        row=self.wait()
+        self.assertEqual((row["spent"],row["available"]),(2,2))
+        self.fund(2,"more")
+        self.start(1)
+        row=self.wait()
+        self.assertEqual((row["spent"],row["available"],len(row["reports"])),(3,3,2))
+
+    def test_flag_off_and_cashout_exclusion(self):
+        self.fund()
+        self.post("withdraw",1)
+        self.assertEqual(self.start().status_code,409)
+        with patch.dict(os.environ,TASKWELL_ASSIGNMENTS="false"):
+            self.f.app=server.create_app(self.f.cache,"test")
+            self.f.client=self.client=self.f.login()
+            self.assertEqual(self.start().status_code,400)
+            self.assertEqual(self.client.get("/assignments.js").status_code,404)
+            self.assertEqual(self.post("resume",2).status_code,200)

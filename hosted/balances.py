@@ -1,6 +1,7 @@
 """Hosted balance boundary. Identity is exclusively the current Taskwell session."""
 import html
 import json
+import os
 from pathlib import Path
 import secrets
 
@@ -21,7 +22,7 @@ def unique(pairs):
     return result
 
 
-async def command(request, site, user):
+async def command(request, site, user, paid=False):
     if (request.headers.get("origin") != site or request.headers.get("content-type") != "application/json"
             or not secrets.compare_digest(request.headers.get("x-taskwell-csrf","").encode(),
                                           user["csrf"].encode())):
@@ -37,7 +38,18 @@ async def command(request, site, user):
         fields = {"op","credit","version"}
         if op in ("fund","review"):
             fields.add("token")
-        if (op not in ("review","fund","withdraw","resume","ack") or set(data) != fields
+        allowed = {"review","fund","withdraw","resume","ack"}
+        if paid and op == "assign":
+            from assignments import validate
+            fields.update(("title","cap","route"))
+            validate(data)
+            allowed.add(op)
+        elif paid and op == "continue":
+            fields.add("id")
+            if not isinstance(data["id"], str):
+                raise ValueError
+            allowed.add(op)
+        if (op not in allowed or set(data) != fields
                 or data["credit"] not in CREDITS or type(data["version"]) is not int):
             raise ValueError
         return data
@@ -48,6 +60,32 @@ async def command(request, site, user):
 def install(app, site, session):
     vault = Vault()
     template = (ROOT / "balances.html").read_text()
+
+    paid = os.getenv("TASKWELL_ASSIGNMENTS", "").lower() == "true"
+    if paid:
+        from assignments import approved, recoverable, submit
+        template = template.replace("<!--paid-script-->", '<script defer src="/assignments.js"></script>')
+        template = template.replace("Keep credits here for future assignments. The hosted demo still uses simulated funds. No paid requests run from this page.",
+                                    "Choose a supported rate to run a paid assignment. The home page exercise remains a simulation.")
+
+        @app.get("/assignments.js")
+        def assignment_script():
+            return FileResponse(ROOT / "assignments.js", media_type="text/javascript")
+
+    def snapshot(owner):
+        rows = vault.balances(owner)
+        for row in rows:
+            job = row["assignment"]
+            if job and job["status"] == "running" and paid and recoverable(vault, owner, row["id"]):
+                job["status"] = "interrupted"
+        return rows
+
+    def rates_snapshot():
+        result = catalogue()
+        if paid:
+            for row in result["offers"]:
+                row["enabled"] = approved(row)
+        return result
 
     @app.get("/balances.js")
     def script():
@@ -67,7 +105,7 @@ def install(app, site, session):
         if not session(request):
             raise HTTPException(401)
         try:
-            return catalogue()
+            return rates_snapshot()
         except Exception:
             raise HTTPException(503, "Rates unavailable") from None
 
@@ -77,14 +115,26 @@ def install(app, site, session):
         if not user:
             raise HTTPException(401)
         owner = (user["iss"], user["sub"])
-        action = await command(request, site, user) if request.method == "POST" else None
+        action = await command(request, site, user, paid) if request.method == "POST" else None
         if await run_in_threadpool(session, request) != user:
             raise HTTPException(401)
         try:
             if action is None:
-                result = await run_in_threadpool(vault.balances, owner)
+                result = await run_in_threadpool(snapshot, owner)
+            elif paid and action["op"] in ("assign","continue"):
+                if action["op"] == "assign":
+                    rates = await run_in_threadpool(rates_snapshot)
+                    matches = [r for r in rates["offers"] if r["enabled"]
+                               and r["route"] == action["route"] and r["credit"] == action["credit"]]
+                    if len(matches) != 1:
+                        raise Conflict
+                    if await run_in_threadpool(session, request) != user:
+                        raise HTTPException(401)
+                result = await run_in_threadpool(submit, vault, owner, action)
             else:
                 result = await run_in_threadpool(vault.apply, owner, action)
+        except HTTPException:
+            raise
         except Conflict:
             raise HTTPException(409, "Check the latest balance before continuing.") from None
         except InvalidToken:

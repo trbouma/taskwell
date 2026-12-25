@@ -6,6 +6,7 @@
   <meta name="taskwell-csrf" content="{{csrf}}">
   <title>Working balances · Taskwell</title>
   <link rel="stylesheet" href="/preview.css">
+  <!--paid-script-->
   <script defer src="/balances.js"></script>
 </head>
 <body>
@@ -29,6 +30,7 @@
       <div id="totals"></div>
       <details><summary>Credit identity</summary><p id="identity"></p></details>
       <p>Amounts are face value. Taskwell checks the token format and credit identity. Only the mint can confirm redemption.</p>
+      <div id="reserved" role="status" hidden></div>
       <div id="deposit">
         <label>Paste a fresh cashuB token from OakGate
           <textarea id="input" rows="3" maxlength="8192" autocomplete="off" spellcheck="false" autocapitalize="off"></textarea>
@@ -60,6 +62,19 @@
     <div id="offers"></div>
     <p class="note">Estimates use face value divided by price. Exact payment may require splitting tokens. Prices can change.</p>
     <button id="refresh" class="secondary">Refresh rates</button>
+  </section>
+  <section class="intro" id="work" hidden>
+    <small>Paid assignment</small>
+    <h2 id="workTitle">Run an assignment</h2>
+    <div id="draft" hidden>
+      <label>Assignment<input id="task" maxlength="320" autocomplete="off" placeholder="Plan a community barbecue for 50 people"></label>
+      <label>Maximum credits<select id="cap"></select></label>
+      <p id="risk"></p>
+      <button id="run">Review assignment</button>
+    </div>
+    <p id="progressPaid" role="status"></p>
+    <button id="continue" hidden>Resume saved purchase</button>
+    <div id="reports"></div>
   </section>
 </main>
 </body>
