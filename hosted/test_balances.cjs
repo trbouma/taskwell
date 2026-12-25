@@ -59,3 +59,42 @@ test("blocked destinations never prompt or fund", async () => {
     assert.deepEqual(calls.map(c => c.op), ["detect"]);
   }
 });
+
+test("workspace lists all balances and binds resume and new work independently", async () => {
+  const elements = {}, actions = [];
+  function element() {
+    return {value:"", children:[], dataset:{}, append(...items){this.children.push(...items)},
+      replaceChildren(...items){this.children = items}, scrollIntoView(){}};
+  }
+  const el = id => elements[id] ??= element();
+  const row = {credit:"b", route:"gemma", model:"gemma3:1b", provider:"ollama",
+    enabled:true, max_tender:1000};
+  const report = {id:"r", title:"Plan", charged:2, cap:3, status:"complete", answers:[]};
+  const balances = [
+    {id:"a", version:4, name:"Inference Credits", reports:[{...report, id:"first"}],
+      assignment:{id:"saved", status:"pending", title:"Original", cap:3, charged:1, reserved:8}},
+    {id:"b", version:7, name:"ImagineIF Credits", available:29, largest:29, reports:[{...report,...row}]}
+  ];
+  const context = vm.createContext({
+    window:{}, document:{getElementById:el, querySelectorAll:()=>[]}, el, node:(tag,text)=>({...element(),text}),
+    clearTimeout, Option:function(){}, confirm:()=>true, busy:false, balances,
+    snapshot:{offers:[row]}, label:r=>r.model, render(){}, compare(){},
+    async request(data){if (data) actions.push({...data}); return balances}
+  });
+  vm.runInContext(require("node:fs").readFileSync(__dirname + "/assignments.js","utf8"),context);
+  const workspace = context.window.assignments;
+  workspace.render();
+  workspace.choices();
+  assert.equal(el("reports").children.length, 2);
+  assert.match(el("reports").children[1].children[0].children[1].text,
+    /Gemma 3 1B · Ollama · ImagineIF Credits · 2 of 3 credits spent/);
+  el("credit").value = "b";
+  el("funding").value = "gemma";
+  el("funding").onchange();
+  el("task").value = "Draft a menu";
+  await el("active").children[0].children.at(-1).onclick();
+  assert.deepEqual(actions[0],{op:"continue", credit:"a", version:4, id:"saved"});
+  await el("run").onclick();
+  assert.deepEqual(actions[1],{op:"assign", credit:"b", version:7, route:"gemma",
+    title:"Draft a menu", cap:3, max_tender:1000});
+});

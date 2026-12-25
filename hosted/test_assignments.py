@@ -116,6 +116,14 @@ class Assignments(unittest.TestCase):
             time.sleep(.01)
         self.fail("Unexpected state " + str(row))
 
+    def test_workspace_is_assignment_first(self):
+        self.assertIn('href="/balances">Work Assignments', self.client.get("/account").text)
+        page = self.client.get("/balances").text
+        self.assertIn("<h1>Work Assignments</h1>", page)
+        self.assertIn('src="/assignments.js"', page)
+        self.assertLess(page.index('id="reports"'), page.index('id="funds"'))
+        self.assertLess(page.index('id="funding"'), page.index('id="funds"'))
+
     def test_complete_and_cash_out(self):
         self.fund()
         self.assertEqual(self.start(6).status_code,200)
@@ -291,4 +299,8 @@ class Assignments(unittest.TestCase):
             self.f.client=self.client=self.f.login()
             self.assertEqual(self.start().status_code,400)
             self.assertEqual(self.client.get("/assignments.js").status_code,404)
+            page = self.client.get("/balances").text
+            self.assertIn("<h1>Working balances</h1>", page)
+            self.assertNotIn('id="newWork"', page)
+            self.assertNotIn('src="/assignments.js"', page)
             self.assertEqual(self.post("resume",2).status_code,200)

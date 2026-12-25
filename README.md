@@ -18,7 +18,8 @@ uses simulated credits. See [hosted sign-in and deployment](deploy/hosted-auth.m
 ### Hosted working balances · Phase 5A
 
 With the [optional balance service](deploy/hosted-auth.md#hosted-working-balances-phase-5a)
-enabled, sign in and choose **Working balances**. Paste a fresh
+enabled, sign in and choose **Work Assignments** → **Manage credits**
+(or **Working balances** when assignments are disabled). Paste a fresh
 OakGate cashuB token. Taskwell detects the matching credit on the server,
 regardless of the balance on screen. Check the amount, mint and destination
 before confirming. Use **Review token** if the prompt does not open. Repeat
@@ -35,7 +36,9 @@ required.
 ### Hosted funded assignments · Phase 5B
 
 When [hosted assignments](deploy/hosted-auth.md#hosted-funded-assignments-phase-5b)
-are enabled, choose **Assign work** on an eligible rate in either view.
+are enabled, open **Work Assignments**. Under **New assignment**, choose
+a funded model and credit balance. You can also choose **Assign work**
+from the rate comparison.
 Enter a short task, choose a spending limit and review the payment before
 confirming. One credit buys a direct answer. Two buy a draft and answer.
 With three to six, Taskwell plans, drafts and synthesizes within the limit.
@@ -52,8 +55,10 @@ selected token** and returns change. The spending limit caps authorized
 charges. It cannot limit the value exposed to the provider if a payment
 fails. Start small. Keep secrets out of assignments and drafts.
 
-Work continues after you leave. Reopen **Working balances** and select
-the same credit to see progress and the last ten reports. A pending
+Work continues after you leave. Reopen **Work Assignments** to see
+active tasks and up to ten saved reports per balance. Each entry shows
+the model, provider, credit type, spending limit and actual charge.
+Expand a report to read the final answer and earlier steps. A pending
 payment reserves its token. Choose **Resume saved purchase** to recover
 the same step. If review is required, contact the operator. Creating another
 assignment can incur new charges. The hosted reports stay in Taskwell's

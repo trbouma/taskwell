@@ -1,124 +1,210 @@
 "use strict";
-// Loaded only by the opted-in balances page. No token passes through these controls.
+// The workspace reads summaries only. Each action stays bound to one balance.
 window.assignments = (() => {
-  let timer, choice;
+  let timer, generation = 0, stopped = false, previousOptions, previousReports;
+  const modelNames = new Map([
+    ["gemma3:1b", "Gemma 3 1B"],
+    ["openrouter://mistralai/mistral-small-3.2-24b-instruct", "Mistral Small 3.2"],
+    ["numes://deepseek/deepseek-v4.1-flash:free", "DeepSeek V4.1 Flash"]
+  ]);
+  const modelName = r => modelNames.get(r.model) || r.model;
+  const providerName = r => ({ollama:"Ollama", openrouter:"OpenRouter", numes:"Numes"})[r.provider] || r.provider;
+  const balanceFor = row => balances.find(b => b.id === row.credit);
+  const capacity = (b, row) => !b || b.pending || b.assignment || !row.enabled ? 0 :
+    Math.min(6, row.max_tender ? b.available : b.singles);
+  const eligible = () => (snapshot?.offers || []).filter(r => capacity(balanceFor(r), r));
+  const chosen = () => eligible().find(r => r.route === el("funding").value);
+
+  function budget(reset) {
+    const row = chosen();
+    el("budget").hidden = !row;
+    el("run").disabled = busy || !row || stopped;
+    if (!row) return;
+    const b = balanceFor(row);
+    const cap = capacity(b, row);
+    const prior = Number(el("cap").value);
+    el("cap").replaceChildren(...Array.from({length:cap}, (_, i) =>
+      new Option((i+1) + " · " + ["Direct answer","Draft and answer","Plan, draft and answer"][Math.min(i,2)], i+1)));
+    el("cap").value = Math.min(cap, reset || !prior ? 3 : prior);
+    el("risk").textContent = b.available + " available · One credit per call via " + providerName(row) +
+      ". The model receives your assignment and drafts. " +
+      (row.max_tender ? "Clear402 receives whole tokens of up to " + b.largest +
+        " credits and returns change. Taskwell refreshes change at the mint." : "Each call uses one exact token.") +
+      " Work continues after you close the page. Keep secrets out of assignments.";
+  }
+
+  function choices() {
+    const rows = eligible();
+    const key = JSON.stringify([rows.map(r => [r, balanceFor(r).version]), !!snapshot]);
+    const picker = el("funding");
+    picker.disabled = busy || !rows.length;
+    el("run").disabled = busy || stopped || !chosen();
+    if (key === previousOptions) return;
+    previousOptions = key;
+    const prior = picker.value;
+    picker.replaceChildren(new Option(rows.length ? "Choose a funded model" :
+      snapshot ? "No eligible balance · check rates below" : "Rates unavailable", ""),
+      ...rows.map(r => new Option(modelName(r) + " · " + balanceFor(r).name +
+        " (" + balanceFor(r).available + ")", r.route)));
+    if (rows.some(r => r.route === prior)) picker.value = prior;
+    budget(false);
+  }
+
   function offer(card, b, row) {
-    if (!row.enabled) {
-      card.append(node("p", "Comparison only"));
-      return;
-    }
-    const capacity = row.max_tender ? b.available : b.singles;
-    if (!capacity || b.pending || b.assignment) {
-      card.append(node("p", b.pending || b.assignment ? "Balance in use" :
+    if (!row.enabled || !capacity(b, row)) {
+      card.append(node("p", !row.enabled ? "Comparison only" :
+        b.pending || b.assignment ? "Balance in use" :
         !row.max_tender && b.available ? "Requires separate one-credit tokens" : "Fund this balance to start"));
       return;
     }
     const button = node("button", "Assign work · " + b.name);
-    button.disabled = busy;
+    button.disabled = busy || stopped;
     button.onclick = () => {
-      if (busy) return;
-      el("credit").value = b.id;
-      render(b.id);
-      choice = row;
-      el("work").hidden = el("draft").hidden = false;
-      el("workTitle").textContent = label(row) + " · " + b.name;
-      const cap = Math.min(capacity, 6);
-      el("cap").replaceChildren(...Array.from({length:cap}, (_, i) =>
-        new Option((i+1) + " · " + ["Direct answer","Draft and answer","Plan, draft and answer"][Math.min(i,2)], i+1)));
-      el("cap").value = Math.min(cap, 3);
-      el("risk").textContent = "One credit per call. The model receives your assignment and drafts. " +
-        (row.max_tender ? "Clear402 receives whole tokens of up to " + b.largest +
-          " credits and returns change. Taskwell refreshes change at the mint." : "Each call uses one exact token.") +
-        " Work continues after you close the page. Keep secrets out of assignments.";
+      if (busy || stopped) return;
+      el("funding").value = row.route;
+      budget(true);
       el("task").focus();
     };
     card.append(button);
   }
-  function show(b) {
+
+  function describe(job, b) {
+    const info = node("span", modelName(job) + " · " + providerName(job) + " · " + b.name +
+      " · " + job.charged + " of " + job.cap + (job.cap === 1 ? " credit spent" : " credits spent"));
+    info.className = "meta";
+    return info;
+  }
+
+  function show() {
+    if (stopped) return;
     clearTimeout(timer);
-    choice = null;
-    el("draft").hidden = true;
-    el("task").value = "";
-    const job = b.assignment;
-    el("work").hidden = !job && !b.reports.length;
-    el("workTitle").textContent = job ? job.title : "Recent assignments · " + b.name;
-    el("progressPaid").textContent = "";
-    el("continue").hidden = true;
-    if (job) {
-      const status = {running:"Working…", interrupted:"Interrupted. Resume the saved step.",
-        pending:"Payment pending. Resume the same purchase.",review:"Payment needs review. Contact the operator before retrying."};
-      el("progressPaid").textContent = label(job) + " · " + job.charged + " of " + job.cap +
-        " credits spent · " + status[job.status];
-      el("continue").hidden = !["pending","interrupted"].includes(job.status);
-      if (job.status === "running") timer = setTimeout(() => update(b.id), 3000);
+    const current = ++generation;
+    el("work").hidden = el("newWork").hidden = false;
+    const active = el("active");
+    active.replaceChildren();
+    const status = {running:"In progress", interrupted:"Interrupted", pending:"Payment pending",
+      review:"Payment needs review", complete:"Completed", stopped:"Stopped"};
+    for (const b of balances.filter(b => b.assignment)) {
+      const job = b.assignment;
+      const article = node("article", "");
+      const badge = node("span", status[job.status] || job.status);
+      badge.className = "state";
+      article.append(badge, node("h3", job.title), describe(job,b),
+        node("p", job.reserved + " reserved for this step."));
+      if (["pending","interrupted"].includes(job.status)) {
+        const resume = node("button","Resume saved purchase");
+        resume.onclick = () => submitPaid("continue", b);
+        article.append(resume);
+      }
+      if (job.status === "review") article.append(node("p","Contact the operator before retrying."));
+      active.append(article);
     }
+    if (balances.some(b => b.assignment?.status === "running"))
+      timer = setTimeout(() => update(current), 3000);
+
+    // Old reports have no timestamp. Preserve the stored order within each balance.
+    const reports = balances.flatMap(b => b.reports.map(r => [b, r]));
+    const key = JSON.stringify(reports.map(([b,r]) => [b.id,r.id]));
+    if (key === previousReports) return;
+    previousReports = key;
     const list = el("reports");
+    const existing = new Map(Array.from(list.children, d => [d.dataset.id, d]));
     list.replaceChildren();
-    for (const r of b.reports) {
-      const article = node("article","");
-      article.append(node("h3",r.title),node("p",label(r) + " · " + r.charged + " credits spent"));
-      if (r.status === "stopped") article.append(node("p","Stopped before the next payment. Check rates and remaining credits."));
+    if (!reports.length) list.append(node("p","Finished assignments will appear here."));
+    for (const [b, r] of reports) {
+      const id = b.id + "/" + r.id;
+      if (existing.has(id)) {
+        list.append(existing.get(id));
+        continue;
+      }
+      const report = node("details", "");
+      report.className = "report";
+      report.dataset.id = id;
+      const title = node("summary", r.title + " ");
+      const badge = node("span", status[r.status] || r.status);
+      badge.className = r.status === "complete" ? "state complete" : "state";
+      title.append(badge, describe(r,b));
+      report.append(title, node("p", "Model ID · " + r.model));
+      if (r.status === "stopped") report.append(node("p","Stopped before the next payment. Check rates and remaining credits."));
       for (const a of [...r.answers].reverse()) {
         const details = node("details","");
         details.open = a.step === "Final";
         details.append(node("summary",a.step),node("pre",a.answer));
-        article.append(details);
+        report.append(details);
       }
-      list.append(article);
+      list.append(report);
     }
   }
-  async function update(id) {
+
+  async function update(current) {
     try {
       const rows = await request();
-      if (selected()?.id !== id) return;
+      if (current !== generation || stopped) return;
       if (busy) {
-        // Reviewing a token for another balance must not stop progress polling.
-        timer = setTimeout(() => update(id), 3000);
+        timer = setTimeout(() => update(current), 3000);
         return;
       }
       balances = rows;
-      render(id);
+      render(el("credit").value, true);
     } catch {
-      el("progressPaid").textContent = "Sign in again or reload to check the saved assignment.";
+      if (current === generation) el("workStatus").textContent = "Reload to check the saved assignment.";
     }
   }
-  async function submitPaid(op) {
-    const b = selected();
-    if (busy || !b) return;
+
+  function stop() {
+    stopped = true;
+    clearTimeout(timer);
+    el("newWork").hidden = true;
+    el("active").replaceChildren();
+    el("reports").replaceChildren();
+    el("workStatus").textContent = "Reload and check saved work before retrying.";
+  }
+
+  async function submitPaid(op, b) {
+    if (busy || stopped) return;
+    const row = chosen();
+    if (op === "assign") b = row && balanceFor(row);
+    if (!b || !balances.includes(b)) return;
     const data = {op,credit:b.id,version:b.version};
+    const message = el(op === "assign" ? "progressPaid" : "workStatus");
     if (op === "assign") {
-      if (!choice || choice.credit !== b.id) return;
       data.title = el("task").value.trim();
       data.cap = Number(el("cap").value);
-      data.route = choice.route;
-      if (choice.max_tender) data.max_tender = choice.max_tender;
+      data.route = row.route;
+      if (row.max_tender) data.max_tender = row.max_tender;
       if (!data.title || /cashu[AB]/i.test(data.title)) {
-        el("progressPaid").textContent = "Enter an assignment without a token.";
+        message.textContent = "Enter an assignment without a token.";
         return;
       }
-      if (!confirm(data.title + "\n\n" + label(choice) + " · " + b.name +
+      if (!confirm(data.title + "\n\n" + label(row) + " · " + b.name +
         "\nSpend up to " + data.cap + " credits?\n" + el("risk").textContent)) return;
     } else {
-      if (!b.assignment || !confirm("Resume the saved assignment within its original spending limit?")) return;
+      if (!b.assignment || !confirm("Resume “" + b.assignment.title + "” using " + b.name +
+        " within its original spending limit?")) return;
       data.id = b.assignment.id;
     }
     busy = true;
-    el("credit").disabled = el("run").disabled = el("continue").disabled = true;
-    el("progressPaid").textContent = "Checking saved balance…";
+    const controls = document.querySelectorAll("#newWork select, #newWork textarea, #active button, #credit, #run");
+    controls.forEach(c => c.disabled = true);
+    message.textContent = "Checking saved balance…";
     try {
       await request(data);
       balances = await request();
+      if (op === "assign") el("task").value = "";
+      message.textContent = "";
       render(b.id);
+      el("work").scrollIntoView({block:"nearest"});
     } catch {
-      el("draft").hidden = el("continue").hidden = true;
-      el("progressPaid").textContent = "Could not confirm this request. Reload and check saved work before retrying.";
+      stop();
+      el("work").hidden = false;
+      el("workStatus").textContent = "Could not confirm this request. Reload and check saved work before retrying.";
     } finally {
       busy = false;
-      el("credit").disabled = el("run").disabled = el("continue").disabled = false;
+      controls.forEach(c => c.disabled = false);
       compare();
     }
   }
+  document.getElementById("funding").onchange = () => budget(true);
   document.getElementById("run").onclick = () => submitPaid("assign");
-  document.getElementById("continue").onclick = () => submitPaid("continue");
-  return {offer,render:show};
+  return {offer, render:show, choices, stop};
 })();

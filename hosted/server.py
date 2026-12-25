@@ -185,7 +185,8 @@ def create_app(cache=None, secret=None):
                        f'<input type="hidden" name="csrf" value="{user["csrf"]}">'
                        '<button type="submit">Sign out of Taskwell</button></form>')
             if balances_enabled:
-                control = '<a href="/balances">Working balances</a>' + control
+                title = "Work Assignments" if os.getenv("TASKWELL_ASSIGNMENTS", "").lower() == "true" else "Working balances"
+                control = f'<a href="/balances">{title}</a>' + control
             if pairing_enabled:
                 control = '<a href="/connect-acorn">Connect Acorn</a>' + control
             if library_enabled:

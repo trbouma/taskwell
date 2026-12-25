@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="taskwell-csrf" content="{{csrf}}">
-  <title>Working balances · Taskwell</title>
+  <title>{{title}} · Taskwell</title>
   <link rel="stylesheet" href="/preview.css">
   <!--paid-script-->
   <script defer src="/balances.js"></script>
@@ -12,18 +12,43 @@
 <body>
 <header>
   <strong><img src="/taskwell-logo.svg" alt="" width="42" height="42">Taskwell</strong>
-  <nav><a href="/account">Home</a></nav>
+  <nav class="workspace-nav"><div class="identity">Signed in as <bdi>{{account}}</bdi></div><a href="/account">Home</a></nav>
 </header>
 <main class="library funds">
   <div class="intro">
     <small>Hosted pilot</small>
-    <h1>Working balances</h1>
+    <h1>{{title}}</h1>
     <p>Keep credits here for future assignments. The hosted demo still uses simulated funds. No paid requests run from this page.</p>
     <noscript>Enable JavaScript to manage credits.</noscript>
   </div>
-  <section>
-    <h2>Your credits</h2>
-    <div class="identity">Signed in as <bdi>{{account}}</bdi></div>
+  <!--work-start-->
+  <section id="work" hidden>
+    <div class="work-head">
+      <h2>Your assignments</h2>
+      <a href="#newWork">New assignment</a>
+    </div>
+    <p id="workStatus" role="status"></p>
+    <div id="active"></div>
+    <div id="reports"></div>
+  </section>
+  <section id="newWork" hidden>
+    <small>Clear402</small>
+    <h2>New assignment</h2>
+    <label>What would you like done?
+      <textarea id="task" rows="3" maxlength="320" autocomplete="off" placeholder="Plan a community barbecue for 50 people"></textarea>
+    </label>
+    <label>Model and credit balance<select id="funding"></select></label>
+    <div id="budget" hidden>
+      <label>Maximum credits<select id="cap"></select></label>
+      <p id="risk"></p>
+    </div>
+    <p id="progressPaid" role="status"></p>
+    <button id="run" disabled>Review assignment</button>
+    <nav><a href="#funds">Manage credits</a><a href="#rates">Compare rates</a></nav>
+  </section>
+  <!--work-end-->
+  <section id="funds">
+    <h2>Working balances</h2>
     <p id="notice" role="status">Loading balances…</p>
     <div id="wallet" hidden>
       <label>Credit balance<select id="credit"></select></label>
@@ -52,7 +77,7 @@
       </div>
     </div>
   </section>
-  <section>
+  <section id="rates">
     <small>Clear402</small>
     <h2>Compare model rates</h2>
     <label>Start with<select id="direction">
@@ -64,19 +89,6 @@
     <div id="offers"></div>
     <p class="note">Estimates use face value divided by price. Exact payment may require splitting tokens. Prices can change.</p>
     <button id="refresh" class="secondary">Refresh rates</button>
-  </section>
-  <section class="intro" id="work" hidden>
-    <small>Paid assignment</small>
-    <h2 id="workTitle">Run an assignment</h2>
-    <div id="draft" hidden>
-      <label>Assignment<input id="task" maxlength="320" autocomplete="off" placeholder="Plan a community barbecue for 50 people"></label>
-      <label>Maximum credits<select id="cap"></select></label>
-      <p id="risk"></p>
-      <button id="run">Review assignment</button>
-    </div>
-    <p id="progressPaid" role="status"></p>
-    <button id="continue" hidden>Resume saved purchase</button>
-    <div id="reports"></div>
   </section>
 </main>
 </body>

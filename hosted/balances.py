@@ -68,11 +68,14 @@ def install(app, site, session):
     template = (ROOT / "balances.html").read_text()
 
     paid = os.getenv("TASKWELL_ASSIGNMENTS", "").lower() == "true"
+    template = template.replace("{{title}}", "Work Assignments" if paid else "Working balances")
+    if not paid:
+        template = template.split("<!--work-start-->")[0] + template.split("<!--work-end-->")[1]
     if paid:
         from assignments import approved, recoverable, submit
         template = template.replace("<!--paid-script-->", '<script defer src="/assignments.js"></script>')
         template = template.replace("Keep credits here for future assignments. The hosted demo still uses simulated funds. No paid requests run from this page.",
-                                    "Choose a supported rate to run a paid assignment. The home page exercise remains a simulation.")
+                                    "Track work across all your credits. Choose a model and a spending limit for each new assignment.")
 
         @app.get("/assignments.js")
         def assignment_script():

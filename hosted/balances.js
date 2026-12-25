@@ -18,6 +18,7 @@ window.addEventListener("pagehide", clearFields);
 window.addEventListener("pageshow", e => { if (e.persisted) location.reload(); });
 
 function compare() {
+  window.assignments?.choices();
   const byModel = el("direction").value === "model";
   el("modelPicker").hidden = !byModel;
   const list = el("offers");
@@ -72,8 +73,8 @@ async function refresh() {
     compare();
   }
 }
-function render(id = el("credit").value) {
-  clearFields();
+function render(id = el("credit").value, polling = false) {
+  if (!polling) clearFields();
   el("wallet").hidden = false;
   el("credit").replaceChildren(...balances.map(b => new Option(
     b.name + " · " + b.available + (b.assignment ? " · assignment" : b.pending ? " · cash-out pending" : ""), b.id)));
@@ -87,12 +88,12 @@ function render(id = el("credit").value) {
   el("identity").textContent = [b.mint,b.unit,b.keyset].join("\n");
   el("reserved").hidden = !b.assignment;
   if (b.assignment) el("reserved").textContent = b.assignment.reserved + " reserved for an assignment. " +
-    (window.assignments ? "See progress below." : "Contact the operator to restore assignment access.");
+    (window.assignments ? "See Your assignments above." : "Contact the operator to restore assignment access.");
   el("handoff").hidden = !b.pending;
   el("withdraw").hidden = !b.count || !!b.pending || !!b.assignment;
   el("withdraw").textContent = "Cash out " + b.next + " · token 1 of " + b.count;
-  el("notice").textContent = b.pending ? "Finish the pending cash-out to top up this balance." : "";
-  if (window.assignments) window.assignments.render(b);
+  if (!polling) el("notice").textContent = b.pending ? "Finish the pending cash-out to top up this balance." : "";
+  if (window.assignments) window.assignments.render();
   compare();
 }
 async function request(data) {
@@ -156,6 +157,7 @@ async function act(op) {
     } else {
       clearFields();
       el("wallet").hidden = true;
+      window.assignments?.stop();
       el("notice").textContent = status === 401 || status === 403 ? "Sign in again and reload." :
         status === 409 ? "Duplicate proof, changed balance or limit reached (100 tokens or 1,000 credits). Reload to check." :
         "Could not confirm the balance. Reload and check for pending cash-out before retrying.";
