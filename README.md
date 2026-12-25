@@ -43,8 +43,8 @@ With three to six, Taskwell plans, drafts and synthesizes within the limit.
 | Model | Working balance | Accepted token |
 | --- | --- | --- |
 | Mistral Small via OpenRouter | Inference Credits | 1–1,000 credits with mint-refreshed change |
-| DeepSeek V4.1 Flash via Numes | Clear Brazil | One exact credit per call |
-| Gemma 3 via Ollama | ImagineIF Credits | One exact credit per call |
+| DeepSeek V4.1 Flash via Numes | Clear Brazil | 1–1,000 credits with mint-refreshed change when offered |
+| Gemma 3 via Ollama | ImagineIF Credits | 1–1,000 credits with mint-refreshed change when offered |
 
 Each call costs one credit. For example, an assignment that takes three
 calls leaves 97 from a 100-credit token. **Clear402 receives the entire

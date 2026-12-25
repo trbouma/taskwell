@@ -44,6 +44,10 @@ async def command(request, site, user, paid=False):
         if paid and op == "assign":
             from assignments import validate
             fields.update(("title","cap","route"))
+            if "max_tender" in data:
+                fields.add("max_tender")
+                if type(data["max_tender"]) is not int or data["max_tender"] != 1000:
+                    raise ValueError
             validate(data)
             allowed.add(op)
         elif paid and op == "continue":
@@ -133,7 +137,8 @@ def install(app, site, session):
                     rates = await run_in_threadpool(rates_snapshot)
                     matches = [r for r in rates["offers"] if r["enabled"]
                                and r["route"] == action["route"] and r["credit"] == action["credit"]]
-                    if len(matches) != 1:
+                    if len(matches) != 1 or ("max_tender" in action and
+                                             action["max_tender"] != matches[0]["max_tender"]):
                         raise Conflict
                     if await run_in_threadpool(session, request) != user:
                         raise HTTPException(401)

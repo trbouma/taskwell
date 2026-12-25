@@ -26,8 +26,14 @@ POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="assign")
 SLOTS = BoundedSemaphore(4)
 
 
-def policy_for(route, credit):
-    unit, provider, model, tender = ROUTES[route]
+def policy_for(route, credit, *, tender=None):
+    # Original clients and interrupted purchases keep their exact-payment
+    # policy unless the larger tender was explicitly reviewed.
+    unit, provider, model, original = ROUTES[route]
+    if tender is None:
+        tender = original
+    if type(tender) is not int or tender not in (original, 1000):
+        raise Conflict
     if credit.unit != unit or sum(c.unit == unit for c in CREDITS.values()) != 1:
         raise Conflict
     return Policy(gateway=SERVICE, route=route, model=model, provider=provider, mint=credit.mint,
@@ -41,7 +47,7 @@ def approved(row):
     unit, provider, model, limit = ROUTES[row["route"]]
     return (CREDITS[row["credit"]].unit == unit and row["provider"] == provider
             and row["model"] == model and row["price"] == 1
-            and (row["max_tender"] or 1) == limit)
+            and (row["max_tender"] or 1) in (limit, 1000))
 
 
 def validate(data):
@@ -146,7 +152,7 @@ class Journal:
                 if job:
                     raise Conflict
                 validate(data)
-                policy = policy_for(data["route"], self.credit)
+                policy = policy_for(data["route"], self.credit, tender=data.get("max_tender"))
                 cap = data["cap"]
                 if sum(t["amount"] for t in state["tokens"] if t["amount"] <= policy.max_tender) < cap:
                     raise Conflict
@@ -198,7 +204,10 @@ class Journal:
         try:
             while True:
                 job = self.current()
-                policy = policy_for(job["sdk"]["policy"]["route"], self.credit)
+                saved = job["sdk"]["policy"]
+                policy = policy_for(saved["route"], self.credit, tender=saved["max_tender"])
+                if asdict(policy) != saved:
+                    raise ReviewRequired
                 client = FundedClient(policy=policy, store=self)
                 result = client.chat.completions.create(
                     model=policy.model, messages=job["messages"], purchase_id=job["step"])

@@ -91,6 +91,7 @@ window.assignments = (() => {
       data.title = el("task").value.trim();
       data.cap = Number(el("cap").value);
       data.route = choice.route;
+      if (choice.max_tender) data.max_tender = choice.max_tender;
       if (!data.title || /cashu[AB]/i.test(data.title)) {
         el("progressPaid").textContent = "Enter an assignment without a token.";
         return;

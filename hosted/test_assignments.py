@@ -193,10 +193,34 @@ class Assignments(unittest.TestCase):
         self.fault="ticket"
         self.start(2)
         self.wait("pending")
+        self.row["max_tender"] = 1000  # Outstanding exact ticket retains its policy.
         self.fault=None
         self.resume()
         row=self.wait()
         self.assertEqual((row["available"],row["spent"],len(self.calls)),(10,2,2))
+
+    def test_change_on_additional_routes_and_recovery(self):
+        for route, credit in (("brazil-deepseek", B),
+                              ("imagineif-gemma", list(fixtures.credits.CREDITS.values())[2])):
+            with self.subTest(route=route):
+                self.credit, self.route = credit, route
+                self.configure()
+                self.fund(32)
+                self.assertEqual(self.start(max_tender=1000).status_code, 409)
+                self.row["max_tender"] = 1000
+                self.assertEqual(self.start(max_tender=1001).status_code, 400)
+                # A stale page that only confirmed singles cannot expose a larger token.
+                self.assertEqual(self.start().status_code, 409)
+                self.fault = "refresh"
+                before = len(self.calls)
+                self.assertEqual(self.start(max_tender=1000).status_code, 200)
+                self.wait("pending")
+                self.fault = None
+                self.assertEqual(self.resume().status_code, 200)
+                row = self.wait()
+                self.assertEqual((row["available"], row["spent"]), (31, 1))
+                self.assertEqual(len(self.calls), before + 1)
+                self.assertEqual(self.refreshes[-1], self.refreshes[-2])
 
     def test_bad_settlement_is_locked(self):
         self.fund()
