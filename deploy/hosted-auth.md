@@ -125,3 +125,45 @@ To pause, set `TASKWELL_ACORN_PAIRING=false` and recreate the web container.
 Leave the keys and OakGate grants intact. Revocation remains available in
 OakGate. Run the hosted tests from the hosted directory with
 `poetry run python -m unittest`.
+
+## Phase 4 — My Acorn
+
+The hosted library is optional. Leave `TASKWELL_ACORN_RECORDS=false` until
+OakGate's Phase 4 storage and routes are ready. Keep pairing enabled with
+the same registered secret and binding key. Set `TASKWELL_ACORN_RECORDS=true`
+and recreate only the Taskwell web app. An active pairing with the relevant
+permissions is required. An expired or revoked grant needs fresh consent.
+
+### Try the library
+
+1. Sign in and select **My Acorn**. Choose report text size and sort order,
+   then save the preferences.
+2. Finish the hosted garden comparison and choose **Review and save to
+   Acorn**. The exercise is a simulation. It spends no credits.
+3. Alternatively, open a completed assignment in the local Taskwell web
+   interface and choose **Download Markdown**. On the hosted library page
+   choose that file or paste the finished text. The browser previews it
+   locally. Check the title and content before selecting **Save to Acorn**.
+   The hosted service never connects to the local workspace or journal.
+4. Sign out and sign back in on another device with the same Taskwell
+   account. Open a report by save date and ID. The library displays Markdown
+   as text. It does not execute HTML, load embedded images or call a model.
+   Use **Download Markdown** to keep a separate copy.
+
+The library follows the permissions selected in OakGate. Listing returns
+IDs only. Reading requires separate consent. With read access alone, enter
+a previously saved report ID. Creation cannot overwrite an existing report.
+Identical content and title return the original receipt. Edited reports
+become separate entries. Preference updates use the last loaded version.
+Reload and review a conflict before applying another change.
+
+A successful save includes an Acorn receipt. For **Save pending**, keep the
+tab open and choose **Retry the same save**. The pending request is kept in
+memory only. Keep the original file and title until confirmation. Do not
+rerun a paid assignment. An unresolved save can block further writes.
+Acorn's pilot limits are 16 KiB per serialized payload, 48 KiB per collection
+including receipts and 128 writes. Test with short reports.
+
+Turn the records flag off and recreate the web app to hide the library
+without changing sign-in or pairing. Use **Disconnect Acorn** or revoke
+access in OakGate to end the grant. Stored records are retained.

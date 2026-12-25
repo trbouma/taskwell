@@ -41,6 +41,8 @@ def invitation(value):
 
 
 def page(content):
+    note = ('<a href="/library">Open My Acorn</a>' if os.getenv("TASKWELL_ACORN_RECORDS", "").lower() == "true"
+            else "This pilot pairs accounts only. It does not save or read records yet.")
     return HTMLResponse(f"""<!doctype html><html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Connect Acorn · Taskwell</title><link rel="stylesheet" href="/preview.css">
@@ -49,7 +51,7 @@ def page(content):
 <a href="/account">Back to Taskwell</a></header>
 <main><div><small>Acorn Connect</small><h1>Connect your<br><span>Acorn.</span></h1>
 <p>Choose which preferences and reports Taskwell can access. Your funds stay in OakGate.</p>
-<p class="note">This pilot pairs accounts only. It does not save or read records yet.</p></div>
+<p class="note">{note}</p></div>
 <section class="allowance pairing">{content}</section></main></body></html>""")
 
 
@@ -99,6 +101,9 @@ def install(app, site, session):
             or binding == credential):
         return False
     key = bytes.fromhex(binding)
+    if os.getenv("TASKWELL_ACORN_RECORDS", "").lower() == "true":
+        from library import install as install_library
+        install_library(app, site, session, credential, key)
 
     @app.get("/jsQR.js")
     def decoder():

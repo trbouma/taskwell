@@ -11,3 +11,6 @@
 !hosted/pairing.js
 !hosted/vendor/jsQR.js
 !hosted/vendor/jsQR-LICENSE.txt
+!hosted/library.py
+!hosted/library.js
+!hosted/library.html

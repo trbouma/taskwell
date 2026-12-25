@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="taskwell-csrf" content="{{csrf}}">
+  <title>My Acorn · Taskwell</title>
+  <link rel="stylesheet" href="/preview.css">
+  <script defer src="/library.js"></script>
+</head>
+<body>
+<header>
+  <strong><img src="/taskwell-logo.svg" alt="" width="42" height="42">Taskwell</strong>
+  <nav><a href="/account">Home</a><a href="/connect-acorn">Manage connection</a></nav>
+</header>
+<main class="library">
+  <div>
+    <small>My Acorn</small>
+    <h1>Saved work</h1>
+    <p>Save a finished assignment or reopen a report from another device. No credits are spent here.</p>
+    <p id="notice" role="status">Checking your connection…</p>
+    <button type="button" id="retry" hidden>Retry the same save</button>
+    <noscript>Enable JavaScript to access your library.</noscript>
+  </div>
+  <section id="settings" hidden>
+    <h2>Reading preferences</h2>
+    <form id="prefs">
+      <label>Report text <select id="size"><option value="normal">Standard</option><option value="large">Large</option></select></label>
+      <label>Report order <select id="order"><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select></label>
+      <button id="saveprefs" hidden>Save preferences</button>
+    </form>
+    <p id="prefnote" role="status"></p>
+  </section>
+  <section id="archive" hidden>
+    <h2>Completed assignments</h2>
+    <p id="summary"></p>
+    <div id="reports"></div>
+    <form id="lookup" hidden>
+      <label>Report ID <input id="record" required maxlength="48" autocomplete="off"></label>
+      <button>Open report</button>
+    </form>
+    <article id="reader" hidden>
+      <h3 id="title"></h3>
+      <pre id="body"></pre>
+      <button id="download">Download Markdown</button>
+    </article>
+  </section>
+  <section id="import" hidden>
+    <h2>Save a completed assignment</h2>
+    <p>Choose an exported Markdown file or paste the finished text. Review it before saving. Leave out private keys, tokens and payment details.</p>
+    <form id="save">
+      <label>Markdown file <input type="file" id="file" accept=".md,.markdown,.txt"></label>
+      <label>Title <input id="name" required maxlength="240" autocomplete="off"></label>
+      <label>Report <textarea rows="9" id="markdown" required maxlength="16384" autocomplete="off" spellcheck="false"></textarea></label>
+      <p>Saved reports are permanent within this pilot. Each revision is a separate report.</p>
+      <button>Save to Acorn</button>
+    </form>
+    <p id="saved" role="status"></p>
+  </section>
+</main>
+</body>
+</html>

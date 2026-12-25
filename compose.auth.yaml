@@ -5,6 +5,7 @@ services:
       context: .
       dockerfile: hosted/Dockerfile
     environment:
+      TASKWELL_ACORN_RECORDS: ${TASKWELL_ACORN_RECORDS:-false}
       TASKWELL_ACORN_PAIRING: ${TASKWELL_ACORN_PAIRING:-false}
       TASKWELL_ACORN_SECRET: ${TASKWELL_ACORN_SECRET:-}
       TASKWELL_ACORN_BINDING_KEY: ${TASKWELL_ACORN_BINDING_KEY:-}

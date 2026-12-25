@@ -40,3 +40,14 @@ header nav { min-width: 0 }
 .pairing textarea, .pairing select { padding: .6rem; margin: .5rem 0; font: inherit }
 .pairing button { display: block; width: 100%; margin: .8rem 0 }
 .pairing .comparison { display: block; font: bold 2.3rem monospace; letter-spacing: .15em }
+.library { align-items: start; gap: 1.5rem; grid-template-columns: 1fr 1fr; padding: 2.5rem 0 }
+.library section { min-width: 0; overflow-wrap: anywhere }
+.library label, .library input, .library textarea, .library select { display: block; margin: .6rem 0 }
+.library input, .library textarea, .library select { font: inherit; border-radius: .5rem; padding: .6rem; width: 100%; box-sizing: border-box; border: 1px solid #aabbcd }
+.library button { width: 100%; margin-top: .5rem }
+.library button:disabled { opacity: .6 }
+.library pre { white-space: pre-wrap; font: inherit; overflow-wrap: anywhere }
+.library pre.large { font-size: 1.35rem }
+.library article { margin-top: 1.5rem }
+.library [role=status] { color: #18479e; font-weight: 600 }
+@media (max-width: 800px) { .library { grid-template-columns: 1fr } }

@@ -17,6 +17,8 @@
     panel.querySelector("#progress").textContent = message;
     next.textContent = label;
     next.hidden = false;
+    const save = panel.querySelector("#save-sample");
+    if (save) save.hidden = index !== steps.length - 1;
     reset.hidden = index === 0 || index === steps.length - 1;
   }
   next.addEventListener("click", () => {

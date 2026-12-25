@@ -102,6 +102,7 @@ function render() {
     list.append(li);
   }
   show("#track", !s.complete || state.busy);
+  show("#export-report", !!(s.complete && s.report && !state.busy));
   show("article", !state.busy && (s.report || s.drafts));
   text("#report-title", s.report ? (s.revision ? "Saved report · Revision " + s.revision : "Saved report") : "Partial work · unreviewed drafts");
   displayReport(false);
@@ -116,6 +117,15 @@ function displayReport(raw) {
   if (raw) report.textContent = s.report || s.drafts;
   else report.innerHTML = s.formatted;
 }
+$("#export-report").onclick = () => {
+  const s = state.selected;
+  if (!s?.complete || !s.report || state.busy) return;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([s.report], {type:"text/markdown"}));
+  a.download = "taskwell-report.md";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
 $("#source").onclick = () => displayReport(!$("#report").classList.contains("raw"));
 
 async function send(action, fields = {}) {
