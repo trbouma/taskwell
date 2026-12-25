@@ -75,6 +75,43 @@ class Balances(unittest.TestCase):
         self.assertEqual(self.post("fund",token=token("a"),sub="other").status_code,400)
         self.assertEqual(self.post("fund",token="a"*9100).status_code,413)
 
+    def detect(self, value, **extra):
+        return self.client.post("/balances/data", headers=self.headers,
+                                json=dict(op="detect", token=value, **extra))
+
+    def test_detect_supported_tokens_without_deposit(self):
+        for credit in credits.CREDITS.values():
+            value = token("one", "two", credit=credit)
+            self.assertEqual(self.detect(value).json(), {"amount": 4, "credit": credit.id})
+        self.assertFalse(any(b["version"] or b["available"]
+                             for b in self.client.get("/balances/data").json()))
+
+    def test_detect_then_confirm_uses_destination_version_and_revalidates(self):
+        self.assertEqual(self.post("fund", credit=B, token=token("first", credit=B)).status_code, 200)
+        value = token("second", credit=B)
+        review = self.detect(value).json()
+        self.assertEqual(review["credit"], B.id)
+        self.assertEqual(self.post("fund", credit=A, token=value).status_code, 400)
+        self.assertEqual(self.post("fund", 0, B, token=value).status_code, 409)
+        self.assertEqual(self.post("fund", 1, B, token=value).status_code, 200)
+        self.assertEqual(self.post("fund", 2, B, token=value).status_code, 409)
+        self.assertEqual(self.post("withdraw", 2, B).status_code, 200)
+        fresh = token("third", credit=B)
+        self.assertEqual(self.detect(fresh).json()["credit"], B.id)
+        self.assertEqual(self.post("fund", 3, B, token=fresh).status_code, 409)
+        self.assertEqual(self.post("resume", 3, B).json()["token"], token("first", credit=B))
+        self.assertEqual(self.client.get("/balances/data").json()[0]["available"], 0)
+
+    def test_detect_rejects_untrusted_identity_and_invalid_proofs(self):
+        for value in (token("x", m="https://unknown.example"), token("x", u=B.unit),
+                      token("x", u="sat"), token("x", "x"), token("x", amount=3),
+                      token("x", "y", amount=512), token("x", t=[]), "cashuBbad", None):
+            response = self.detect(value)
+            self.assertEqual(response.status_code, 400)
+            self.assertNotIn("cashuB", response.text)
+        self.assertEqual(self.detect(token("x"), credit=A.id).status_code, 400)
+        self.assertEqual(self.detect(token("x"), sub="someone").status_code, 400)
+
     def test_review_fund_topup_isolation(self):
         t = token("one","two")
         self.assertEqual(self.post("review",token=t).json()["amount"],4)

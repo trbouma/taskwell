@@ -18,8 +18,10 @@ uses simulated credits. See [hosted sign-in and deployment](deploy/hosted-auth.m
 ### Hosted working balances · Phase 5A
 
 With the [optional balance service](deploy/hosted-auth.md#hosted-working-balances-phase-5a)
-enabled, sign in and choose **Working balances**. Select a credit, paste
-a fresh OakGate cashuB token, review its face value and confirm. Repeat
+enabled, sign in and choose **Working balances**. Paste a fresh
+OakGate cashuB token. Taskwell detects the matching credit on the server,
+regardless of the balance on screen. Check the amount, mint and destination
+before confirming. Use **Review token** if the prompt does not open. Repeat
 to top up. A balance follows the mint URL, unit and full keyset across
 sessions. Start with a credit to find models or start with a model
 to compare accepted credits, prices and estimated calls.

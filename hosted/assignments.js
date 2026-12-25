@@ -70,7 +70,12 @@ window.assignments = (() => {
   async function update(id) {
     try {
       const rows = await request();
-      if (selected()?.id !== id || busy) return;
+      if (selected()?.id !== id) return;
+      if (busy) {
+        // Reviewing a token for another balance must not stop progress polling.
+        timer = setTimeout(() => update(id), 3000);
+        return;
+      }
       balances = rows;
       render(id);
     } catch {

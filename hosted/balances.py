@@ -9,7 +9,7 @@ from fastapi import HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
-from credits import CREDITS, catalogue
+from credits import CREDITS, catalogue, detect_token
 from vault import Conflict, InvalidToken, Vault
 
 ROOT = Path(__file__).parent
@@ -35,6 +35,8 @@ async def command(request, site, user, paid=False):
     try:
         data = json.loads(body.decode(), object_pairs_hook=unique)
         op = data["op"]
+        if op == "detect" and set(data) == {"op", "token"}:
+            return data
         fields = {"op","credit","version"}
         if op in ("fund","review"):
             fields.add("token")
@@ -121,6 +123,11 @@ def install(app, site, session):
         try:
             if action is None:
                 result = await run_in_threadpool(snapshot, owner)
+            elif action["op"] == "detect":
+                try:
+                    result = await run_in_threadpool(detect_token, action["token"])
+                except Exception:
+                    raise InvalidToken from None
             elif paid and action["op"] in ("assign","continue"):
                 if action["op"] == "assign":
                     rates = await run_in_threadpool(rates_snapshot)

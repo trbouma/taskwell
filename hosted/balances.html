@@ -32,13 +32,15 @@
       <p>Amounts are face value. Taskwell checks the token format and credit identity. Only the mint can confirm redemption.</p>
       <div id="reserved" role="status" hidden></div>
       <div id="deposit">
-        <label>Paste a fresh cashuB token from OakGate
+        <h3>Top up any balance</h3>
+        <p>Paste a fresh cashuB token from OakGate. Taskwell checks it on the server and shows the matching balance before you confirm.</p>
+        <label>Token
           <textarea id="input" rows="3" maxlength="8192" autocomplete="off" spellcheck="false" autocapitalize="off"></textarea>
         </label>
         <p class="note">Taskwell will hold the original token encrypted on the server. Anyone with a copy can spend it. Use small test amounts and keep a secure backup.</p>
         <button id="review">Review token</button>
-        <button id="withdraw" class="secondary" hidden></button>
       </div>
+      <button id="withdraw" class="secondary" hidden></button>
       <div id="handoff" hidden>
         <p>Accept this token in OakGate before confirming. You can reopen the same token here until you confirm.</p>
         <button id="resume">Show pending token</button>

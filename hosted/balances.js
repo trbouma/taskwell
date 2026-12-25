@@ -85,14 +85,13 @@ function render(id = el("credit").value) {
     return item;
   }));
   el("identity").textContent = [b.mint,b.unit,b.keyset].join("\n");
-  el("deposit").hidden = !!b.pending || !!b.assignment;
   el("reserved").hidden = !b.assignment;
   if (b.assignment) el("reserved").textContent = b.assignment.reserved + " reserved for an assignment. " +
     (window.assignments ? "See progress below." : "Contact the operator to restore assignment access.");
   el("handoff").hidden = !b.pending;
-  el("withdraw").hidden = !b.count;
+  el("withdraw").hidden = !b.count || !!b.pending || !!b.assignment;
   el("withdraw").textContent = "Cash out " + b.next + " · token 1 of " + b.count;
-  el("notice").textContent = b.pending ? "Finish the pending cash-out to top up." : "";
+  el("notice").textContent = b.pending ? "Finish the pending cash-out to top up this balance." : "";
   if (window.assignments) window.assignments.render(b);
   compare();
 }
@@ -106,7 +105,7 @@ async function request(data) {
 }
 async function act(op) {
   if (busy) return;
-  const b = selected();
+  let b = selected();
   if (op === "withdraw" && !confirm("Move the next " + b.next + " credits to pending cash-out?")) return;
   if (op === "ack" && !confirm("Has OakGate accepted this token? Confirming removes your access to this copy.")) return;
   busy = true;
@@ -119,12 +118,30 @@ async function act(op) {
       render((balances.find(c => c.assignment || c.pending) || balances.find(c => c.available) || balances.find(c => c.reports?.length))?.id);
       return;
     }
-    const data = {op, credit:b.id, version:b.version};
+    let data = {op, credit:b.id, version:b.version};
     if (op === "review") {
-      data.token = el("input").value.trim();
-      const review = await request(data);
-      if (!confirm("Add " + review.amount + " to " + b.name + " at " + b.mint + "?")) return;
-      data.op = "fund";
+      const token = el("input").value.trim();
+      const review = await request({op:"detect", token});
+      if (token !== el("input").value.trim()) return;
+      b = balances.find(row => row.id === review.credit);
+      if (!b) throw 400;
+      if (b.pending || b.assignment) {
+        el("notice").textContent = b.name + (b.pending ?
+          " has a pending cash-out. Finish it before topping up." :
+          " is reserved for an assignment. Finish it before topping up.");
+        return;
+      }
+      if (b.count >= 100 || b.available + review.amount > 1000) {
+        el("notice").textContent = b.name + " would exceed the limit of 100 tokens or 1,000 credits.";
+        return;
+      }
+      if (!confirm("Add " + review.amount + " to " + b.name + "?\nMint: " + b.mint +
+                   "\nUnit: " + b.unit + "\nBalance: " + b.available + " → " + (b.available + review.amount))) {
+        el("input").value = "";
+        el("notice").textContent = "Cancelled. No token was stored.";
+        return;
+      }
+      data = {op:"fund", token, credit:b.id, version:b.version};
     }
     const result = await request(data);
     balances[balances.indexOf(b)] = result.balance;
@@ -132,10 +149,10 @@ async function act(op) {
     if (result.token) {
       el("output").value = result.token;
       el("reveal").hidden = false;
-    } else el("notice").textContent = op === "ack" ? "Cash-out closed." : "Token stored.";
+    } else el("notice").textContent = op === "ack" ? "Cash-out closed." : "Token stored in " + b.name + ".";
   } catch (status) {
     if (status === 400) {
-      el("notice").textContent = "Check the selected credit and cashuB token. Maximum 1,000 credits.";
+      el("notice").textContent = "Use a valid cashuB token for a supported credit. Maximum 1,000 credits.";
     } else {
       clearFields();
       el("wallet").hidden = true;
@@ -149,6 +166,9 @@ async function act(op) {
     compare();
   }
 }
+el("input").oninput = event => {
+  if (event.inputType === "insertFromPaste" && el("input").value.trim()) act("review");
+};
 el("credit").onchange = () => render();
 el("direction").onchange = el("model").onchange = compare;
 el("refresh").onclick = refresh;

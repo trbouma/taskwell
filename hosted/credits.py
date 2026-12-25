@@ -48,7 +48,7 @@ CREDITS = {c.id: c for c in (
 )}
 
 
-def inspect_token(token, credit):
+def _decode_token(token):
     """Strict offline envelope checks only. No mint contact or claim of settlement."""
     if not isinstance(token, str) or len(token) > 8192 or not re.fullmatch(r"cashuB[A-Za-z0-9_-]+={0,2}", token):
         raise ValueError
@@ -57,16 +57,33 @@ def inspect_token(token, credit):
     obj = cbor2.CBORDecoder(stream, max_depth=10, allow_indefinite=False,
                             allow_duplicate_keys=False).decode()
     if (stream.read(1) or not isinstance(obj, dict) or set(obj) - {"m","u","t","d"}
-            or obj["m"] != credit.mint or obj["u"] != credit.unit
             or not isinstance(obj.get("d", ""), str) or not isinstance(obj["t"], list)):
         raise ValueError
     group, = obj["t"]
     if (not isinstance(group, dict) or set(group) != {"i","p"}
-            or group["i"] != bytes.fromhex(credit.keyset) or not isinstance(group["p"], list)
+            or not isinstance(group["i"], bytes) or not isinstance(group["p"], list)
             or not 1 <= len(group["p"]) <= 128):
         raise ValueError
+    return obj["m"], obj["u"], group["i"].hex(), group["p"]
+
+
+def detect_token(token):
+    mint, unit, keyset, proofs = _decode_token(token)
+    credit, = (c for c in CREDITS.values() if (c.mint, c.unit, c.keyset) == (mint, unit, keyset))
+    amount, _ = _inspect_proofs(proofs)
+    return dict(amount=amount, credit=credit.id)
+
+
+def inspect_token(token, credit):
+    mint, unit, keyset, proofs = _decode_token(token)
+    if (credit.mint, credit.unit, credit.keyset) != (mint, unit, keyset):
+        raise ValueError
+    return _inspect_proofs(proofs)
+
+
+def _inspect_proofs(proofs):
     total, secrets = 0, set()
-    for proof in group["p"]:
+    for proof in proofs:
         amount, secret, sig = proof["a"], proof["s"], proof["c"]
         if (set(proof) - {"a","s","c","d"} or type(amount) is not int
                 or not 1 <= amount <= 1000 or amount & (amount - 1)
