@@ -12,6 +12,7 @@ from textual.widgets import Button, Input, Static
 
 from .__main__ import Status, command
 from .discovery import report
+from .offers import DEFAULT, OFFERS
 from .graph import LIMIT, MAX_ASSIGNMENT, Paused, validate_assignment
 
 
@@ -47,6 +48,31 @@ class Rates(ModalScreen):
 
     def action_close(self):
         self.dismiss()
+
+
+class ChooseOffer(ModalScreen):
+    BINDINGS = [("escape", "cancel", "Cancel")]
+    CSS = """
+    ChooseOffer { padding: 1 2; }
+    ChooseOffer VerticalScroll { border: round #69e0c1; padding: 0 1; }
+    ChooseOffer Button { margin-left: 0; }
+    """
+
+    def compose(self):
+        yield Static("Choose a Clear402 offer for this new balance. Save locks the selection.")
+        with VerticalScroll():
+            for offer in OFFERS.values():
+                yield Button(offer.title, id=offer.policy.route)
+                yield Static(offer.terms + "\n" + offer.public()["identity"], markup=False)
+            yield Button("Cancel", id="cancel-offer")
+
+    def action_cancel(self):
+        self.dismiss(None)
+
+    @on(Button.Pressed)
+    def choose(self, event):
+        event.stop()
+        self.dismiss(OFFERS.get(event.button.id))
 
 
 class Confirm(ModalScreen[bool]):
@@ -138,13 +164,14 @@ class Taskwell(App):
     leaving = False
 
     def compose(self) -> ComposeResult:
-        yield Static("TASKWELL   /   Mistral Small 3.2   ·   Clear402   ·   1 credit per call", id="brand")
+        yield Static(id="brand", markup=False)
         with VerticalScroll(id="body"):
             with Horizontal():
                 yield Input(placeholder="Balance name  ·  e.g. picnic", id="name", max_length=48)
                 yield Button("Open", id="inspect")
                 yield Button("Next task", id="next", variant="success")
                 yield Button("New", id="new", tooltip="Start a separate balance")
+                yield Button("Offer", id="offer")
                 yield Button("Rates", id="rates")
                 yield Button("Quit", id="quit")
             yield Static(f"Assignment  ·  up to {MAX_ASSIGNMENT} characters  ·  text only", id="hint")
@@ -154,7 +181,7 @@ class Taskwell(App):
                 yield Button("Revise · 1 credit", id="revise", variant="success")
             yield Static(id="balance")
             with Horizontal():
-                yield Input("10", type="integer", id="amount", tooltip="Exact token value in Inference Credits")
+                yield Input("10", type="integer", id="amount", tooltip="Exact token value in the selected credits")
                 yield Button("Top Up", id="fund")
                 yield Button("Run", id="run", variant="success")
                 yield Button("Pause", id="pause")
@@ -179,19 +206,29 @@ class Taskwell(App):
         self.query_one("#text", Static).update(message)
         self.query_one("#log").scroll_home(animate=False)
 
+    def choose_offer(self, offer):
+        if offer and not self.state:
+            self.draft_offer = offer
+            self.controls()
+            self.show_text(offer.terms + "\n" + offer.public()["identity"])
+
     def reset_draft(self):
+        self.draft_offer = DEFAULT
         self.state = None
         self.field("name").value = self.field("assignment").value = ""
         self.controls()
         self.field("name").focus()
         self.say("Open a named balance or save an assignment under a new name.")
-        self.show_text("Save locally for free. Top up from the Mac clipboard with Clear Brazil Inference Credits.\n\n"
+        self.show_text("Use Offer to select a model and credits before saving. Default is Mistral with Inference Credits.\n\n"
                        "Run buys a plan, 1–4 drafts and a final answer. Next task reuses your change. "
                        "Taskwell produces text only. Keep tokens and private information out of your assignment.")
 
     def controls(self):
         s = self.state
         idle = not self.busy
+        offer = s.offer if s else self.draft_offer
+        self.query_one("#brand", Static).update("TASKWELL  /  " + offer.title + "  /  1 per call")
+        self.query_one("#offer", Button).display = not s
         self.field("name").disabled = self.field("assignment").disabled = bool(s) or self.busy
         self.field("amount").disabled = not (idle and s and s.top_up_limit)
         self.query_one("#create", Button).display = not s
@@ -199,7 +236,7 @@ class Taskwell(App):
         enabled = {
             "revise": idle and s and s.can_revise,
             "next": idle and s and s.can_continue,
-            "rates": idle, "new": idle, "inspect": idle, "create": idle and not s,
+            "offer": idle and not s, "rates": idle, "new": idle, "inspect": idle, "create": idle and not s,
             "fund": idle and s and s.top_up_limit,
             "run": idle and s and not s.closed and not s.can_fund and
                    (not s.recovery or s.recovery.stage != "review") and
@@ -248,6 +285,8 @@ class Taskwell(App):
             return self.pause()
         if self.busy:
             return
+        if action == "offer" and not self.state:
+            return self.push_screen(ChooseOffer(), self.choose_offer)
         if action == "rates":
             return self.push_screen(Rates())
         if action == "new":
@@ -265,7 +304,7 @@ class Taskwell(App):
                 message = (f"“{request}”\n\nSend this change and assignment context to Clear402 and "
                            f"the model provider? Spend 1 credit and keep {s.available - 1}. "
                            "Your previous report stays saved.")
-                self.push_screen(Confirm(message, "Spend 1 credit"),
+                self.push_screen(Confirm(s.offer.terms + "\n" + message, "Spend 1 credit"),
                                  lambda ok: self.start_operation(args) if ok else None)
             return self.push_screen(NextTask(s, revision=True), review)
         if action == "next":
@@ -275,6 +314,7 @@ class Taskwell(App):
                     self.start_operation(args)
             return self.push_screen(NextTask(s), save_next)
         if action == "create":
+            args.offer = self.draft_offer.policy.route
             args.assignment = self.field("assignment").value.strip()
             try:
                 validate_assignment(args.assignment)
@@ -289,7 +329,7 @@ class Taskwell(App):
                     or not 1 <= int(value) <= s.top_up_limit):
                 return self.say(f"Enter the exact token amount from 1 to {s.top_up_limit}.")
             args.amount = int(value)
-            message = (f"Add {args.amount} Clear Brazil Inference Credits from the Mac clipboard to {name}? "
+            message = (f"Add {args.amount} {s.offer.credits} from the Mac clipboard to {name}? "
                        f"Balance goes from {s.available} to {s.available + args.amount}. "
                        "Use a fresh token. Spendability is checked at payment. Clear the clipboard afterwards.")
             label = "Top Up"
@@ -311,7 +351,7 @@ class Taskwell(App):
             label = "Copy token"
         else:
             return self.start_operation(args)
-        self.push_screen(Confirm(message, label), lambda ok: self.start_operation(args) if ok else None)
+        self.push_screen(Confirm(s.offer.terms + "\n" + message, label), lambda ok: self.start_operation(args) if ok else None)
 
     def view(self):
         if self.state.drafts:
@@ -389,7 +429,7 @@ class Taskwell(App):
         self.field("name").value = args.name
         self.field("assignment").value = status.assignment
         self.field("amount").value = str(status.top_up_limit) if status.top_up_limit else ""
-        self.lines = [status.assignment, ""]
+        self.lines = [status.assignment, "", status.offer.terms, status.offer.public()["identity"], ""]
         self.lines.extend(f"✓  {step}" for step in status.steps)
         self.lines.extend(f"·  {step}" for step in status.queue)
         if status.revising:

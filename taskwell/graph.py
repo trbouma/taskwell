@@ -197,9 +197,9 @@ def workflow(client, saver, assignment=None, stop=None):
         # create replays cached results or advances this exact pending purchase.
         # Always try the saved ID, even if a prior settlement left zero available.
         result = client.chat.completions.create(
-            purchase_id=pid, model=POLICY.model, messages=state["messages"]
+            purchase_id=pid, model=client.policy.model, messages=state["messages"]
         )
-        if result.model != POLICY.model or result.charged != 1 or result.fee != 0:
+        if result.model != client.policy.model or result.charged != 1 or result.fee != 0:
             raise ReviewRequired("Unexpected settlement")
         text = result.choices[0].message.content
         answer = {"step": state["current"], "answer": text}

@@ -49,6 +49,25 @@ class Browser(SimulatedGateway, unittest.TestCase):
             discover.assert_called_once_with()
             handle.assert_not_called()
 
+    def test_offer_bound_before_top_up(self):
+        from taskwell.offers import GEMMA
+        from test_offers import terms
+
+        route = GEMMA.policy.route
+        initial = self.post("state")
+        self.assertIn(GEMMA.public(), initial["offers"])
+        self.post("create", offer="unknown", assignment="Write an invitation.", expect=409)
+        with patch("taskwell.discovery.public_get", return_value=terms(GEMMA)):
+            result = self.post("create", offer=route, assignment="Write an invitation.")
+        self.assertEqual(result["selected"]["offer"], GEMMA.public())
+        self.assertEqual(result["selected"]["limit"], 1)
+        with patch("taskwell.__main__.read_token") as read:
+            self.post("top-up", amount=2, confirmed=True, expect=409)
+            self.post("top-up", amount=1, offer="inference-mistral", confirmed=True, expect=409)
+            read.assert_not_called()
+        self.post("new")
+        self.assertEqual(self.post("open")["selected"]["offer"], GEMMA.public())
+
     def test_private_origin_and_explicit_confirmation(self):
         for headers in [{"Origin": "https://example.org"}, {"Host": "localhost"},
                         {"X-Taskwell": "invalid"}, {"Content-Type": "text/plain"}]:

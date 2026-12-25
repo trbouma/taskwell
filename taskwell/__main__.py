@@ -21,9 +21,10 @@ from clear402_agent import (
 from cryptography.fernet import Fernet
 from langgraph.checkpoint.sqlite import SqliteSaver
 
+from .offers import DEFAULT, OFFERS, Offer, bound_offer, select
 from .topup import aligned, top_up
 from .graph import (
-    ASSIGNMENT, LIMIT, POLICY, document, execute, prepare_revision,
+    ASSIGNMENT, LIMIT, document, execute, prepare_revision,
     safe_draft, validate_assignment, workflow,
 )
 
@@ -39,7 +40,7 @@ def read_token(clipboard):
         return subprocess.check_output(["/usr/bin/pbpaste"]).decode("utf-8").strip()
     with warnings.catch_warnings():
         warnings.simplefilter("error", GetPassWarning)
-        return getpass("Clear Brazil Inference Credit token (hidden): ").strip()
+        return getpass("Selected credit token (hidden): ").strip()
 
 
 @dataclass(frozen=True)
@@ -96,6 +97,7 @@ class Status:
     drafts: str = field(default="", repr=False)
     synchronized: bool = True
     revisions: tuple[str, ...] = ()
+    offer: Offer = DEFAULT
 
     @property
     def can_revise(self):
@@ -117,7 +119,8 @@ class Status:
         if not self.complete and not self.available and not self.can_fund:
             return 0
         # Completed tasks allow full replenishment. Revisions still count toward LIMIT.
-        return max(0, LIMIT - self.available - (0 if self.complete else self.spent))
+        return max(0, min(self.offer.policy.max_tender - self.available,
+                          LIMIT - self.available - (0 if self.complete else self.spent)))
 
     @property
     def can_continue(self):
@@ -156,7 +159,7 @@ def advance(db, root, current, assignment):
         db.execute("INSERT INTO taskwell_assignments VALUES (?, ?, ?, ?)",
                    (number, root, run, assignment))
     return Status(run, assignment, 0, current.available, False, False, False,
-                  not current.available, (), ("Plan",), output, number)
+                  not current.available, (), ("Plan",), output, number, offer=current.offer)
 
 
 def console(message):
@@ -194,9 +197,13 @@ def command(args, report=console, stop=None, expected_run=None, expected_status=
     budget = folder / "budget.sqlite3"
     tasks = folder / "tasks.sqlite3"
     marker = folder / "run"
+    choice = getattr(args, "offer", None)
+    if choice is not None and args.action != "create":
+        raise SystemExit("Select an offer only when creating a new balance.")
     if args.action == "create" and folder.exists():
         raise SystemExit("Name in use. Open that run or choose another name.")
     if args.action in ("create", "fund") and expected_run is None and not folder.exists():
+        chosen = select(choice) if choice is not None else DEFAULT
         private_dir(folder.parent)
         private_dir(keys)
         folder.mkdir(mode=0o700)
@@ -205,7 +212,8 @@ def command(args, report=console, stop=None, expected_run=None, expected_status=
             out.write(key)
             out.flush()
             os.fsync(out.fileno())
-        EncryptedStore.create(budget, key)
+        new_store = EncryptedStore.create(budget, key)
+        FundedClient(policy=chosen.policy, store=new_store)
         tasks.touch(exist_ok=False)
         identity = secrets.token_hex(16)
         # Original markers contain only the run ID. Custom runs bind the task at creation.
@@ -226,7 +234,8 @@ def command(args, report=console, stop=None, expected_run=None, expected_status=
         if not re.fullmatch("[0-9a-f]{32}", run):
             raise ReviewRequired()
         store = EncryptedStore(budget, keyfile.read_bytes())
-        client = FundedClient(policy=POLICY, store=store)
+        offer = bound_offer(store)
+        client = FundedClient(policy=offer.policy, store=store)
         with closing(sqlite3.connect(tasks.as_uri() + "?mode=rw", uri=True,
                                      check_same_thread=False)) as db:
             root = run
@@ -261,7 +270,7 @@ def command(args, report=console, stop=None, expected_run=None, expected_status=
                     closed.exists(), complete, can_fund,
                     tuple(a["step"] for a in values.get("answers", [])),
                     tuple(values.get("queue", ["Plan"])), output, number, recovery,
-                    draft_preview(values, assignment is not None) if recovery else "", synchronized, revisions,
+                    draft_preview(values, assignment is not None) if recovery else "", synchronized, revisions, offer,
                 )
                 if expected_status is not None and current != expected_status:
                     raise SystemExit("Run changed. Review the updated balance before continuing.")
@@ -297,6 +306,8 @@ def command(args, report=console, stop=None, expected_run=None, expected_status=
                 if args.action in ("inspect", "create"):
                     return current
             if args.action == "status":
+                print(offer.terms)
+                print(offer.public()["identity"])
                 print(f"Assignment {number} | Working balance: {remaining} | Top Up limit: {current.top_up_limit}")
                 print(f"Checkpointed charges: {spent} | Available: {remaining} | Pending: {bool(pending)}")
                 if recovery:
@@ -328,8 +339,8 @@ def command(args, report=console, stop=None, expected_run=None, expected_status=
             if args.action == "fund":
                 if pending or remaining or (values and snapshot.next and not (folder / "empty").exists()):
                     raise SystemExit("Resume the existing run before adding funds.")
-                if (values and not snapshot.next) or not 1 <= args.amount <= LIMIT - spent:
-                    raise SystemExit("Completed run or funding outside the ten-credit cap.")
+                if (values and not snapshot.next) or not 1 <= args.amount <= min(offer.policy.max_tender, LIMIT - spent):
+                    raise SystemExit(f"Completed run or amount above the task or token limit. {offer.terms}")
                 client.fund(read_token(args.clipboard), amount=args.amount)
                 report(f"Loaded {client.remaining_credits} credits locally. Run separately to spend.")
                 return
@@ -351,16 +362,19 @@ def command(args, report=console, stop=None, expected_run=None, expected_status=
                 empty.touch()
                 raise
             remaining = client.remaining_credits
-            rendered = document(state, remaining, "Mistral Small 3.2 via Clear402", assignment)
+            label = "Mistral Small 3.2" if offer == DEFAULT else offer.title
+            rendered = document(state, remaining, label + " via Clear402", assignment)
             output.write_text(rendered, encoding="utf-8")
             report(f"Complete | {len(state['answers'])} spent | {remaining} left | {output}")
 
 
 def main():
     os.umask(0o077)
-    parser = argparse.ArgumentParser(description="Taskwell working balance. Maximum 10 Inference Credits per assignment.")
+    parser = argparse.ArgumentParser(description="Taskwell working balance. Maximum 10 credits per assignment.")
     parser.add_argument("--name", default="barbecue", help="private local run name")
     commands = parser.add_subparsers(dest="action", required=True)
+    create = commands.add_parser("create", help="save a new assignment and bind its offer before funding")
+    create.add_argument("--offer", choices=tuple(OFFERS), required=True)
     load = commands.add_parser("fund", help="load an empty budget without spending")
     load.add_argument("--amount", type=int, default=LIMIT)
     load.add_argument("--clipboard", action="store_true", help="read one token from the Mac clipboard")
@@ -377,10 +391,21 @@ def main():
     if args.action == "rates":
         from .discovery import report
         print(report())
+        for offer in OFFERS.values():
+            print(f"\n--offer {offer.policy.route}\n{offer.terms}")
         return
     if not re.fullmatch("[a-zA-Z0-9_-]{1,48}", args.name):
         parser.error("Invalid run name")
     try:
+        if args.action == "create":
+            selected = OFFERS[args.offer]
+            print(selected.terms)
+            print(selected.public()["identity"])
+            args.assignment = input("Assignment (no tokens): ").strip()
+            if input("Bind this offer to the new balance? [y/N] ").lower() == "y":
+                command(args)
+                print("Saved. Top up separately.")
+            return
         if args.action in ("next", "revise"):
             previous = command(argparse.Namespace(action="inspect", name=args.name))
             if not previous.can_continue:
@@ -394,6 +419,7 @@ def main():
             except ValueError as exc:
                 parser.error(str(exc))
             if revising:
+                print(previous.offer.terms)
                 print(f"Assignment {previous.number} · {previous.assignment}")
                 if input("Send this task, prior work and request to the model for 1 credit? [y/N] ").lower() != "y":
                     return

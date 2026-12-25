@@ -53,7 +53,36 @@ launching Taskwell. This replaces the discovery list only.
 Prices are snapshots. A matching credit name alone is insufficient.
 Taskwell compares the mint, unit and full keyset and shows the upstream
 provider separately from the service. Cashu sats and Lightning are
-display-only. Paid work and recovery stay on the original Mistral route.
+display-only. Discovery origins never grant permission to spend.
+
+## Choose an offer before funding
+
+Choose **Provider, model and credits** on the new balance form or **Offer**
+in the terminal. Each option is a complete Clear402 route at
+`https://compute.safebox.dev`. Every answer costs one credit, with no
+additional fee. A task including revisions can spend at most ten.
+
+| Provider and model | Token to load | Funding | CLI offer |
+| --- | --- | --- | --- |
+| OpenRouter · Mistral Small 3.2 (default) | Inference Credits from Clear Brazil | 1–10 with change | `inference-mistral` |
+| Numes · DeepSeek V4.1 Flash | Clear Brazil credits | Exactly 1 per call | `brazil-deepseek` |
+| Ollama · Gemma 3 1B | ImagineIF Credits | Exactly 1 per call | `imagineif-gemma` |
+
+For an exact-payment route, load a fresh single-credit token for each
+step. After a confirmed step, use **Top Up** and **Resume** to continue.
+If a payment is pending, resume the original purchase before adding funds.
+A typical assignment needs three to six separate calls.
+
+```sh
+poetry run python -m taskwell --name fair create --offer imagineif-gemma
+poetry run python -m taskwell --name fair status
+poetry run python -m taskwell --name fair top-up --amount 1 --clipboard
+poetry run python -m taskwell --name fair run
+```
+
+Saving binds the offer to this balance. **Next task**, revisions and
+recovery use the same policy. To change offers, create another balance.
+Existing balances need no migration. The hosted preview remains a simulation.
 
 ## What can I try?
 
@@ -114,10 +143,10 @@ poetry run taskwell
    up to 320 characters, for example *Plan a Saturday book fair for 40
    neighbours with $300. Include a timetable and volunteer roles.*
    **Save** locks the assignment to that name locally. Saving is free.
-2. Copy a Clear Brazil Inference Credits token from OakGate. Enter its
+2. For the default offer, copy a Clear Brazil Inference Credits token from OakGate. Enter its
    exact value (1–10) beside **Top Up** and confirm the clipboard import.
    Clear the clipboard afterwards. Keep the token out of the assignment.
-3. Confirm **Run** to send the task to Mistral Small 3.2 through Clear402.
+3. Confirm **Run** to send the task to the selected model through Clear402.
    One planning call, one to four drafts and a final answer cost **3–6
    credits** at one credit per call. If the proposed steps are invalid,
    Taskwell uses two drafting steps. The agent produces text only. It
@@ -144,7 +173,7 @@ charge. For example, after receiving a business plan, ask for a follow-up.
 > Keep the startup budget fixed. Show how many coffees per day we would
 > need to sell if the monthly rent increased by $500. State your assumptions.
 
-Each confirmed revision costs **one Inference Credit**. Taskwell asks for
+Each confirmed revision costs **one credit in the saved unit**. Taskwell asks for
 an updated answer in one call. It keeps the original assignment, the latest
 answer and as much earlier context as fits the service limits. Long drafts
 and older requests may be shortened. Changes you make directly to a Markdown

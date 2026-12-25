@@ -84,11 +84,25 @@ provider immediately could mean paying twice for the same work.
 
 ## What can I use today?
 
-The current Taskwell app buys answers from Clear402 using Clear Brazil
-Inference Credits. Clear402 provides access to Mistral Small through
-OpenRouter. You can keep change, top up and request revisions. Choosing
-among providers and payment units is proposed work.
+Create a new balance in the private Taskwell app. Choose **Provider,
+model and credits** in the browser or **Offer** in the terminal.
 
-[Read the full proposal](004-provider-independence-credit-acceptance-and-inference-rate-discovery.md){ .md-button .md-button--primary }
+| To use | Load from OakGate |
+| --- | --- |
+| Mistral Small through OpenRouter | 1–10 Inference Credits from Clear Brazil |
+| DeepSeek Flash through Numes | Exactly 1 Clear Brazil credit |
+| Gemma 3 through Ollama | Exactly 1 ImagineIF Credit |
+
+All three use Clear402 and cost one credit per call. **Mistral** can use a
+larger allowance and keep the change. With **DeepSeek** or **Gemma**, a
+three-step task takes three separate one-credit tokens. After each
+confirmed step, choose **Top Up**, then **Resume**. If a payment is still
+pending, resume it first.
+
+Saving fixes the choice for that balance, including later assignments
+and revisions. Existing balances keep Mistral. Choose a new balance to
+try another offer. The public preview uses simulated credits.
+
+[Read the full design](004-provider-independence-credit-acceptance-and-inference-rate-discovery.md){ .md-button .md-button--primary }
 [See a recovered payment](milestone-002.md){ .md-button }
 [Explore sponsored intelligence](milestone-003.md){ .md-button }

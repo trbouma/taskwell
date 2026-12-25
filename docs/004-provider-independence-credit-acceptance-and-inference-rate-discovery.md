@@ -1,6 +1,6 @@
 # 004 — Provider Independence, Credit Acceptance and Inference Rate Discovery
 
-**Phase 1 implemented · Read-only discovery · Selection remains proposed**
+**Phase 2 implemented · Explicit selection for new balances**
 
 [Visitor overview](../website/milestone-004.md) · [003 — Prepaid Knowledge Work and Sponsored Intelligence](003-prepaid-knowledge-work-and-sponsored-intelligence.md) · [002 — Taskwell in Action](002-taskwell-in-action.md)
 
@@ -20,7 +20,7 @@ units for the same model, price them separately or accept just one.
 
 ## Starting point
 
-Taskwell currently pins a single policy in `taskwell/graph.py`. Clear402
+Taskwell started with one policy in `taskwell/graph.py`. Clear402
 at `compute.safebox.dev` sells access to Mistral Small 3.2 through
 OpenRouter on the `inference-mistral` route. Each call costs one Clear
 Brazil Inference Credit. A named balance can fund successive assignments.
@@ -49,7 +49,39 @@ Lightning rates are browser alternatives.
 The sample holding uses the fixed policy’s asset and a hypothetical ten
 credits. Call counts assume suitable denominations and zero fees. The
 adapter never opens a journal or sends a balance, assignment or token.
-Selection, switching and spending sats remain future work.
+Switching a funded balance and spending sats remain future work.
+
+### Phase 2 in Taskwell
+
+The private browser app, terminal and CLI share three approved offers in
+`taskwell/offers.py`. Each costs one credit per completed chat call. This
+preserves the ten-credit cap and the one-credit revision and checkpoint
+accounting. The payment service stays at `https://compute.safebox.dev`.
+
+| Route | Upstream and model | Accepted asset | Maximum tender |
+| --- | --- | --- | ---: |
+| `inference-mistral` | OpenRouter, Mistral Small 3.2 | Clear Brazil Inference Credits | 10 with mint refresh |
+| `brazil-deepseek` | Numes, DeepSeek V4.1 Flash | Clear Brazil credits | 1 exact |
+| `imagineif-gemma` | Ollama, Gemma 3 1B | ImagineIF Credits | 1 exact |
+
+A new balance selects one route ID. Taskwell supplies the pinned policy
+locally and checks public terms and the advertised challenge for either
+new alternative before creating files. Default creation still works
+offline. The SDK verifies terms and the unpaid challenge before each new
+purchase. A changed price blocks spending. Discovery URLs and friendly
+labels cannot substitute another service or asset.
+
+The encrypted SDK policy is the authoritative binding. Taskwell matches
+the full saved policy on reopen, including the existing SDK convention
+that an omitted legacy Clear fee cap means zero. Keep historical policy
+definitions available for recovery when adding future offers. An unknown
+policy stops the operation. No balance migration or automatic switch runs.
+Pending purchases retain their original body, purchase ID and retry key.
+
+For exact payments, the next step pauses for a fresh one-credit token.
+The user confirms another run after each refill. The ten-credit assignment
+cap still counts earlier steps. Only the Mistral offer accepts a larger
+token and returns change. Higher prices require separate accounting work.
 
 ## Who decides what?
 

@@ -130,6 +130,8 @@ Two services could offer the same model at different prices. A third
 might accept only credits issued by your university. Open **Rates** in Taskwell
 to compare public offers against a sample of ten Inference Credits.
 Looking up prices is free and keeps your own balance private.
+When creating a balance, choose Mistral with Inference Credits, DeepSeek
+with Clear Brazil credits or Gemma with ImagineIF Credits.
 
 [Explore credit acceptance and rates](milestone-004.md){ .md-button }
 

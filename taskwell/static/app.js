@@ -15,6 +15,13 @@ function count() {
   $("#task").setCustomValidity(!size || size > 320 || /[\r\n]|cashu[ab]/i.test(value)
     ? "Use one line of 1–320 characters. Keep tokens out of assignments." : "");
 }
+function showOffer() {
+  const offer = state.offers.find(o => o.route === $("#offer").value);
+  text("#active-offer", offer.title);
+  text("#terms", offer.terms + " Saving locks this offer to the balance.");
+  text("#identity", offer.identity);
+}
+$("#offer").onchange = showOffer;
 function edit(next) {
   editingNext = next;
   show("#editor", true);
@@ -24,6 +31,12 @@ function edit(next) {
   $("#name").disabled = next;
   text("#reuse", next ? state.selected.name + " · " + state.selected.available + " credits" : "");
   $("#compose").reset();
+  if (!next) show("#bound", false);
+  show("#offer-picker", !next);
+  if (!next) {
+    $("#offer").replaceChildren(...state.offers.map(o => new Option(o.title, o.route)));
+    showOffer();
+  }
   $("#name").setCustomValidity("");
   count();
 }
@@ -46,6 +59,11 @@ function render() {
     nav.append(empty);
   }
   text("#notice", state.notice);
+  show("#bound", !!s);
+  if (s) {
+    text("#active-offer", s.offer.title);
+    text("#bound-details", s.offer.terms + " " + s.offer.identity);
+  }
   if (!s) {
     if ($("#editor").hidden || editingNext) edit(false);
     return;
@@ -139,7 +157,7 @@ $("#compose").onsubmit = event => {
   event.preventDefault();
   const assignment = $("#task").value.trim();
   if (editingNext) send("next", {assignment});
-  else send("create", {name:$("#name").value, assignment});
+  else send("create", {name:$("#name").value, assignment, offer:$("#offer").value});
 };
 $("#new").onclick = () => send("new");
 $("#refresh").onclick = () => send("open");
@@ -175,7 +193,7 @@ $("#amount").oninput = total;
 function ask(action, title, message, label) {
   confirmation = action;
   text("#dialog-title", title);
-  text("#explain", message);
+  text("#explain", state.selected.offer.terms + " " + message);
   text("#accept", label);
   show("#adding", action === "top-up");
   $("#amount").disabled = action !== "top-up";
@@ -186,7 +204,7 @@ function ask(action, title, message, label) {
   $("#cancel").focus();
 }
 $("#top").onclick = () => ask("top-up", "Top up " + state.selected.name,
-  "Copy a fresh Clear Brazil Inference Credits token from OakGate to this Mac’s clipboard. Enter the exact amount. Spendability is checked at payment time.", "Load from clipboard");
+  "Copy a fresh " + state.selected.offer.credits + " token from OakGate to this Mac’s clipboard. Enter the exact amount. Spendability is checked at payment time.", "Load from clipboard");
 $("#run").onclick = () => {
   const s = state.selected;
   if (s.complete) return send("run", {confirmed:true});

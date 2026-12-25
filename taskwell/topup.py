@@ -5,8 +5,6 @@ import cbor2
 from clear402_agent import PolicyError, ReviewRequired
 from clear402_agent.protocol import decode
 
-from .graph import POLICY
-
 
 def aligned(state, run, spent):
     # Settlement may have committed before LangGraph saved the matching answer.
@@ -30,7 +28,7 @@ def top_up(store, current, token, amount):
     """Commit the token, value and proof history together under the SDK writer lock."""
     if type(amount) is not int or not 1 <= amount <= current.top_up_limit:
         raise PolicyError("Outside top-up limit")
-    incoming = POLICY.proofs(token, amount)
+    incoming = current.offer.policy.proofs(token, amount)
     with store.transaction() as state:
         if (state["pending"] or state["balance"] != current.available
                 or not aligned(state, current.run, current.spent)):
@@ -39,11 +37,11 @@ def top_up(store, current, token, amount):
             raise PolicyError("Previously loaded proofs")
         total = current.available + amount
         if current.available:
-            existing = POLICY.proofs(state["token"], current.available)
+            existing = current.offer.policy.proofs(state["token"], current.available)
             if not existing.issubset(state["used"]):
                 raise ReviewRequired()
             token = combine(state["token"], token)
-            if POLICY.proofs(token, total) != existing | incoming:
+            if current.offer.policy.proofs(token, total) != existing | incoming:
                 raise ReviewRequired()
         elif state["token"] is not None:
             raise ReviewRequired()

@@ -122,3 +122,8 @@ main{padding-inline:16px}
 .rate.current b{color:#08614e}
 .rate summary{cursor:pointer;color:var(--blue)}
 .rate details div{margin:6px 0}
+
+#offer-picker,#bound{margin-bottom:18px;overflow-wrap:anywhere}
+#offer{display:block;width:100%;padding:10px 8px;margin:6px 0;border:1px solid var(--line);border-radius:8px;color:inherit;background:white;font:inherit}
+#terms,#bound small{display:block;color:var(--muted)}
+#offer-picker summary,#bound summary{cursor:pointer;color:var(--blue);font-size:14px;margin-top:6px}

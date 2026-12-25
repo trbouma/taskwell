@@ -15,6 +15,7 @@ from clear402_agent import FundingRequired, PaymentPending, PolicyError, ReviewR
 
 from .__main__ import command
 from .discovery import discover
+from .offers import OFFERS
 from .graph import Paused, validate_assignment
 
 ASSETS = Path(__file__).with_name("static")
@@ -59,7 +60,7 @@ def display(name, state):
     runnable = (not state.closed and not state.can_fund and
                 (not recovery or recovery.stage != "review") and
                 (not state.complete or not state.output.exists()))
-    return dict(name=name, assignment=state.assignment, number=state.number,
+    return dict(name=name, offer=state.offer.public(), assignment=state.assignment, number=state.number,
                 spent=state.spent, available=state.available, limit=state.top_up_limit,
                 complete=state.complete, closed=state.closed, pending=state.pending,
                 steps=state.steps, queue=state.queue, report=report, drafts=state.drafts,
@@ -88,6 +89,7 @@ class Workspace:
 
     def snapshot(self):
         return dict(version=self.version, balances=balances(), selected=self.view,
+                    offers=[o.public() for o in OFFERS.values()],
                     busy=self.running, notice=self.note, progress=list(self.progress))
 
     def update(self, message):
@@ -150,6 +152,9 @@ class Workspace:
     def handle(self, data):
         with self.lock:
             action = data.get("action")
+            if "offer" in data and (action != "create" or not isinstance(data["offer"], str)
+                                    or data["offer"] not in OFFERS):
+                raise ValueError("invalid offer")
             if action == "state":
                 return self.snapshot()
             if data.get("version") != self.version:
@@ -166,6 +171,8 @@ class Workspace:
                                     not re.fullmatch("[a-zA-Z0-9_-]{1,48}", name)):
                 raise ValueError("name")
             args = argparse.Namespace(action=action, name=name, clipboard=True)
+            if action == "create":
+                args.offer = data.get("offer")
             if action == "create" and (previous or name.lower().startswith(("cashua", "cashub"))):
                 raise ValueError("name")
             if action in ("next", "create", "revise"):

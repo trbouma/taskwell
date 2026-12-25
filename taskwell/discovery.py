@@ -7,6 +7,7 @@ from http.client import HTTPSConnection, HTTPException
 from urllib.parse import urlsplit
 
 from .graph import LIMIT, POLICY
+from .offers import OFFERS
 
 MAX_BYTES = 512 * 1024
 NOTICE = (f"Comparison only · Sample of {LIMIT} Clear Brazil Inference Credits. "
@@ -105,8 +106,20 @@ def describe(service, model, offer, routes):
             POLICY.gateway, POLICY.route, POLICY.model, POLICY.price, "openrouter"
         ) and "change" in offer:
             current = True
-            reason = f"Matches Taskwell’s fixed rate · up to {calls} calls"
+            reason = f"Matches Taskwell’s default · up to {calls} calls"
 
+    approved = OFFERS.get(route)
+    if approved and len(matches) == 1 and matches[0] == offer:
+        p = approved.policy
+        if ((service, model, provider.lower(), price, mint, unit, keyset) ==
+                (p.gateway, p.model, approved.provider.lower(), p.price, p.mint, p.unit, p.keyset)
+                and tender >= p.max_tender and "route_id" in offer):
+            reason = ("New balance · " + reason if current else
+                      f"New balance · {approved.credits} · exact 1-credit tokens only")
+        else:
+            reason = "Comparison only · " + reason
+    else:
+        reason = "Comparison only · " + reason
     return dict(model=model, provider=provider, rate=f"{name} · {price} per call",
                 reason=reason, current=current, payment=change,
                 identity=f"{route} · {mint} · {unit} · {keyset}")

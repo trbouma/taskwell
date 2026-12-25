@@ -17,12 +17,19 @@
   <div class="local"><i></i> On this Mac</div>
 </aside>
 <main>
-<header><div class="label">Assignment workspace</div><span>Mistral Small 3.2 &nbsp; / &nbsp; 1 credit per call</span><button id="rates">Rates</button></header>
+<header><div class="label">Assignment workspace</div><span id="active-offer"></span><button id="rates">Rates</button></header>
 <div id="notice" role="status"></div>
+<details id="bound" hidden><summary>Saved offer and credit identity</summary><small id="bound-details"></small></details>
 <section id="editor" hidden>
 <h1>Stop prompting.<br><em>Start assigning.</em></h1>
 <p id="lead">Describe the work and the result you need. You decide when to spend.</p>
 <form id="compose" class="paper" autocomplete="off">
+<div id="offer-picker">
+<label for="offer">Provider, model and credits</label>
+<select id="offer" aria-describedby="terms"></select>
+<small id="terms"></small>
+<details><summary>Route and credit identity</summary><small id="identity"></small></details>
+</div>
 <label for="task">What would you like done?</label>
 <textarea id="task" rows="4" placeholder="Plan a community event for 40 neighbours with a $300 budget. Include a schedule and volunteer roles." required></textarea>
 <div class="row"><small>One line. Keep tokens and sensitive details out.</small><small id="count">0 / 320</small></div>
