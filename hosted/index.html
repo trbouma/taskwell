@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Taskwell · Hosted preview</title>
+  <link rel="icon" href="/taskwell-logo.svg">
+  <link rel="stylesheet" href="/preview.css">
+  <script defer src="/allowance.js"></script>
+</head>
+<body>
+  <header>
+    <strong><img src="/taskwell-logo.svg" alt="" width="42" height="42">Taskwell</strong>
+    <a href="https://trbouma.github.io/taskwell/">Documentation ↗</a>
+  </header>
+  <main>
+    <div>
+      <small>Hosted preview</small>
+      <h1>Stop prompting.<br><span>Start assigning.</span></h1>
+      <p>Give Taskwell an assignment and an allowance. It plans the work, pays for each answer and saves your report. You keep the change.</p>
+    </div>
+    <section class="allowance" aria-labelledby="garden">
+      <small>Sample assignment</small>
+      <h2 id="garden">Compare two garden proposals</h2>
+      <strong id="balance" aria-live="polite">2 credits left</strong>
+      <p id="progress" role="status">Each summary costs one credit. A comparison costs one more.</p>
+      <button id="advance" hidden>Summarize proposal A</button>
+      <button id="restart" hidden>Reset</button>
+      <noscript>Enable JavaScript to try the sample.</noscript>
+      <p class="note">This simulation uses pretend credits. No money changes hands. Progress resets when you reload.</p>
+    </section>
+  </main>
+  <footer>Part of the <a href="https://mainstay.safebox.dev/product-family/">Mainstay family</a></footer>
+</body>
+</html>

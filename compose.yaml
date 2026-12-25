@@ -1,0 +1,20 @@
+name: taskwell
+services:
+  app:
+    image: taskwell:preview
+    build: .
+    restart: unless-stopped
+    init: true
+    ports:
+      - "${TASKWELL_BIND_ADDRESS:-127.0.0.1}:${TASKWELL_PORT:-8805}:8000"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:8000/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
