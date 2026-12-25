@@ -372,7 +372,12 @@ def main():
     commands.add_parser("run", help="start or resume the paid assignment")
     commands.add_parser("status", help="show local checkpoint and available credits")
     commands.add_parser("release", help="close this run and copy unused change to the Mac clipboard")
+    commands.add_parser("rates", help="compare public Clear402 rates without opening a balance")
     args = parser.parse_args()
+    if args.action == "rates":
+        from .discovery import report
+        print(report())
+        return
     if not re.fullmatch("[a-zA-Z0-9_-]{1,48}", args.name):
         parser.error("Invalid run name")
     try:

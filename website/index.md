@@ -127,9 +127,9 @@ how many credits to distribute.
 ## Where could you spend your credits?
 
 Two services could offer the same model at different prices. A third
-might accept only credits issued by your university. Our proposal would let
-you compare offers and see which balance would pay for the assignment
-before you approve it.
+might accept only credits issued by your university. Open **Rates** in Taskwell
+to compare public offers against a sample of ten Inference Credits.
+Looking up prices is free and keeps your own balance private.
 
 [Explore credit acceptance and rates](milestone-004.md){ .md-button }
 

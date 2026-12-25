@@ -208,3 +208,50 @@ $("#confirm").onsubmit = event => {
   send(confirmation, fields);
 };
 send("state");
+
+// Keep public discovery independent of assignment polling and balance actions.
+$("#close-sheet").onclick = () => $("#sheet").close();
+$("#rates").onclick = async () => {
+  const offers = $("#offers");
+  offers.textContent = "Checking public rates…";
+  $("#rates").disabled = true;
+  $("#sheet").showModal();
+  $("#sheet").scrollTop = 0;
+  function add(parent, tag, content) {
+    const el = document.createElement(tag);
+    el.textContent = content;
+    parent.append(el);
+    return el;
+  }
+  try {
+    const response = await fetch("/api", {
+      method: "POST", cache: "no-store", credentials: "omit",
+      headers: {"Content-Type": "application/json", "X-Taskwell": key || ""},
+      body: JSON.stringify({action: "rates"})
+    });
+    if (!response.ok) throw new Error();
+    const snapshot = await response.json();
+    offers.replaceChildren();
+    add(offers, "small", snapshot.checked);
+    add(offers, "p", snapshot.notice);
+    for (const service of snapshot.services) {
+      add(offers, "h3", service.service);
+      if (service.warning) add(offers, "p", service.warning);
+      for (const row of service.rows) {
+        const card = add(offers, "div", "");
+        card.className = row.current ? "rate current" : "rate";
+        add(card, "strong", row.rate);
+        add(card, "div", row.model + " via " + row.provider);
+        add(card, "b", row.reason);
+        const details = add(card, "details", "");
+        add(details, "summary", "Payment and mint details");
+        add(details, "div", row.payment);
+        add(details, "small", row.identity);
+      }
+    }
+  } catch {
+    offers.textContent = "Rates unavailable. Check your discovery configuration and try again.";
+  } finally {
+    $("#rates").disabled = false;
+  }
+};

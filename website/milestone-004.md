@@ -1,6 +1,6 @@
 ---
 title: Provider Independence, Credit Acceptance and Inference Rate Discovery
-description: How Taskwell could help you find an AI service that accepts the credits you already have and compare what your balance can buy.
+description: Compare public AI prices in Taskwell and see how far ten sample Inference Credits could go.
 ---
 
 # 004 — Where can I use my credits?
@@ -10,9 +10,17 @@ Credits.** You want a volunteer schedule and a short invitation for a
 repair café. Which AI service will accept your credits, and how far will
 they go?
 
-Today, Taskwell uses one service and one type of credit. This proposal
-would let you start with the credits you have and see which services
-will take them.
+Open **Rates** in the Taskwell web or terminal app to try a comparison.
+It uses ten sample Clear Brazil Inference Credits. At one credit per call,
+that could buy ten answers. A single assignment can take several calls.
+
+Look for the service that would receive your work and the provider behind
+the model. Expand **Payment and mint details** on the web to see who
+issued the credits and whether the service offers change. Two credits
+with the same name can come from different mints.
+
+You can check prices without funding an assignment. Reopen Rates to
+refresh the list. Your assignment and balance stay on your computer.
 
 ## Read the price before you start
 

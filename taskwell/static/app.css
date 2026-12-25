@@ -112,3 +112,13 @@ main{padding-inline:16px}
 #revision { margin-top: 20px; }
 #revision .actions { margin-top: 14px; }
 #change-count { white-space: nowrap; }
+
+#sheet{width:min(680px,95vw);max-height:86vh;overflow-wrap:anywhere}
+#sheet h2{margin:0}
+.rate{margin-top:12px;padding:16px;border:1px solid var(--line);border-radius:12px;font-size:14px}
+.rate.current{background:#edfcf8;border-color:#63cfb6}
+.rate strong{font-size:17px}
+.rate b{display:block;margin:8px 0;color:var(--muted)}
+.rate.current b{color:#08614e}
+.rate summary{cursor:pointer;color:var(--blue)}
+.rate details div{margin:6px 0}

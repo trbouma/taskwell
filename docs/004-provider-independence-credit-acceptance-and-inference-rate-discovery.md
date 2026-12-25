@@ -1,6 +1,6 @@
 # 004 — Provider Independence, Credit Acceptance and Inference Rate Discovery
 
-**Architecture proposal · No change to live payments**
+**Phase 1 implemented · Read-only discovery · Selection remains proposed**
 
 [Visitor overview](../website/milestone-004.md) · [003 — Prepaid Knowledge Work and Sponsored Intelligence](003-prepaid-knowledge-work-and-sponsored-intelligence.md) · [002 — Taskwell in Action](002-taskwell-in-action.md)
 
@@ -29,8 +29,27 @@ Each assignment has a ten-credit cap including revisions.
 The [Clear402 API](https://github.com/trbouma/clear402#readme) already
 exposes configured offers through `GET /v1/models`. The Python SDK checks
 `GET /api/terms?route=inference-mistral` and the unpaid HTTP 402 challenge
-against its configured policy. Taskwell does not yet search across
-providers, select among credit types or spend sats.
+against its configured policy.
+
+### Phase 1 in Taskwell
+
+Open **Rates** or run `poetry run python -m taskwell rates`. The default
+discovery origin is the fixed payment gateway. Operators can override
+the comparison list with `TASKWELL_DISCOVERY_ORIGINS` (up to five
+comma-separated HTTPS origins). Each view fetches a fresh snapshot.
+Only the displayed snapshot is retained.
+
+The adapter uses public GET requests to `/v1/models` and `/api/terms`.
+It compares credit routes with the published terms, including change
+quotes. Missing, ambiguous or changed terms prevent a match. The two
+responses can agree and still become outdated. No discovery result
+authorizes payment. Cashu sat routes appear only in the model catalogue.
+Lightning rates are browser alternatives.
+
+The sample holding uses the fixed policy’s asset and a hypothetical ten
+credits. Call counts assume suitable denominations and zero fees. The
+adapter never opens a journal or sends a balance, assignment or token.
+Selection, switching and spending sats remain future work.
 
 ## Who decides what?
 

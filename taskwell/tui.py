@@ -11,7 +11,42 @@ from textual.screen import ModalScreen
 from textual.widgets import Button, Input, Static
 
 from .__main__ import Status, command
+from .discovery import report
 from .graph import LIMIT, MAX_ASSIGNMENT, Paused, validate_assignment
+
+
+class Rates(ModalScreen):
+    BINDINGS = [("escape", "close", "Close")]
+    CSS = """
+    Rates { padding: 1 2; }
+    Rates VerticalScroll { border: round #69e0c1; padding: 0 1; }
+    """
+
+    def compose(self):
+        yield Button("Close rates", id="close-rates")
+        with VerticalScroll():
+            yield Static("Checking public rates…", markup=False, id="rates-report")
+
+    def on_mount(self):
+        self.load_rates()
+
+    @work(thread=True)
+    def load_rates(self):
+        result = report()
+        if self.is_mounted:
+            self.app.call_from_thread(self.show_rates, result)
+
+    def show_rates(self, result):
+        if self.is_mounted:
+            self.query_one("#rates-report", Static).update(result)
+
+    @on(Button.Pressed)
+    def close_button(self, event):
+        event.stop()
+        self.action_close()
+
+    def action_close(self):
+        self.dismiss()
 
 
 class Confirm(ModalScreen[bool]):
@@ -110,6 +145,7 @@ class Taskwell(App):
                 yield Button("Open", id="inspect")
                 yield Button("Next task", id="next", variant="success")
                 yield Button("New", id="new", tooltip="Start a separate balance")
+                yield Button("Rates", id="rates")
                 yield Button("Quit", id="quit")
             yield Static(f"Assignment  ·  up to {MAX_ASSIGNMENT} characters  ·  text only", id="hint")
             with Horizontal():
@@ -163,7 +199,7 @@ class Taskwell(App):
         enabled = {
             "revise": idle and s and s.can_revise,
             "next": idle and s and s.can_continue,
-            "new": idle, "inspect": idle, "create": idle and not s,
+            "rates": idle, "new": idle, "inspect": idle, "create": idle and not s,
             "fund": idle and s and s.top_up_limit,
             "run": idle and s and not s.closed and not s.can_fund and
                    (not s.recovery or s.recovery.stage != "review") and
@@ -212,6 +248,8 @@ class Taskwell(App):
             return self.pause()
         if self.busy:
             return
+        if action == "rates":
+            return self.push_screen(Rates())
         if action == "new":
             return self.reset_draft()
         name = self.field("name").value.strip()

@@ -17,7 +17,7 @@
   <div class="local"><i></i> On this Mac</div>
 </aside>
 <main>
-<header><div class="label">Assignment workspace</div><span>Mistral Small 3.2 &nbsp; / &nbsp; 1 credit per call</span></header>
+<header><div class="label">Assignment workspace</div><span>Mistral Small 3.2 &nbsp; / &nbsp; 1 credit per call</span><button id="rates">Rates</button></header>
 <div id="notice" role="status"></div>
 <section id="editor" hidden>
 <h1>Stop prompting.<br><em>Start assigning.</em></h1>
@@ -81,6 +81,10 @@
 <div id="adding"><label for="amount">Credits to add</label><input type="number" min="1" id="amount"><p id="total"></p></div>
 <div class="actions"><button type="button" id="cancel">Cancel</button><button class="primary" id="accept">Confirm</button></div>
 </form>
+</dialog>
+<dialog id="sheet" aria-labelledby="sheet-title">
+<div class="row"><h2 id="sheet-title">Inference rates</h2><button id="close-sheet">Close</button></div>
+<div id="offers" role="status"></div>
 </dialog>
 </body>
 </html>

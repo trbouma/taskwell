@@ -36,6 +36,19 @@ class Browser(SimulatedGateway, unittest.TestCase):
             self.version = state["version"]
             return state
 
+    def test_rates_isolated_from_workspace(self):
+        headers = {"Origin": self.server.origin, "Content-Type": "application/json",
+                   "X-Taskwell": self.server.key}
+        with patch("taskwell.web.discover", return_value={"services": []}) as discover, \
+                patch.object(self.server.workspace, "handle") as handle:
+            for extra, status in [({}, 200), ({"origin": "https://other.test"}, 400)]:
+                conn = HTTPConnection(self.server.host, timeout=5)
+                self.addCleanup(conn.close)
+                conn.request("POST", "/api", json.dumps({"action": "rates", **extra}), headers)
+                self.assertEqual(conn.getresponse().status, status)
+            discover.assert_called_once_with()
+            handle.assert_not_called()
+
     def test_private_origin_and_explicit_confirmation(self):
         for headers in [{"Origin": "https://example.org"}, {"Host": "localhost"},
                         {"X-Taskwell": "invalid"}, {"Content-Type": "text/plain"}]:

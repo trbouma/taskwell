@@ -32,9 +32,28 @@ sets out Taskwell’s focus on everyday writing and planning. The
 use a neighbourhood association’s credits to plan a repair café.
 
 [004 — Provider Independence, Credit Acceptance and Inference Rate Discovery](docs/004-provider-independence-credit-acceptance-and-inference-rate-discovery.md)
-proposes a way to compare services and choose an accepted balance before
-spending. The [visitor overview](website/milestone-004.md) shows what
+introduces read-only rate comparisons. The [visitor overview](website/milestone-004.md) shows what
 eight credits could buy at two different rates.
+
+## Compare rates without spending
+
+Choose **Rates** in the web or terminal app, or run this command without
+opening a working balance.
+
+```sh
+poetry run python -m taskwell rates
+```
+
+Each check fetches public offers from `https://compute.safebox.dev` and
+compares them locally with a sample of ten Clear Brazil Inference Credits.
+To compare other Clear402 deployments, set `TASKWELL_DISCOVERY_ORIGINS`
+to a comma-separated list of up to five trusted HTTPS origins before
+launching Taskwell. This replaces the discovery list only.
+
+Prices are snapshots. A matching credit name alone is insufficient.
+Taskwell compares the mint, unit and full keyset and shows the upstream
+provider separately from the service. Cashu sats and Lightning are
+display-only. Paid work and recovery stay on the original Mistral route.
 
 ## What can I try?
 

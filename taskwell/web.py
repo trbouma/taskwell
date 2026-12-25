@@ -14,6 +14,7 @@ from markdown_it import MarkdownIt
 from clear402_agent import FundingRequired, PaymentPending, PolicyError, ReviewRequired, StoreError
 
 from .__main__ import command
+from .discovery import discover
 from .graph import Paused, validate_assignment
 
 ASSETS = Path(__file__).with_name("static")
@@ -236,7 +237,12 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(length))
             if not isinstance(data, dict):
                 return self.send(400)
-            result = self.server.workspace.handle(data)
+            if data.get("action") == "rates":
+                if set(data) != {"action"}:
+                    return self.send(400)
+                result = discover()
+            else:
+                result = self.server.workspace.handle(data)
         except (ValueError, TypeError, RecursionError):
             return self.send(409)
         except (Exception, SystemExit):
