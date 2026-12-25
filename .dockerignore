@@ -6,3 +6,8 @@
 !website/assets/allowance.js
 !hosted/server.py
 !hosted/requirements.txt
+
+!hosted/pairing.py
+!hosted/pairing.js
+!hosted/vendor/jsQR.js
+!hosted/vendor/jsQR-LICENSE.txt

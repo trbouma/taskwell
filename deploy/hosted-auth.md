@@ -80,3 +80,48 @@ from the Taskwell environment after securing a private backup, then run
 in the dedicated Taskwell project. This removes Taskwell's private Redis
 container. Disable only `taskwell-web` if retiring the integration. Leave
 OakGate, its database and its clients running.
+
+## Optional Acorn Connect pairing
+
+Phase 3 pairs a signed-in Taskwell account with an existing OakGate wallet.
+It does not expose the local harness, pay for an assignment or transfer records.
+Leave pairing off until the OakGate Phase 3 schema and routes are ready.
+
+Use the existing hosted Compose override. Supply the following values only
+to the hosted app through the protected deployment environment. Keep them
+out of Git, shell history, browser storage, support logs and model inputs.
+
+| Setting | Meaning |
+| --- | --- |
+| `TASKWELL_ACORN_PAIRING` | Defaults to false. Enable explicitly with true. |
+| `TASKWELL_ACORN_SECRET` | The registered Taskwell application secret, 32 random bytes as lowercase hex. Use the existing operator-held credential. |
+| `TASKWELL_ACORN_BINDING_KEY` | A separate stable random 32-byte key as lowercase hex. Generate once and protect its backup. |
+
+Keep both secrets independent of Keycloak. Missing or malformed keys leave
+the pairing routes unavailable. Taskwell derives a pairwise account reference
+from the authenticated issuer and subject with the binding key. A separate
+session reference includes the per-session random CSRF value. Neither raw
+identity claims nor the CSRF value are sent to OakGate. The durable mapping
+and redemption receipt live in OakGate. Redis holds the ordinary session.
+Losing or changing the binding key prevents rediscovery of existing links.
+Do not rotate it without a migration. Recover or revoke old grants in OakGate.
+
+After recreating the app, verify normal sign-in and sign-out, then test
+**Connect Acorn** with a dedicated account. Use **Preferences → Connected
+apps → Pair with Taskwell** in OakGate. Scan or paste the invitation, choose
+the duration, request access, compare both screens and approve selected
+permissions in OakGate. In the original Taskwell session choose **Check
+approval → Finish pairing**. Verify the connection after another sign-in,
+then disconnect and check OakGate. If either side reports an uncertain
+outcome, check status before starting another request.
+
+Camera capture starts only on request. Taskwell decodes frames in the
+browser with the bundled [jsQR 1.4.0](https://www.npmjs.com/package/jsqr/v/1.4.0)
+library (Apache 2.0, see `hosted/vendor/jsQR-LICENSE.txt`). The invitation
+is submitted only when the user chooses Request access. Never log POST
+bodies, bearer headers or invitation contents.
+
+To pause, set `TASKWELL_ACORN_PAIRING=false` and recreate the web container.
+Leave the keys and OakGate grants intact. Revocation remains available in
+OakGate. Run the hosted tests from the hosted directory with
+`poetry run python -m unittest`.

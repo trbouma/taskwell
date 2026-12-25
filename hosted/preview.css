@@ -35,3 +35,8 @@ header nav { min-width: 0 }
   nav:has(.identity) > a { width: 100% }
   .identity { flex: 1 1 8rem; min-width: 0 }
 }
+.pairing { min-width: 0; overflow-wrap: anywhere }
+.pairing video, .pairing textarea { width: 100%; box-sizing: border-box; border-radius: .5rem }
+.pairing textarea, .pairing select { padding: .6rem; margin: .5rem 0; font: inherit }
+.pairing button { display: block; width: 100%; margin: .8rem 0 }
+.pairing .comparison { display: block; font: bold 2.3rem monospace; letter-spacing: .15em }

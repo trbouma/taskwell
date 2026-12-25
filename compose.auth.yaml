@@ -5,6 +5,9 @@ services:
       context: .
       dockerfile: hosted/Dockerfile
     environment:
+      TASKWELL_ACORN_PAIRING: ${TASKWELL_ACORN_PAIRING:-false}
+      TASKWELL_ACORN_SECRET: ${TASKWELL_ACORN_SECRET:-}
+      TASKWELL_ACORN_BINDING_KEY: ${TASKWELL_ACORN_BINDING_KEY:-}
       TASKWELL_CLIENT_SECRET: ${TASKWELL_CLIENT_SECRET:?Set the Taskwell client secret}
     depends_on:
       sessions:
