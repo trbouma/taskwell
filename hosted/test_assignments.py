@@ -44,22 +44,29 @@ class Assignments(unittest.TestCase):
 
     def configure(self):
         p = assignments.policy_for(self.route,self.credit)
-        self.row = dict(route=p.route,model=p.model,price=1,provider=assignments.ROUTES[p.route][1],
+        self.row = dict(route=p.route,model=p.model,price=p.price,provider=assignments.ROUTES[p.route][1],
                         credit=self.credit.id,max_tender=p.max_tender if p.change=="mint" else None)
         self.p = p
 
     def remote(self, origin, path, *, body=None, headers=None, status=200):
         p = self.p
         asset = dict(mint=p.mint,unit=p.unit,keyset=p.keyset)
-        challenge = "creqA"+base64.urlsafe_b64encode(cbor2.dumps(dict(a=1,m=[p.mint],u=p.unit))).decode()
+        challenge = "creqA"+base64.urlsafe_b64encode(cbor2.dumps(dict(a=p.price,m=[p.mint],u=p.unit))).decode()
         if path.startswith("/api/terms"):
-            return dict(**asset,challenge=challenge,model=p.model,route_id=p.route,
+            if p.route == p.unit:
+                from urllib.parse import parse_qs, urlsplit
+                self.assertEqual(parse_qs(urlsplit(path).query), {"unit":[p.unit],"mint":[p.mint]})
+            else:
+                asset["route_id"] = p.route
+            return dict(**asset,challenge=challenge,model=p.model,
                         provider="changed" if self.fault=="provider" else p.provider,
-                        early_reply=False,price=2 if self.fault=="price" else 1,preview=False,
+                        early_reply=False,price=p.price+1 if self.fault=="price" else p.price,preview=False,
                         paid_stub=False,change=dict(max_tender=1000,quote="f"*64))
         if path=="/v1/info":
             return dict(mint_url=p.mint,clear_token_refresh=dict(
                 mode="on",fee=0,path="/v1/token/refresh",recovery_seconds=600))
+        if path.startswith("/v1/chat/completions"):
+            self.assertEqual(path, "/v1/chat/completions"+protocol.selector(p))
         if status==402:
             return challenge
         if path=="/v1/token/refresh":
@@ -82,9 +89,9 @@ class Assignments(unittest.TestCase):
         reply = dict(model=p.model, object="chat.completion", id="chatcmpl-"+"a"*32,
             choices=[dict(message=dict(role="assistant",content='["Outline"]' if len(self.calls)==1 else "Answer"))],
             settlement="settled")
-        if n>1:
-            reply["payment"] = dict(**asset,received=n,charged=1,change=n-1,
-                change_token=envelope(n-1,"direct"+key,self.credit))
+        if n>p.price:
+            reply["payment"] = dict(**asset,received=n,charged=p.price,change=n-p.price,
+                change_token=envelope(n-p.price,"direct"+key,self.credit))
             if self.fault=="invalid":
                 reply["payment"]["charged"]=2
         elif self.fault=="ticket":
@@ -229,6 +236,67 @@ class Assignments(unittest.TestCase):
                 self.assertEqual((row["available"], row["spent"]), (31, 1))
                 self.assertEqual(len(self.calls), before + 1)
                 self.assertEqual(self.refreshes[-1], self.refreshes[-2])
+
+    def choose(self, route):
+        self.route = route
+        self.credit = next(c for c in fixtures.credits.CREDITS.values()
+                           if c.unit == assignments.ROUTES[route][0])
+        self.configure()
+
+    def test_default_mint_unit_purchases(self):
+        for route in assignments.ROUTES:
+            if not route.startswith("cmu-"):
+                continue
+            with self.subTest(route=route):
+                self.choose(route)
+                single = self.credit.name == "Satellite Shares"
+                self.fund(1 if single else 5, route)
+                self.assertEqual(self.start(max_tender=1000, price=1).status_code, 200)
+                result = self.wait()
+                self.assertEqual(result["available"], 0 if single else 4)
+                self.assertEqual(result["reports"][0]["charged"], 1)
+        self.assertEqual((len(self.calls), len(self.refreshes)), (5, 4))
+
+    def test_satellite_retry_preserves_payment_and_selector(self):
+        self.choose("cmu-0026af866936b7f9")
+        self.fund(1)
+        self.fault = "pay"
+        self.assertEqual(self.start(1, max_tender=1000, price=1).status_code, 200)
+        self.wait("pending")
+        self.fault = None
+        self.assertEqual(self.resume().status_code, 200)
+        row = self.wait()
+        self.assertEqual(self.calls[0], self.calls[1])
+        self.assertEqual((row["spent"], row["available"]), (1, 0))
+
+    def test_two_credit_calls_respect_cap_and_recover_change(self):
+        self.choose("imagineif-gemini")
+        self.fund(7)
+        for cap in (1, 3, 5, 8):
+            self.assertEqual(self.start(cap, price=2).status_code, 400)
+        self.assertEqual(self.start(2).status_code, 400)
+        self.assertEqual(self.start(2, price=1).status_code, 400)
+        self.fault = "refresh"
+        self.assertEqual(self.start(6, price=2, max_tender=1000).status_code, 200)
+        self.wait("pending")
+        self.fault = None
+        self.assertEqual(self.resume().status_code, 200)
+        row = self.wait()
+        self.assertEqual((len(self.calls), row["spent"], row["available"]), (3, 6, 1))
+        self.assertEqual(row["reports"][0]["charged"], 6)
+        self.assertEqual(self.refreshes[0], self.refreshes[1])
+
+    def test_two_credit_price_cannot_pool_singles(self):
+        self.choose("imagineif-gemini")
+        self.fund(1, "a")
+        self.fund(1, "b")
+        self.assertEqual(self.get()["pairs"], 0)
+        self.assertEqual(self.start(2, price=2).status_code, 409)
+        self.fund(2, "c")
+        self.assertEqual(self.start(2, price=2).status_code, 200)
+        row = self.wait()
+        self.assertEqual((len(self.calls), row["available"], row["spent"]), (1, 2, 2))
+        self.assertEqual(len(self.refreshes), 0)
 
     def test_bad_settlement_is_locked(self):
         self.fund()

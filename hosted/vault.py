@@ -72,8 +72,9 @@ class Vault:
         visible = None
         if job:
             visible = {k: job[k] for k in ("id", "title", "model", "provider", "cap", "status", "reserved")}
-            visible["charged"] = len(job["answers"])
+            visible["charged"] = len(job["answers"]) * job["sdk"]["policy"]["price"]
         return dict(credit.public(), assignment=visible, reports=state.get("reports", []),
+                    pairs=sum(t["amount"] // 2 for t in tokens),
                     singles=sum(t["amount"] == 1 for t in tokens),
                     largest=max((t["amount"] for t in tokens), default=0), version=state["version"], spent=state["spent"],
                     available=sum(t["amount"] for t in tokens), count=len(tokens),

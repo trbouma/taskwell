@@ -40,17 +40,23 @@ are enabled, open **Work Assignments**. Under **New assignment**, choose
 a funded model and credit balance. You can also choose **Assign work**
 from the rate comparison.
 Enter a short task, choose a spending limit and review the payment before
-confirming. One credit buys a direct answer. Two buy a draft and answer.
-With three to six, Taskwell plans, drafts and synthesizes within the limit.
+confirming. One call buys a direct answer. Two buy a draft and answer.
+With three or more calls, Taskwell plans, drafts and synthesizes within
+the six-credit assignment limit.
 
-| Model | Working balance | Accepted token |
-| --- | --- | --- |
-| Mistral Small via OpenRouter | Inference Credits | 1–1,000 credits with mint-refreshed change |
-| DeepSeek V4.1 Flash via Numes | Clear Brazil | 1–1,000 credits with mint-refreshed change when offered |
-| Gemma 3 via Ollama | ImagineIF Credits | 1–1,000 credits with mint-refreshed change when offered |
+| Model | Working balances | Credits per call |
+| --- | --- | ---: |
+| Gemma 3 via Ollama | Satellite Shares, Compute Credits, Clear Credits, ImagineIF Credits | 1 |
+| Mistral Small via OpenRouter | Inference Credits, Clear Brazil | 1 |
+| DeepSeek V4.1 Flash via Numes | Clear Brazil | 1 |
+| GPT-4.1 Nano via OpenRouter | ImagineIF Credits | 1 |
+| Gemini 2.5 Flash-Lite via OpenRouter | ImagineIF Credits | 2 |
 
-Each call costs one credit. For example, an assignment that takes three
-calls leaves 97 from a 100-credit token. **Clear402 receives the entire
+For example, one Satellite Share buys a direct answer from Gemma.
+Gemini allows budgets of 2, 4 or 6 ImagineIF Credits. Each call uses
+one token, so two separate single credits cannot cover one Gemini call.
+Eligible offers accept up to 1,000 credits with mint-refreshed change.
+**Clear402 receives the entire
 selected token** and returns change. The spending limit caps authorized
 charges. It cannot limit the value exposed to the provider if a payment
 fails. Start small. Keep secrets out of assignments and drafts.

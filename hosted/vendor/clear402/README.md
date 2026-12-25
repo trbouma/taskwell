@@ -6,3 +6,8 @@ local SDK store. The hosted environment uses cbor2 6 with strict decoding
 limits in protocol.decode. Keep that hardening when syncing these files.
 Hosted policy also pins the provider and checks chat operation, payment
 method and zero Clear fees on every fresh purchase. The local SDK is unchanged.
+
+Hosted default Clear routes use the unit as the local route key. Keep
+protocol.selector for both preflight and paid requests, including retries.
+Default offers require the exact mint and unit and no route ID in terms.
+Named offers retain their original route query and policy serialization.

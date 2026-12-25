@@ -67,7 +67,7 @@ test("workspace lists all balances and binds resume and new work independently",
       replaceChildren(...items){this.children = items}, scrollIntoView(){}};
   }
   const el = id => elements[id] ??= element();
-  const row = {credit:"b", route:"gemma", model:"gemma3:1b", provider:"ollama",
+  const row = {credit:"b", route:"gemma", price:1, model:"gemma3:1b", provider:"ollama",
     enabled:true, max_tender:1000};
   const report = {id:"r", title:"Plan", charged:2, cap:3, status:"complete", answers:[]};
   const balances = [
@@ -96,5 +96,5 @@ test("workspace lists all balances and binds resume and new work independently",
   assert.deepEqual(actions[0],{op:"continue", credit:"a", version:4, id:"saved"});
   await el("run").onclick();
   assert.deepEqual(actions[1],{op:"assign", credit:"b", version:7, route:"gemma",
-    title:"Draft a menu", cap:3, max_tender:1000});
+    title:"Draft a menu", cap:3, price:1, max_tender:1000});
 });

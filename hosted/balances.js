@@ -34,7 +34,7 @@ function compare() {
     const terms = r.max_tender ? "Returns change · maximum payment " + r.max_tender : "Exact payment";
     card.append(node("strong", byModel ? b.name : label(r)),
       node("p", r.price + (r.price === 1 ? " credit" : " credits") + " per call · " + terms),
-      node("p", b.available + " available · up to " + Math.floor(b.available / r.price) + " calls"));
+      node("p", b.available + " available · up to " + (r.price === 2 && r.enabled ? b.pairs : Math.floor(b.available / r.price)) + " calls"));
     if (byModel) {
       const open = node("button", "View " + b.name);
       open.className = "secondary";

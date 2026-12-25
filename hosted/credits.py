@@ -131,6 +131,8 @@ def catalogue():
             if not isinstance(o, dict) or o.get("unit") == "sat":
                 continue
             route = o.get("route_id", o.get("unit"))
+            if "route_id" in o and route == o.get("unit"):
+                continue  # Reserved for default mint/unit selection.
             matches = [r for r in routes if r.get("route_id", r.get("unit")) == route]
             provider, model = o.get("provider","ollama"), item["id"]
             price = o.get("price")

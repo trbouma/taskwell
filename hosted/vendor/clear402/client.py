@@ -268,7 +268,7 @@ class FundedClient:
         p = self.policy
         data = protocol.request(
             p.gateway,
-            protocol.endpoint(job["body"]) + "?route=" + p.route,
+            protocol.endpoint(job["body"]) + protocol.selector(p),
             body=job["body"],
             headers={
                 **job["headers"],

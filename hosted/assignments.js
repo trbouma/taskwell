@@ -3,6 +3,8 @@
 window.assignments = (() => {
   let timer, generation = 0, stopped = false, previousOptions, previousReports;
   const modelNames = new Map([
+    ["openrouter://google/gemini-2.5-flash-lite", "Gemini 2.5 Flash-Lite"],
+    ["openrouter://openai/gpt-4.1-nano", "GPT-4.1 Nano"],
     ["gemma3:1b", "Gemma 3 1B"],
     ["openrouter://mistralai/mistral-small-3.2-24b-instruct", "Mistral Small 3.2"],
     ["numes://deepseek/deepseek-v4.1-flash:free", "DeepSeek V4.1 Flash"]
@@ -11,7 +13,7 @@ window.assignments = (() => {
   const providerName = r => ({ollama:"Ollama", openrouter:"OpenRouter", numes:"Numes"})[r.provider] || r.provider;
   const balanceFor = row => balances.find(b => b.id === row.credit);
   const capacity = (b, row) => !b || b.pending || b.assignment || !row.enabled ? 0 :
-    Math.min(6, row.max_tender ? b.available : b.singles);
+    row.price === 2 ? Math.min(3, b.pairs || 0) : Math.min(6, row.max_tender ? b.available : b.singles);
   const eligible = () => (snapshot?.offers || []).filter(r => capacity(balanceFor(r), r));
   const chosen = () => eligible().find(r => r.route === el("funding").value);
 
@@ -22,11 +24,12 @@ window.assignments = (() => {
     if (!row) return;
     const b = balanceFor(row);
     const cap = capacity(b, row);
-    const prior = Number(el("cap").value);
+    const price = row.price;
+    const prior = Number(el("cap").value) / price;
     el("cap").replaceChildren(...Array.from({length:cap}, (_, i) =>
-      new Option((i+1) + " · " + ["Direct answer","Draft and answer","Plan, draft and answer"][Math.min(i,2)], i+1)));
-    el("cap").value = Math.min(cap, reset || !prior ? 3 : prior);
-    el("risk").textContent = b.available + " available · One credit per call via " + providerName(row) +
+      new Option((i+1)*price + " · " + ["Direct answer","Draft and answer","Plan, draft and answer"][Math.min(i,2)], (i+1)*price)));
+    el("cap").value = price * Math.min(cap, reset || !prior ? 3 : prior);
+    el("risk").textContent = b.available + " available · " + (price === 1 ? "1 credit" : price + " credits") + " per call via " + providerName(row) +
       ". The model receives your assignment and drafts. " +
       (row.max_tender ? "Clear402 receives whole tokens of up to " + b.largest +
         " credits and returns change. Taskwell refreshes change at the mint." : "Each call uses one exact token.") +
@@ -45,7 +48,7 @@ window.assignments = (() => {
     picker.replaceChildren(new Option(rows.length ? "Choose a funded model" :
       snapshot ? "No eligible balance · check rates below" : "Rates unavailable", ""),
       ...rows.map(r => new Option(modelName(r) + " · " + balanceFor(r).name +
-        " (" + balanceFor(r).available + ")", r.route)));
+        " (" + balanceFor(r).available + ") · " + r.price + " per call", r.route)));
     if (rows.some(r => r.route === prior)) picker.value = prior;
     budget(false);
   }
@@ -54,6 +57,7 @@ window.assignments = (() => {
     if (!row.enabled || !capacity(b, row)) {
       card.append(node("p", !row.enabled ? "Comparison only" :
         b.pending || b.assignment ? "Balance in use" :
+        row.price === 2 && b.available ? "Requires a token worth at least two credits" :
         !row.max_tender && b.available ? "Requires separate one-credit tokens" : "Fund this balance to start"));
       return;
     }
@@ -171,6 +175,7 @@ window.assignments = (() => {
       data.title = el("task").value.trim();
       data.cap = Number(el("cap").value);
       data.route = row.route;
+      data.price = row.price;
       if (row.max_tender) data.max_tender = row.max_tender;
       if (!data.title || /cashu[AB]/i.test(data.title)) {
         message.textContent = "Enter an assignment without a token.";

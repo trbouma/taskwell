@@ -44,6 +44,8 @@ async def command(request, site, user, paid=False):
         if paid and op == "assign":
             from assignments import validate
             fields.update(("title","cap","route"))
+            if "price" in data:
+                fields.add("price")
             if "max_tender" in data:
                 fields.add("max_tender")
                 if type(data["max_tender"]) is not int or data["max_tender"] != 1000:

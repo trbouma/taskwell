@@ -7,7 +7,7 @@ import json
 import re
 from dataclasses import dataclass
 from http.client import HTTPSConnection
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 
 import cbor2
 
@@ -225,12 +225,18 @@ def request(origin, path, *, body=None, headers=None, status=200):
         conn.close()
 
 
+def selector(policy):
+    if policy.route == policy.unit:
+        return "?" + urlencode({"mint": policy.mint, "unit": policy.unit})
+    return "?route=" + policy.route
+
+
 def preflight(policy, body, amount, *, proof_count=0):
-    route = "?route=" + policy.route
+    route = selector(policy)
     terms = request(policy.gateway, "/api/terms" + route)
     policy.check_asset(terms)
     require(
-        terms["route_id"] == policy.route
+        ("route_id" not in terms if policy.route == policy.unit else terms["route_id"] == policy.route)
         and terms["model"] == policy.model
         and positive(terms["price"])
         and terms["price"] == policy.price

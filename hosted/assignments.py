@@ -15,12 +15,21 @@ from vendor.clear402.client import FundedClient, PaymentPending, ReviewRequired
 from vendor.clear402.protocol import Policy, PolicyError
 
 # Discovery can narrow these choices, never authorize another route.
+# Unit, provider, model, original tender limit, price per call.
+# A unit as the lookup key denotes the unnamed default for that mint and unit.
+MISTRAL = "openrouter://mistralai/mistral-small-3.2-24b-instruct"
 ROUTES = {
-    "inference-mistral": ("cmu-008057f10479383f", "openrouter",
-                          "openrouter://mistralai/mistral-small-3.2-24b-instruct", 1000),
+    "inference-mistral": ("cmu-008057f10479383f", "openrouter", MISTRAL, 1000, 1),
     "brazil-deepseek": ("cmu-0021d2d6267eec95", "numes",
-                        "numes://deepseek/deepseek-v4.1-flash:free", 1),
-    "imagineif-gemma": ("cmu-00edb0f368474cc2", "ollama", "gemma3:1b", 1),
+                        "numes://deepseek/deepseek-v4.1-flash:free", 1, 1),
+    "imagineif-gemma": ("cmu-00edb0f368474cc2", "ollama", "gemma3:1b", 1, 1),
+    "imagineif-gemini": ("cmu-00edb0f368474cc2", "openrouter",
+                          "openrouter://google/gemini-2.5-flash-lite", 1000, 2),
+    "cmu-00edb0f368474cc2": ("cmu-00edb0f368474cc2", "openrouter",
+                             "openrouter://openai/gpt-4.1-nano", 1000, 1),
+    "cmu-0021d2d6267eec95": ("cmu-0021d2d6267eec95", "openrouter", MISTRAL, 1000, 1),
+    **{unit: (unit, "ollama", "gemma3:1b", 1000, 1) for unit in (
+        "cmu-00e2540cd47e5c91", "cmu-000051c14ceac8ee", "cmu-0026af866936b7f9")},
 }
 POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="assign")
 SLOTS = BoundedSemaphore(4)
@@ -29,7 +38,7 @@ SLOTS = BoundedSemaphore(4)
 def policy_for(route, credit, *, tender=None):
     # Original clients and interrupted purchases keep their exact-payment
     # policy unless the larger tender was explicitly reviewed.
-    unit, provider, model, original = ROUTES[route]
+    unit, provider, model, original, price = ROUTES[route]
     if tender is None:
         tender = original
     if type(tender) is not int or tender not in (original, 1000):
@@ -37,16 +46,16 @@ def policy_for(route, credit, *, tender=None):
     if credit.unit != unit or sum(c.unit == unit for c in CREDITS.values()) != 1:
         raise Conflict
     return Policy(gateway=SERVICE, route=route, model=model, provider=provider, mint=credit.mint,
-                  unit=unit, keyset=credit.keyset, price=1, max_tender=tender,
+                  unit=unit, keyset=credit.keyset, price=price, max_tender=tender,
                   change="mint" if tender > 1 else "exact")
 
 
 def approved(row):
     if row["route"] not in ROUTES or row["credit"] not in CREDITS:
         return False
-    unit, provider, model, limit = ROUTES[row["route"]]
+    unit, provider, model, limit, price = ROUTES[row["route"]]
     return (CREDITS[row["credit"]].unit == unit and row["provider"] == provider
-            and row["model"] == model and row["price"] == 1
+            and row["model"] == model and row["price"] == price
             and (row["max_tender"] or 1) in (limit, 1000))
 
 
@@ -56,6 +65,10 @@ def validate(data):
             or len(title) > 320 or re.search("cashu[AB]", title, re.I)
             or type(data["cap"]) is not int or not 1 <= data["cap"] <= 6
             or data["route"] not in ROUTES):
+        raise ValueError
+    price = ROUTES[data["route"]][4]
+    if (data["cap"] % price or type(data.get("price", 1)) is not int
+            or data.get("price", 1) != price):
         raise ValueError
 
 
@@ -91,7 +104,7 @@ def messages(job):
 
 def reserve(state, job, policy):
     tokens = state["tokens"]
-    eligible = [i for i, t in enumerate(tokens) if t["amount"] <= policy.max_tender]
+    eligible = [i for i, t in enumerate(tokens) if policy.price <= t["amount"] <= policy.max_tender]
     if not eligible:
         raise Conflict
     item = tokens.pop(min(eligible, key=lambda i: tokens[i]["amount"]))
@@ -154,9 +167,13 @@ class Journal:
                 validate(data)
                 policy = policy_for(data["route"], self.credit, tender=data.get("max_tender"))
                 cap = data["cap"]
-                if sum(t["amount"] for t in state["tokens"] if t["amount"] <= policy.max_tender) < cap:
+                calls = cap // policy.price
+                # A single payment uses one whole token. Two separate singles
+                # cannot fund a two-credit call, even if their face values add up.
+                if sum(t["amount"] // policy.price for t in state["tokens"]
+                       if t["amount"] <= policy.max_tender) < calls:
                     raise Conflict
-                queue = {1:["Final"], 2:["Draft", "Final"]}.get(cap, ["Plan"])
+                queue = {1:["Final"], 2:["Draft", "Final"]}.get(calls, ["Plan"])
                 job = state["assignment"] = dict(
                     id=secrets.token_hex(16), title=data["title"], cap=cap,
                     provider=ROUTES[policy.route][1], model=policy.model,
@@ -173,29 +190,30 @@ class Journal:
     def finish(state, status):
         job = state.pop("assignment")
         report = {k: job[k] for k in ("id", "title", "provider", "model", "answers", "cap")}
-        report.update(status=status, charged=len(job["answers"]))
+        report.update(status=status, charged=len(job["answers"]) * job["sdk"]["policy"]["price"])
         state["reports"] = [report, *state.get("reports", [])][:10]
 
     def settle(self, result, policy):
         with self.edit() as (_, state):
             job = state["assignment"]
             sdk = job["sdk"]
+            max_calls = job["cap"] // policy.price
             if (job["step"] not in sdk["completed"] or sdk["pending"]
-                    or result.charged != 1 or result.fee or result.model != policy.model
-                    or sdk["balance"] != job["reserved"] - 1 or len(job["answers"]) >= job["cap"]):
+                    or result.charged != policy.price or result.fee or result.model != policy.model
+                    or sdk["balance"] != job["reserved"] - policy.price or len(job["answers"]) >= max_calls):
                 raise ReviewRequired
             if sdk["balance"]:
                 state["tokens"].append(dict(amount=sdk["balance"], token=sdk["token"]))
-            state["spent"] += 1
+            state["spent"] += policy.price
             step = job["queue"].pop(0)
             answer = result.choices[0].message.content
             job["answers"].append(dict(step=step, answer=answer[:12000]))
             if step == "Plan":
-                job["queue"] = plan(answer, job["cap"] - 2) + ["Final"]
+                job["queue"] = plan(answer, max_calls - 2) + ["Final"]
             if not job["queue"]:
                 self.finish(state, "complete")
                 return True
-            if len(job["answers"]) >= job["cap"]:
+            if len(job["answers"]) >= max_calls:
                 raise ReviewRequired
             reserve(state, job, policy)
             return False
