@@ -83,6 +83,9 @@ class Auth(unittest.TestCase):
         self.assertEqual(other.get(self.callback).headers["location"], "/sign-in-failed")
         response = self.finish()
         self.assertEqual(response.headers["location"], "/account")
+        self.assertEqual(response.headers["referrer-policy"], "no-referrer")
+        for path in ("/", "/account"):
+            self.assertEqual(self.browser.get(path).headers["referrer-policy"], "same-origin")
         for flag in ("Secure", "HttpOnly", "SameSite=lax", "Max-Age=1800"):
             self.assertIn(flag, response.headers["set-cookie"])
         self.assertNotIn("never-store", str(self.cache))
@@ -93,6 +96,9 @@ class Auth(unittest.TestCase):
         self.assertEqual(page.headers["cache-control"], "no-store")
         csrf = re.search('name="csrf" value="([^"]+)"', page.text)[1]
         self.assertEqual(self.browser.post("/logout", data={"csrf": csrf}).status_code, 403)
+        for origin in ("null", "https://other.example"):
+            denied = self.browser.post("/logout", data={"csrf": csrf}, headers={"Origin": origin})
+            self.assertEqual(denied.status_code, 403)
         headers = {"Origin": s.SITE}
         self.assertEqual(self.browser.post("/logout", data={"csrf": "bad"}, headers=headers).status_code, 403)
         self.assertEqual(self.browser.post("/logout", data={"csrf": csrf}, headers=headers).status_code, 303)

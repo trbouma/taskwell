@@ -92,6 +92,10 @@ def create_app(cache=None, secret=None):
         except RedisError:
             return JSONResponse({"detail": "Sessions unavailable"}, 503, headers=HEADERS)
         response.headers.update(HEADERS)
+        if request.method == "GET" and request.url.path in ("/", "/account"):
+            # no-referrer can make browsers send Origin: null on the logout POST.
+            # Keep callback URLs private and send no referrer to other origins.
+            response.headers["Referrer-Policy"] = "same-origin"
         return response
 
     @app.get("/health")
