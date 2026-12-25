@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="taskwell-csrf" content="{{csrf}}">
+  <title>Working balances · Taskwell</title>
+  <link rel="stylesheet" href="/preview.css">
+  <script defer src="/balances.js"></script>
+</head>
+<body>
+<header>
+  <strong><img src="/taskwell-logo.svg" alt="" width="42" height="42">Taskwell</strong>
+  <nav><a href="/account">Home</a></nav>
+</header>
+<main class="library funds">
+  <div class="intro">
+    <small>Hosted pilot</small>
+    <h1>Working balances</h1>
+    <p>Keep credits here for future assignments. The hosted demo still uses simulated funds. No paid requests run from this page.</p>
+    <noscript>Enable JavaScript to manage credits.</noscript>
+  </div>
+  <section>
+    <h2>Your credits</h2>
+    <div class="identity">Signed in as <bdi>{{account}}</bdi></div>
+    <p id="notice" role="status">Loading balances…</p>
+    <div id="wallet" hidden>
+      <label>Credit balance<select id="credit"></select></label>
+      <div id="totals"></div>
+      <details><summary>Credit identity</summary><p id="identity"></p></details>
+      <p>Amounts are face value. Taskwell checks the token format and credit identity. Only the mint can confirm redemption.</p>
+      <div id="deposit">
+        <label>Paste a fresh cashuB token from OakGate
+          <textarea id="input" rows="3" maxlength="8192" autocomplete="off" spellcheck="false" autocapitalize="off"></textarea>
+        </label>
+        <p class="note">Taskwell will hold the original token encrypted on the server. Anyone with a copy can spend it. Use small test amounts and keep a secure backup.</p>
+        <button id="review">Review token</button>
+        <button id="withdraw" class="secondary" hidden></button>
+      </div>
+      <div id="handoff" hidden>
+        <p>Accept this token in OakGate before confirming. You can reopen the same token here until you confirm.</p>
+        <button id="resume">Show pending token</button>
+        <div id="reveal" hidden>
+          <label>Cash-out token<textarea id="output" rows="4" readonly spellcheck="false" autocomplete="off"></textarea></label>
+          <button id="copy">Copy token</button>
+          <button id="ack" class="secondary">I redeemed this token</button>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section>
+    <small>Clear402</small>
+    <h2>Compare model rates</h2>
+    <label>Start with<select id="direction">
+      <option value="credit">Credit → models</option>
+      <option value="model">Model → credits</option>
+    </select></label>
+    <div id="modelPicker" hidden><label>Provider and model<select id="model"></select></label></div>
+    <p id="snapshot" role="status"></p>
+    <div id="offers"></div>
+    <p class="note">Estimates use face value divided by price. Exact payment may require splitting tokens. Prices can change.</p>
+    <button id="refresh" class="secondary">Refresh rates</button>
+  </section>
+</main>
+</body>
+</html>

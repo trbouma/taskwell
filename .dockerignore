@@ -14,3 +14,8 @@
 !hosted/library.py
 !hosted/library.js
 !hosted/library.html
+!hosted/balances.py
+!hosted/credits.py
+!hosted/vault.py
+!hosted/balances.html
+!hosted/balances.js

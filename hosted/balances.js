@@ -1,0 +1,161 @@
+"use strict";
+const el = id => document.getElementById(id);
+const csrf = document.querySelector('meta[name="taskwell-csrf"]').content;
+let balances = [], snapshot, busy = false;
+const selected = () => balances.find(b => b.id === el("credit").value);
+const modelId = r => JSON.stringify([r.provider, r.model]);
+const label = r => r.provider + " · " + r.model;
+function node(tag, text) {
+  const n = document.createElement(tag);
+  n.textContent = text;
+  return n;
+}
+function clearFields() {
+  el("input").value = el("output").value = "";
+  el("reveal").hidden = true;
+}
+window.addEventListener("pagehide", clearFields);
+window.addEventListener("pageshow", e => { if (e.persisted) location.reload(); });
+
+function compare() {
+  const byModel = el("direction").value === "model";
+  el("modelPicker").hidden = !byModel;
+  const list = el("offers");
+  list.replaceChildren();
+  if (!snapshot || !selected()) return;
+  const rows = snapshot.offers.filter(r => byModel ?
+    modelId(r) === el("model").value : r.credit === selected().id);
+  if (!byModel) list.append(node("strong", selected().name));
+  if (!rows.length) list.append(node("p", "No matching published rates."));
+  for (const r of rows) {
+    const b = balances.find(c => c.id === r.credit);
+    const card = node("article", "");
+    const terms = r.max_tender ? "Returns change · maximum payment " + r.max_tender : "Exact payment";
+    card.append(node("strong", byModel ? b.name : label(r)),
+      node("p", r.price + (r.price === 1 ? " credit" : " credits") + " per call · " + terms),
+      node("p", b.available + " available · up to " + Math.floor(b.available / r.price) + " calls"));
+    if (byModel) {
+      const open = node("button", "View " + b.name);
+      open.className = "secondary";
+      open.disabled = busy;
+      open.onclick = () => {
+        if (busy) return;
+        el("credit").value = b.id;
+        render();
+        el("credit").focus();
+      };
+      card.append(open);
+    }
+    list.append(card);
+  }
+}
+async function refresh() {
+  el("refresh").disabled = true;
+  el("snapshot").textContent = "Checking Clear402…";
+  snapshot = null;
+  compare();
+  try {
+    const response = await fetch("/balances/rates");
+    if (!response.ok) throw Error();
+    snapshot = await response.json();
+    const previous = el("model").value;
+    const models = new Map(snapshot.offers.map(r => [modelId(r), label(r)]));
+    el("model").replaceChildren(...[...models].map(([id, name]) => new Option(name, id)));
+    if (models.has(previous)) el("model").value = previous;
+    el("snapshot").textContent = snapshot.service + " · " + snapshot.checked;
+  } catch {
+    el("model").replaceChildren();
+    el("snapshot").textContent = "Rates unavailable. You can still manage your credits.";
+  } finally {
+    el("refresh").disabled = false;
+    compare();
+  }
+}
+function render(id = el("credit").value) {
+  clearFields();
+  el("wallet").hidden = false;
+  el("credit").replaceChildren(...balances.map(b => new Option(
+    b.name + " · " + b.available + (b.pending ? " · cash-out pending" : ""), b.id)));
+  if (id) el("credit").value = id;
+  const b = selected();
+  el("totals").replaceChildren(...["available","pending","spent"].map(k => {
+    const item = node("div", k);
+    item.prepend(node("b", b[k]));
+    return item;
+  }));
+  el("identity").textContent = [b.mint,b.unit,b.keyset].join("\n");
+  el("deposit").hidden = !!b.pending;
+  el("handoff").hidden = !b.pending;
+  el("withdraw").hidden = !b.count;
+  el("withdraw").textContent = "Cash out " + b.next + " · token 1 of " + b.count;
+  el("notice").textContent = b.pending ? "Finish the pending cash-out to top up." : "";
+  compare();
+}
+async function request(data) {
+  const response = await fetch("/balances/data", data ? {
+    method:"POST", headers:{"Content-Type":"application/json","X-Taskwell-CSRF":csrf},
+    body:JSON.stringify(data)
+  } : {});
+  if (!response.ok) throw response.status;
+  return response.json();
+}
+async function act(op) {
+  if (busy) return;
+  const b = selected();
+  if (op === "withdraw" && !confirm("Move the next " + b.next + " credits to pending cash-out?")) return;
+  if (op === "ack" && !confirm("Has OakGate accepted this token? Confirming removes your access to this copy.")) return;
+  busy = true;
+  const controls = document.querySelectorAll("#wallet button, #wallet select, #wallet textarea");
+  controls.forEach(c => c.disabled = true);
+  el("notice").textContent = "";
+  try {
+    if (!op) {
+      balances = await request();
+      render((balances.find(c => c.pending) || balances.find(c => c.available))?.id);
+      return;
+    }
+    const data = {op, credit:b.id, version:b.version};
+    if (op === "review") {
+      data.token = el("input").value.trim();
+      const review = await request(data);
+      if (!confirm("Add " + review.amount + " to " + b.name + " at " + b.mint + "?")) return;
+      data.op = "fund";
+    }
+    const result = await request(data);
+    balances[balances.indexOf(b)] = result.balance;
+    render(b.id);
+    if (result.token) {
+      el("output").value = result.token;
+      el("reveal").hidden = false;
+    } else el("notice").textContent = op === "ack" ? "Cash-out closed." : "Token stored.";
+  } catch (status) {
+    if (status === 400) {
+      el("notice").textContent = "Check the selected credit and cashuB token. Maximum 1,000 credits.";
+    } else {
+      clearFields();
+      el("wallet").hidden = true;
+      el("notice").textContent = status === 401 || status === 403 ? "Sign in again and reload." :
+        status === 409 ? "Duplicate proof, changed balance or limit reached (100 tokens or 1,000 credits). Reload to check." :
+        "Could not confirm the balance. Reload and check for pending cash-out before retrying.";
+    }
+  } finally {
+    busy = false;
+    controls.forEach(c => c.disabled = false);
+    compare();
+  }
+}
+el("credit").onchange = () => render();
+el("direction").onchange = el("model").onchange = compare;
+el("refresh").onclick = refresh;
+for (const op of ["review","withdraw","resume","ack"]) el(op).onclick = () => act(op);
+el("copy").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(el("output").value);
+    el("notice").textContent = "Copied. Clear the clipboard after redeeming.";
+  } catch {
+    el("output").select();
+    el("notice").textContent = "Copy the selected token manually.";
+  }
+};
+act();
+refresh();

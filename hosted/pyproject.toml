@@ -12,3 +12,6 @@ uvicorn = ">=0.35,<1"
 httpx = "^0.28.1"
 pyjwt = {version = ">=2.12,<3", extras = ["crypto"]}
 redis = ">=6,<9"
+
+cbor2 = ">=6.1,<7"
+cryptography = ">=51,<52"

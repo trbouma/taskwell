@@ -1,0 +1,122 @@
+"""Single-host pilot. Only keyed indexes and authenticated ciphertext reach SQLite."""
+from contextlib import closing
+import hmac
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import sqlite3
+
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+from credits import CREDITS, inspect_token
+
+
+class Conflict(Exception):
+    pass
+
+
+class InvalidToken(Exception):
+    pass
+
+
+class Vault:
+    def __init__(self, initialize=False):
+        key = os.environ.get("TASKWELL_BALANCE_KEY", "")
+        if not re.fullmatch("[0-9a-f]{64}", key) or any(
+            key == os.getenv(k) for k in ("TASKWELL_CLIENT_SECRET", "TASKWELL_ACORN_SECRET",
+                                          "TASKWELL_ACORN_BINDING_KEY")
+        ):
+            raise RuntimeError("Configure a separate Taskwell balance key.")
+        self.path = Path(os.getenv("TASKWELL_BALANCE_DIR", "/var/lib/taskwell")) / "balances.sqlite3"
+        self.index = hmac.digest(bytes.fromhex(key), b"taskwell-index-v1", "sha256")
+        self.cipher = AESGCM(hmac.digest(bytes.fromhex(key), b"taskwell-data-v1", "sha256"))
+        if initialize:
+            self.path.touch(mode=0o600, exist_ok=False)
+            with closing(self.connect()) as db, db:
+                db.execute("BEGIN IMMEDIATE")
+                db.execute("CREATE TABLE metadata (check_key BLOB NOT NULL)")
+                db.execute("INSERT INTO metadata VALUES (?)", (self.tag("verification"),))
+                db.execute("CREATE TABLE balances (id BLOB PRIMARY KEY, sealed BLOB NOT NULL)")
+                db.execute("CREATE TABLE used (proof BLOB PRIMARY KEY)")
+        with closing(self.connect()) as db:
+            if db.execute("SELECT check_key FROM metadata").fetchall() != [(self.tag("verification"),)]:
+                raise RuntimeError("Taskwell balance key mismatch.")
+
+    def connect(self):
+        return sqlite3.connect(self.path.resolve().as_uri() + "?mode=rw", uri=True)
+
+    def tag(self, *parts):
+        return hmac.digest(self.index, json.dumps(parts).encode(), "sha256")
+
+    def read(self, db, owner, credit):
+        key = self.tag("balance", *owner, credit.id)
+        row = db.execute("SELECT sealed FROM balances WHERE id=?", (key,)).fetchone()
+        if row is None:
+            return key, dict(version=0, tokens=[], pending=None, spent=0)
+        raw = row[0]
+        return key, json.loads(self.cipher.decrypt(raw[:12], raw[12:], key))
+
+    @staticmethod
+    def summary(credit, state):
+        tokens = state["tokens"]
+        return dict(credit.public(), version=state["version"], spent=state["spent"],
+                    available=sum(t["amount"] for t in tokens), count=len(tokens),
+                    next=tokens[0]["amount"] if tokens else 0,
+                    pending=state["pending"]["amount"] if state["pending"] else 0)
+
+    def balances(self, owner):
+        with closing(self.connect()) as db, db:
+            db.execute("BEGIN")
+            return [self.summary(c, self.read(db, owner, c)[1]) for c in CREDITS.values()]
+
+    def apply(self, owner, command):
+        credit = CREDITS[command["credit"]]
+        op = command["op"]
+        if op in ("review", "fund"):
+            try:
+                amount, proofs = inspect_token(command["token"], credit)
+            except Exception:
+                raise InvalidToken from None
+            if op == "review":
+                return dict(amount=amount, credit=credit.id)
+        with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            key, state = self.read(db, owner, credit)
+            if command["version"] != state["version"]:
+                raise Conflict
+            items = state["tokens"]
+            pending = state["pending"]
+            if op == "fund" and not pending:
+                if len(items) >= 100 or sum(t["amount"] for t in items) + amount > 1000:
+                    raise Conflict
+                try:
+                    db.executemany("INSERT INTO used VALUES (?)",
+                                   [(self.tag("proof", credit.mint, s),) for s in proofs])
+                except sqlite3.IntegrityError:
+                    raise Conflict from None
+                items.append(dict(token=command["token"], amount=amount))
+            elif op == "withdraw" and items and not pending:
+                state["pending"] = items.pop(0)
+            elif op == "resume" and pending:
+                return dict(balance=self.summary(credit, state), token=pending["token"])
+            elif op == "ack" and pending:
+                state["pending"] = None
+            else:
+                raise Conflict
+            state["version"] += 1
+            nonce = secrets.token_bytes(12)
+            sealed = nonce + self.cipher.encrypt(nonce, json.dumps(state).encode(), key)
+            db.execute("INSERT OR REPLACE INTO balances VALUES (?,?)", (key, sealed))
+            result = dict(balance=self.summary(credit, state))
+            if op == "withdraw":
+                result["token"] = state["pending"]["token"]
+            return result
+
+
+if __name__ == "__main__":
+    import sys
+    if sys.argv[1:] != ["init"]:
+        raise SystemExit("Use vault.py init only on first installation.")
+    Vault(initialize=True)

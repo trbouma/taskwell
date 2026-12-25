@@ -167,3 +167,85 @@ including receipts and 128 writes. Test with short reports.
 Turn the records flag off and recreate the web app to hide the library
 without changing sign-in or pairing. Use **Disconnect Acorn** or revoke
 access in OakGate to end the grant. Stored records are retained.
+
+## Hosted working balances (Phase 5A)
+
+This optional single-host pilot lets a signed-in user store Clear bearer
+tokens for later use. The hosted demo still uses simulated funds. No hosted
+inference or wallet permissions are enabled. The operator controls the
+encryption key and can access funds. Use dedicated test tokens only.
+
+### First installation
+
+1. Create a private persistent directory on local disk outside the repo.
+   For the container's UID and GID use
+   `sudo install -d -o 10001 -g 10001 -m 0700 /var/lib/taskwell-balances`.
+2. Set these values in the existing private deployment environment.
+   Generate a dedicated key with `openssl rand -hex 32` and back it up
+   securely, separate from the database. Keep all current auth settings.
+   The additional Compose file enables the feature.
+
+   ```dotenv
+   COMPOSE_FILE=compose.yaml:compose.auth.yaml:compose.balances.yaml
+   TASKWELL_BALANCE_DIR=/var/lib/taskwell-balances
+   TASKWELL_BALANCE_KEY=<64 lowercase hex characters>
+   ```
+
+3. Validate and build. Run initialization only on a new empty installation.
+   The initializer refuses to overwrite a file. Startup requires an existing
+   database and the matching key.
+
+   ```sh
+   docker compose config --quiet
+   docker compose build app
+   docker compose run --rm --no-deps app python vault.py init
+   ./start-taskwell.sh
+   ```
+
+4. Check `/health`, sign-in and sign-out. Guests should be redirected from
+   `/balances` and receive 401 on `/balances/data`. Sign in and compare
+   credit and model views. Check a second account for isolation. Avoid
+   logging request or response bodies at any proxy. Keep TLS, no caching
+   and no proxy retries. Use only a trusted private link to the container.
+
+For later upgrades run the usual start script without initialization.
+To disable, remove the balances overlay from `COMPOSE_FILE` and restart.
+Preserve both database and key. Users need the service enabled to withdraw.
+
+### Custody and recovery
+
+The SQLite database contains AES-GCM encrypted token collections bound to
+a keyed index of verified issuer, subject and credit identity. Redis holds
+sessions only. A transaction serializes each change and checks the balance
+version. A keyed proof index blocks duplicate deposits across accounts,
+including after a withdrawal. Redeem the original token and issue a fresh
+one before funding again. Limits per identity are 100 tokens and 1,000
+credits. Tokens must be unconditional cashuB envelopes up to 8,192 characters
+for a pinned identity in hosted/credits.py. Keep existing identities in the
+registry even after offers disappear.
+
+Funding is an offline format and identity check. It neither authenticates
+mint signatures nor detects externally spent proofs. Available is stored
+face value. Pending is a cash-out awaiting acknowledgement. Spent stays
+zero until paid execution exists. A cash-out removes the oldest token
+from available before returning it. If interrupted, reopen **Show pending
+token** and check OakGate before attempting redemption again. Confirmation
+removes Taskwell's recoverable copy. Investigate failed redemptions before
+confirming. No automatic retry, swap, consolidation or reversal occurs.
+
+Back up with SQLite's online backup API or stop the app and take a consistent
+copy. Protect old copies as bearer funds. Rehearse restore with the matching
+key in isolation. A stale snapshot can omit deposits and resurrect withdrawn
+tokens. Reconcile against holder records and mint state before reopening.
+Never run two independent copies with the same funds.
+
+Discovery compares Clear402's public chat models and terms on each refresh.
+Only matching, approved Clear identities appear. No account, tokens or
+amounts are sent. An outage leaves deposits and cash-out independent.
+Use the hosted Poetry environment for offline tests with synthetic funds.
+
+```sh
+cd hosted
+poetry install --no-root
+poetry run python -m unittest -q
+```

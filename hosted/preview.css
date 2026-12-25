@@ -51,3 +51,14 @@ header nav { min-width: 0 }
 .library article { margin-top: 1.5rem }
 .library [role=status] { color: #18479e; font-weight: 600 }
 @media (max-width: 800px) { .library { grid-template-columns: 1fr } }
+.funds .intro { grid-column: 1 / -1 }
+.funds .intro p { max-width: 75ch }
+.funds .secondary { background: #eef3ff; color: #18479e }
+.funds summary { cursor: pointer; color: #255bd6 }
+.funds #identity { white-space: pre-line; font-size: .86rem }
+.funds #totals { display: flex; flex-wrap: wrap; gap: 1.2rem; margin: 1rem 0 }
+.funds #totals b { display: block; font-size: 1.55rem }
+.funds article { padding: 1rem; background: #f6f8fc; border-radius: .65rem; margin: .75rem 0 }
+.funds article p { margin: .25rem 0 }
+.funds textarea { font: .85rem monospace }
+.funds [hidden] { display: none }

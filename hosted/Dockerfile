@@ -6,6 +6,7 @@ RUN pip install --no-cache-dir --only-binary=:all: --require-hashes -r requireme
 COPY --chmod=0644 hosted/server.py hosted/pairing.py hosted/pairing.js hosted/library.py hosted/library.html hosted/library.js hosted/index.html hosted/preview.css assets/taskwell-logo.svg website/assets/allowance.js ./
 RUN mkdir -p -m 0755 vendor
 COPY --chmod=0644 hosted/vendor/jsQR.js hosted/vendor/jsQR-LICENSE.txt ./vendor/
+COPY --chmod=0644 hosted/balances.py hosted/credits.py hosted/vault.py hosted/balances.html hosted/balances.js ./
 USER 10001:10001
 EXPOSE 8000
 CMD ["uvicorn","server:create_app","--factory","--host","0.0.0.0","--port","8000","--no-access-log","--no-proxy-headers"]

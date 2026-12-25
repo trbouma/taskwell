@@ -92,7 +92,7 @@ def create_app(cache=None, secret=None):
         except RedisError:
             return JSONResponse({"detail": "Sessions unavailable"}, 503, headers=HEADERS)
         response.headers.update(HEADERS)
-        if request.method == "GET" and request.url.path in ("/", "/account", "/connect-acorn", "/library"):
+        if request.method == "GET" and request.url.path in ("/", "/account", "/connect-acorn", "/library", "/balances"):
             # no-referrer can make browsers send Origin: null on the logout POST.
             # Keep callback URLs private and send no referrer to other origins.
             response.headers["Referrer-Policy"] = "same-origin"
@@ -151,6 +151,11 @@ def create_app(cache=None, secret=None):
         saved = cache.get(key("session", sid)) if sid else None
         return json.loads(saved) if saved else None
 
+    balances_enabled = os.getenv("TASKWELL_BALANCES", "").lower() == "true"
+    if balances_enabled:
+        from balances import install as install_balances
+        install_balances(app, SITE, session)
+
     pairing_enabled = False
     if os.getenv("TASKWELL_ACORN_PAIRING", "").lower() == "true":
         from pairing import install
@@ -179,6 +184,8 @@ def create_app(cache=None, secret=None):
                        '<form method="post" action="/logout">'
                        f'<input type="hidden" name="csrf" value="{user["csrf"]}">'
                        '<button type="submit">Sign out of Taskwell</button></form>')
+            if balances_enabled:
+                control = '<a href="/balances">Working balances</a>' + control
             if pairing_enabled:
                 control = '<a href="/connect-acorn">Connect Acorn</a>' + control
             if library_enabled:

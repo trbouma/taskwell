@@ -1,0 +1,11 @@
+services:
+  app:
+    environment:
+      TASKWELL_BALANCES: "true"
+      TASKWELL_BALANCE_KEY: ${TASKWELL_BALANCE_KEY:?Set the independent balance key}
+    volumes:
+      - type: bind
+        source: ${TASKWELL_BALANCE_DIR:?Set a persistent private balance directory}
+        target: /var/lib/taskwell
+        bind:
+          create_host_path: false

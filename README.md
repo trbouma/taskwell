@@ -15,6 +15,21 @@ The [hosted preview](https://taskwell.safebox.dev) lets you sign in through the
 existing OakGate realm with a separate Taskwell session. The public exercise
 uses simulated credits. See [hosted sign-in and deployment](deploy/hosted-auth.md).
 
+### Hosted working balances · Phase 5A
+
+With the [optional balance service](deploy/hosted-auth.md#hosted-working-balances-phase-5a)
+enabled, sign in and choose **Working balances**. Select a credit, paste
+a fresh OakGate cashuB token, review its face value and confirm. Repeat
+to top up. A balance follows the mint URL, unit and full keyset across
+sessions. Start with a credit to find models or start with a model
+to compare accepted credits, prices and estimated calls.
+
+Taskwell holds the original tokens. It cannot tell whether someone has
+already spent a copy. Use small test amounts. **Cash out** returns one
+original token at a time. Redeem it in OakGate before confirming removal.
+Reopen a pending cash-out after an interruption. No Acorn pairing is
+required and hosted assignments cannot spend these credits yet.
+
 ## Who manages the work?
 
 In a typical chatbot conversation you steer each turn. You might ask
@@ -130,8 +145,8 @@ only on `127.0.0.1`. Do not publish or forward that port.
   next purchase. Press Ctrl+C in the launcher terminal to stop the server
   after the current operation. Restart to get a new private link.
 
-The public documentation contains a simulation. Real balances stay in
-the local app.
+The public documentation contains a simulation. Local balances and payment journals stay in
+the local app. The optional hosted vault is separate.
 
 ## Run the terminal console
 
