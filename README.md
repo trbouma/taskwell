@@ -48,7 +48,7 @@ the six-credit assignment limit.
 | --- | --- | ---: |
 | Gemma 3 via Ollama | Satellite Shares, Compute Credits, Clear Credits, ImagineIF Credits | 1 |
 | Mistral Small via OpenRouter | Inference Credits, Clear Brazil | 1 |
-| DeepSeek V4.1 Flash via Numes | Clear Brazil | 1 |
+| DeepSeek V4.1 Flash via Numes | Inference Credits, Clear Brazil | 1 |
 | GPT-4.1 Nano via OpenRouter | ImagineIF Credits | 1 |
 | Gemini 2.5 Flash-Lite via OpenRouter | ImagineIF Credits | 2 |
 
@@ -138,6 +138,7 @@ additional fee. A task including revisions can spend at most ten.
 | Provider and model | Token to load | Funding | CLI offer |
 | --- | --- | --- | --- |
 | OpenRouter · Mistral Small 3.2 (default) | Inference Credits from Clear Brazil | 1–10 with change | `inference-mistral` |
+| Numes · DeepSeek V4.1 Flash | Inference Credits from Clear Brazil | 1–10 with change | `inference-deepseek` |
 | Numes · DeepSeek V4.1 Flash | Clear Brazil credits | Exactly 1 per call | `brazil-deepseek` |
 | Ollama · Gemma 3 1B | ImagineIF Credits | Exactly 1 per call | `imagineif-gemma` |
 

@@ -18,10 +18,11 @@ from vendor.clear402.protocol import Policy, PolicyError
 # Unit, provider, model, original tender limit, price per call.
 # A unit as the lookup key denotes the unnamed default for that mint and unit.
 MISTRAL = "openrouter://mistralai/mistral-small-3.2-24b-instruct"
+DEEPSEEK = "numes://deepseek/deepseek-v4.1-flash:free"
 ROUTES = {
     "inference-mistral": ("cmu-008057f10479383f", "openrouter", MISTRAL, 1000, 1),
-    "brazil-deepseek": ("cmu-0021d2d6267eec95", "numes",
-                        "numes://deepseek/deepseek-v4.1-flash:free", 1, 1),
+    "inference-deepseek": ("cmu-008057f10479383f", "numes", DEEPSEEK, 1000, 1),
+    "brazil-deepseek": ("cmu-0021d2d6267eec95", "numes", DEEPSEEK, 1, 1),
     "imagineif-gemma": ("cmu-00edb0f368474cc2", "ollama", "gemma3:1b", 1, 1),
     "imagineif-gemini": ("cmu-00edb0f368474cc2", "openrouter",
                           "openrouter://google/gemini-2.5-flash-lite", 1000, 2),

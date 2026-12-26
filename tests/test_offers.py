@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from clear402_agent import FundingRequired, PaymentPending, PolicyError
 from taskwell.__main__ import command
-from taskwell.offers import DEFAULT, DEEPSEEK, GEMMA, select
+from taskwell.offers import DEFAULT, DEEPSEEK, GEMMA, INFERENCE_DEEPSEEK, select
 from taskwell.tui import Taskwell
 from test_barbecue import SimulatedGateway, encode, token
 
@@ -63,6 +63,24 @@ class Selection(SimulatedGateway, unittest.TestCase):
         with patch("taskwell.__main__.read_token", return_value=credit(self.selected)):
             self.act("top-up", amount=1)
         self.assertEqual(self.act("inspect").top_up_limit, 0)
+
+    def test_inference_deepseek_change_and_binding(self):
+        offer = INFERENCE_DEEPSEEK
+        route = offer.policy.route
+        valid = dict(change=dict(max_tender=1000, quote="a"*64))
+        for override in (dict(change=None), dict(change=dict(max_tender=1, quote="a"*64)),
+                         dict(change=dict(max_tender=1000, quote="bad")), dict(price=2),
+                         dict(provider="openrouter"), dict(unit=DEEPSEEK.policy.unit)):
+            with patch("taskwell.discovery.public_get", return_value={**terms(offer), **valid, **override}):
+                with self.assertRaises(SystemExit):
+                    select(route)
+        with patch("taskwell.discovery.public_get", return_value={**terms(offer), **valid}):
+            state = self.act("create", offer=route, assignment="Plan a fair.")
+        self.assertEqual((state.offer, state.top_up_limit), (offer, 10))
+        with patch("taskwell.__main__.read_token", return_value=token(10)):
+            self.act("top-up", amount=10)
+        state = self.act("inspect")
+        self.assertEqual((state.offer, state.available), (offer, 10))
 
     def test_invalid_or_changed_offer_never_creates_balance(self):
         for override in [dict(price=2), dict(keyset=DEFAULT.policy.keyset),

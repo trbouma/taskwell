@@ -1,5 +1,6 @@
 """Approved one-credit chat offers. Public discovery cannot authorize a payee."""
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
+import re
 from http.client import HTTPException
 
 from clear402_agent import Policy, ReviewRequired
@@ -47,7 +48,11 @@ GEMMA = Offer("Ollama", "Gemma 3 1B", "ImagineIF Credits", Policy(
     keyset="01e1d7fa7201104d180a8c8e4f1bc00e0c67b8a662b4e5e8d950914651b3d40dfa",
     price=1, max_tender=1, change="exact",
 ))
-OFFERS = {o.policy.route: o for o in (DEFAULT, DEEPSEEK, GEMMA)}
+INFERENCE_DEEPSEEK = Offer(
+    DEEPSEEK.provider, DEEPSEEK.model, DEFAULT.credits,
+    replace(POLICY, route="inference-deepseek", model=DEEPSEEK.policy.model),
+)
+OFFERS = {o.policy.route: o for o in (DEFAULT, DEEPSEEK, GEMMA, INFERENCE_DEEPSEEK)}
 
 
 def select(route):
@@ -64,6 +69,13 @@ def select(route):
     try:
         terms = public_get(p.gateway, "/api/terms?route=" + p.route)
         p.check_asset(terms)
+        if p.change == "mint":
+            change = terms.get("change")
+            if (not isinstance(change, dict) or type(change.get("max_tender")) is not int
+                    or change["max_tender"] < p.max_tender or change.get("max_fee", 0)
+                    or change.get("input_fee_ppk", 0)
+                    or not re.fullmatch("[a-f0-9]{64}", change.get("quote", ""))):
+                raise ValueError
         challenge = decode(terms["challenge"], "creqA")
         if (terms["model"] != p.model or terms["route_id"] != p.route
                 or terms.get("provider", "ollama") != offer.provider.lower()

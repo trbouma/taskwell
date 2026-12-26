@@ -59,6 +59,17 @@ class Discovery(unittest.TestCase):
                 self.assertFalse(row["current"])
                 self.assertIn(reason, row["reason"])
 
+    def test_deepseek_inference_offer_has_change_only_at_primary(self):
+        from taskwell.offers import INFERENCE_DEEPSEEK
+        p = INFERENCE_DEEPSEEK.policy
+        row = offer(model=p.model, route_id=p.route, provider="numes")
+        for service in (P.gateway, "https://other.test"):
+            result = discovery.describe(service, p.model, row, [row])
+            self.assertIn("Change available", result["payment"])
+            self.assertNotIn("exact 1-credit", result["reason"])
+            self.assertIn("New balance" if service == P.gateway else "Comparison only",
+                          result["reason"])
+
     def test_stale_quote_and_unsupported(self):
         models, terms = catalogue(offer(), offer(price=True), offer(payment_method="card"),
                                   offer(paid_stub=True), offer(operation="decisions"))

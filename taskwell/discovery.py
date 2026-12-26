@@ -114,8 +114,10 @@ def describe(service, model, offer, routes):
         if ((service, model, provider.lower(), price, mint, unit, keyset) ==
                 (p.gateway, p.model, approved.provider.lower(), p.price, p.mint, p.unit, p.keyset)
                 and tender >= p.max_tender and "route_id" in offer):
-            reason = ("New balance · " + reason if current else
-                      f"New balance · {approved.credits} · exact 1-credit tokens only")
+            if p.change == "exact":
+                reason = f"New balance · {approved.credits} · exact 1-credit tokens only"
+            else:
+                reason = "New balance · " + reason
         else:
             reason = "Comparison only · " + reason
     else:

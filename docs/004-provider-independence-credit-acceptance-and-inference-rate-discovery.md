@@ -64,7 +64,7 @@ primary rates request. See [deployment settings](https://github.com/trbouma/task
 
 ### Phase 2 in Taskwell
 
-The private browser app, terminal and CLI share three approved offers in
+The private browser app, terminal and CLI share four approved offers in
 `taskwell/offers.py`. Each costs one credit per completed chat call. This
 preserves the ten-credit cap and the one-credit revision and checkpoint
 accounting. The payment service stays at `https://compute.safebox.dev`.
@@ -72,11 +72,12 @@ accounting. The payment service stays at `https://compute.safebox.dev`.
 | Route | Upstream and model | Accepted asset | Maximum tender |
 | --- | --- | --- | ---: |
 | `inference-mistral` | OpenRouter, Mistral Small 3.2 | Clear Brazil Inference Credits | 10 with mint refresh |
+| `inference-deepseek` | Numes, DeepSeek V4.1 Flash | Clear Brazil Inference Credits | 10 with mint refresh |
 | `brazil-deepseek` | Numes, DeepSeek V4.1 Flash | Clear Brazil credits | 1 exact |
 | `imagineif-gemma` | Ollama, Gemma 3 1B | ImagineIF Credits | 1 exact |
 
 A new balance selects one route ID. Taskwell supplies the pinned policy
-locally and checks public terms and the advertised challenge for either
+locally and checks public terms and the advertised challenge for each
 new alternative before creating files. Default creation still works
 offline. The SDK verifies terms and the unpaid challenge before each new
 purchase. A changed price blocks spending. Discovery URLs and friendly

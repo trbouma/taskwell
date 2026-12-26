@@ -243,6 +243,31 @@ class Assignments(unittest.TestCase):
                            if c.unit == assignments.ROUTES[route][0])
         self.configure()
 
+    def test_inference_deepseek_recovery_and_shared_balance(self):
+        self.choose("inference-deepseek")
+        self.assertTrue(assignments.approved(self.row))
+        self.assertEqual((self.credit, self.p.model, self.p.provider, self.p.price),
+                         (A, "numes://deepseek/deepseek-v4.1-flash:free", "numes", 1))
+        for bad in (dict(credit=B.id), dict(price=2), dict(provider="openrouter"),
+                    dict(model=assignments.MISTRAL), dict(max_tender=None)):
+            self.assertFalse(assignments.approved({**self.row, **bad}))
+        self.fund(10)
+        self.fault = "pay"
+        self.assertEqual(self.start(max_tender=1000, price=1).status_code, 200)
+        self.wait("pending")
+        # A different offer in the catalogue must not redirect the saved purchase.
+        self.row["route"] = ROUTE
+        self.fault = None
+        self.assertEqual(self.resume().status_code, 200)
+        row = self.wait()
+        self.assertEqual(self.calls[0], self.calls[1])
+        self.assertEqual((row["spent"], row["available"], len(self.refreshes)), (1, 9, 1))
+        self.assertEqual(row["reports"][0]["model"], self.p.model)
+        self.choose(ROUTE)
+        self.assertEqual(self.start(max_tender=1000, price=1).status_code, 200)
+        row = self.wait()
+        self.assertEqual((row["spent"], row["available"]), (2, 8))
+
     def test_default_mint_unit_purchases(self):
         for route in assignments.ROUTES:
             if not route.startswith("cmu-"):

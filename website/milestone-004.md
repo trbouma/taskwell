@@ -91,23 +91,29 @@ provider immediately could mean paying twice for the same work.
 
 ## What can I use today?
 
+In hosted **Work Assignments**, select **DeepSeek V4.1 Flash** through
+Numes with **Inference Credits** for one credit per call. You can use
+the same working balance for Mistral on another assignment. Each
+pending purchase stays with the model and credit you originally chose.
+
 Create a new balance in the private Taskwell app. Choose **Provider,
 model and credits** in the browser or **Offer** in the terminal.
 
 | To use | Load from OakGate |
 | --- | --- |
 | Mistral Small through OpenRouter | 1–10 Inference Credits from Clear Brazil |
+| DeepSeek Flash through Numes | 1–10 Inference Credits from Clear Brazil |
 | DeepSeek Flash through Numes | Exactly 1 Clear Brazil credit |
 | Gemma 3 through Ollama | Exactly 1 ImagineIF Credit |
 
-All three use Clear402 and cost one credit per call. **Mistral** can use a
-larger allowance and keep the change. With **DeepSeek** or **Gemma**, a
-three-step task takes three separate one-credit tokens. After each
+All four options cost one credit per call. Both **Inference Credits**
+options return change. For the two exact-payment options, a three-step
+task takes three separate one-credit tokens. After each
 confirmed step, choose **Top Up**, then **Resume**. If a payment is still
 pending, resume it first.
 
 Saving fixes the choice for that balance, including later assignments
-and revisions. Existing balances keep Mistral. Choose a new balance to
+and revisions. Existing balances keep their saved offer. Choose a new balance to
 try another offer. The public preview uses simulated credits.
 
 [Read the full design](004-provider-independence-credit-acceptance-and-inference-rate-discovery.md){ .md-button .md-button--primary }
