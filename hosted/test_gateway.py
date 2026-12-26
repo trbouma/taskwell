@@ -7,8 +7,8 @@ import os
 import unittest
 from contextlib import closing
 from unittest.mock import patch
-from types import SimpleNamespace
-from stroma import Keys
+import base64
+import cbor2
 
 import assignments
 import funding
@@ -55,12 +55,19 @@ class Gateway(unittest.TestCase):
         self.addCleanup(mock.stop)
 
     def code(self, credit, receiver=None):
-        pubkey = Keys(pub_k=receiver or gateway.RECEIVERS[credit.mint]).public_key_hex()
-        return funding.request_code(SimpleNamespace(pubkey=pubkey), credit, 2, self.ref)
+        # Fixed NIP-19 fixtures from the former receiver implementation.
+        profiles = {
+            gateway.BRAZIL: "nprofile1qqs2afryyvqrlhc6jfxczx3w8v6uge6gv0pqmddcpct63j736eh5l3gprfmhxue69uhhxur4wfkxjmn99eekzen9vfhhstnyv4mqcft54d",
+            gateway.CLEAR: "nprofile1qqs0el3n65he27q7n9kuzxfztfs46cnkhch2qs49kmerpp6wea6zllcprfmhxue69uhhxur4wfkxjmn99eekzen9vfhhstnyv4mqvlettt",
+        }
+        profile = profiles[receiver or credit.mint]
+        request = dict(i=self.ref, a=2, u=credit.unit, m=[credit.mint], s=True,
+                       t=[dict(t="nostr", a=profile, g=[["n", "17"]])])
+        return "creqA" + base64.urlsafe_b64encode(cbor2.dumps(request)).decode()
 
     def reload(self):
         with patch.dict(
-            os.environ, TASKWELL_FUNDING_GATEWAY="true", TASKWELL_FUNDING_RELAY=""
+            os.environ, TASKWELL_FUNDING_GATEWAY="true"
         ):
             self.app = server.create_app(self.cache, "test")
         self.client = self.login()
@@ -251,17 +258,15 @@ class Gateway(unittest.TestCase):
         self.assertNotIn("token", self.calls[-1][3])
         self.assertEqual(len(self.balance()["tokens"]), 17)
 
-    def test_existing_direct_request_keeps_its_receiver(self):
-        from identity import Identity
-
-        identity = Identity(self.vault, initialize=True)
-        old = funding.Funding(self.vault, identity)
-        original = old.status(OWNER, A, 0, 2)
-        both = funding.Funding(Vault(), identity, enabled=True)
-        self.assertEqual(both.status(OWNER, A)["qr"], original["qr"])
-        self.assertEqual(both.status(OWNER, B, 0, 2)["state"], "preparing")
-        self.assertTrue(both.via_gateway(B))
-        self.assertTrue(both.via_gateway(A))
+    def test_uncollected_relay_request_requires_drain_without_replacement(self):
+        self.start()
+        with closing(self.worker.connect()) as db, db:
+            db.execute("UPDATE qr_funding SET state='waiting'")
+        before = self.row()
+        with self.assertRaisesRegex(RuntimeError, "Drain"):
+            funding.Funding(Vault())
+        self.assertEqual(dict(before), dict(self.row()))
+        self.assertFalse(self.calls)
 
     def test_all_credits_claim_consolidate_and_recover(self):
         for c in CREDITS.values():
@@ -309,7 +314,7 @@ class Gateway(unittest.TestCase):
         self.assertFalse(self.calls)
 
     def test_wrong_qr_recipient_hidden(self):
-        self.qr = self.code(A, gateway.RECEIVERS[fixture.credits.CLEAR])
+        self.qr = self.code(A, gateway.CLEAR)
         self.start()
         self.step()
         self.assertEqual(self.row()["state"], "review")

@@ -184,11 +184,10 @@ that host for `POST /v1/funding/refresh`. This is independent of the QR
 funding switch and its private connection. Clear402 sees the replacement
 token as well as the original change. Treat both as bearer secrets.
 
-Resume an interrupted refresh with the saved token and retry key. Keep
-direct mint access available for old purchases with no saved gateway
-route. In-flight gateway payments retain their saved route, even if
-discovery changes. New refreshes never fall back to the mint. Exact
-payments skip the refresh. No database migration is needed.
+Resume an interrupted refresh with the saved token, retry key and deadline.
+Clear402 forwards that key unchanged to the same mint, including for older
+checkpoints without a route marker. Unknown routes fail closed. Exact
+payments skip refresh. No database migration is needed.
 
 ## Clear402 Funding Gateway
 
@@ -207,10 +206,8 @@ Back up the vault and its key before rollout. No balance migration is required.
   local HTTP. Keep traffic on this trusted host and restrict the listener.
   Do not use this private HTTP connection across an untrusted network.
   Check both the private and public HTTPS gateway offers before rollout.
-* Keep `TASKWELL_FUNDING_RELAY` and the service key in place until all
-  existing direct requests finish. New requests use the gateway even
-  when the relay remains configured. A fresh gateway-only installation
-  can omit the relay and identity.
+* Follow the upgrade checks below for older relay installations.
+  New installations can omit the service identity.
 * Recreate the hosted app. Check a small deposit on each mint. Confirm
   only the selected credit balance increases and a paid assignment
   returns the expected change. Paste deposits and cash-out are unchanged.
@@ -232,63 +229,35 @@ window. On `review`, preserve both Taskwell and Clear402 journals and reconcile
 by reference. Never retry with a new key, free reserved funds manually or ask
 for a second payment. Completed deposits discard the local claim credentials.
 
-To stop new gateway requests, set the flag to false with direct QR enabled.
-Already journaled gateway jobs continue on their original route. Disabling
-both QR options pauses all workers. Drain jobs before disabling either
-receiver or rolling back to an older image.
+Drain outstanding QR jobs before disabling the gateway flag or rolling
+back. Disabling it pauses the QR worker. Pasted tokens and assignment
+change refresh work independently.
 
-## Direct QR funding
+## Upgrading from direct QR funding
 
-The optional receiver uses Taskwell's own Mainstay service key and a
-single worker. It requires an existing balance vault and no Clear402
-configuration. Keycloak authenticates the person requesting the deposit.
-The QR contains a single-use NUT-18 request with a random reference and
-an nprofile for the Taskwell service on `wss://spurline.safebox.dev`.
-It contains no account identifier or spendable token. Anyone with the QR
-can pay it. Confirm the destination, denomination and amount in OakGate.
+1. Pause new QR requests while keeping the previous worker running.
+   Check the state counts above. A legacy `waiting` request names the
+   old receiver. Let it settle or expire on the **previous image** with its
+   original relay and key. The new QR worker refuses startup while such
+   requests exist. Never replace a payable QR or edit its state manually.
+2. Back up the vault and retain its encryption key, the previous image
+   and any existing `service.nsec` separately. Preserve the bound service
+   key with mode 0600. Taskwell still verifies the npub and publishes the
+   same public identity at `/info`. The key no longer receives payments.
+3. Keep `TASKWELL_FUNDING_GATEWAY=true`. The old `TASKWELL_FUNDING_RELAY`
+   setting is unused. Taskwell needs neither a relay client nor direct mint
+   access. Keep the gateway reachable until recovery completes.
+4. Saved gateway requests resume from their original checkpoints. Older
+   `refreshing` deposits retry through Clear402 with the original token,
+   retry key and expiry. A `ready` deposit waits for capacity or a pending
+   withdrawal or assignment to finish. The balance, proof index and receipt
+   update atomically. Investigate `review` entries before issuing another QR.
 
-### Provisioning
-
-1. Keep `TASKWELL_FUNDING_RELAY` empty. Check for pending work, back up
-   the current SQLite vault and preserve its encryption key. Build the
-   hosted image with the authentication and balances overlays enabled.
-2. Run `docker compose run --rm --no-deps app python identity.py init`
-   **once** against the existing vault. It creates a mode-0600
-   `service.nsec` beside the database and pins the npub in a separate
-   table. Never reinitialize the vault. Protect a backup of the service
-   key separately. Restore the same file on migration. Missing or changed
-   keys for a bound vault stop startup. Inspect the public identity with
-   `docker compose run --rm --no-deps app python identity.py info`.
-3. Ensure OakGate permits the Spurline relay. Set
-   `TASKWELL_FUNDING_RELAY=wss://spurline.safebox.dev` in the private
-   environment and recreate the app. This adds the `qr_funding` table
-   and its unique active-request index. Verify the npub and FIPS address
-   at `/info`. The service is uncommissioned. No operator attestation is
-   implied. Check the public identity before accepting funds.
-4. Keep one app process. The worker queries the relay only for outstanding
-   requests. A QR is displayed for five minutes with two additional minutes
-   for delivery. The time limit is local. Never pay a saved or expired QR.
-   Only one payment is credited per reference. Late or additional payments
-   need operator reconciliation. Do not retry a payment blindly.
-
-### Recovery
-
-The worker verifies the encrypted NIP-17 message and matches the request,
-mint, keyset, unit and exact amount. Only a configured zero-fee Clear mint
-with refresh enabled can be used. The encrypted journal records the token
-and mint retry key before exchange. A lost response retries the identical
-request within the mint's 24-hour recovery window. Keep the worker online.
-An unresolved refresh moves to review before the window closes. Investigate
-promptly and preserve the journal. Do not regenerate a retry key.
-
-A refreshed token waits in encrypted storage during an assignment, pending
-cash-out or capacity conflict. Once there is space, the worker updates the
-balance, proof index and receipt atomically. A completed request retains
-its reference and encrypted amount without an extra token copy. Check
-`SELECT state, COUNT(*) FROM qr_funding GROUP BY state;` before maintenance.
-Drain outstanding requests before disabling the relay or rolling back.
-Retain the database, service key and balance key. Clearing the relay setting
-pauses direct collection while leaving paste funding available.
+For a new installation that wants a public service identity, run
+`docker compose run --rm --no-deps app python identity.py init` once
+against an initialized vault. Inspect it with
+`docker compose run --rm --no-deps app python identity.py info`.
+Never reinitialize an existing identity or vault.
 
 ## Hosted funded assignments (Phase 5B)
 

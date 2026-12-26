@@ -11,7 +11,8 @@ from contextlib import closing
 
 import cbor2
 import httpx
-from stroma import Entities, Keys
+from bech32 import bech32_encode, convertbits
+from identity import decode_key
 
 from change_refresh import funding_offer
 from credits import BRAZIL, CLEAR, CREDITS, _decode_token, inspect_token
@@ -26,6 +27,13 @@ RECEIVERS = {
 }
 QUOTE = "/v1/funding/quote"
 CLAIM = "/v1/funding/claim"
+
+
+def payment_profile(mint):
+    """Pin the entire NIP-19 profile, including the single permitted relay."""
+    relay = RELAY.encode()
+    tlv = bytes([0, 32]) + decode_key("npub", RECEIVERS[mint]) + bytes([1, len(relay)]) + relay
+    return bech32_encode("nprofile", convertbits(tlv, 8, 5))
 
 
 def new_request():
@@ -151,12 +159,7 @@ def validate_quote(data, reply):
         # Check the actual NUT-18 recipient before showing a payable QR.
         transport, = qr["t"]
         check(transport["t"] == "nostr" and ["n", "17"] in transport["g"])
-        try:
-            profile = Entities.decode(transport["a"])
-            receiver = Keys(pub_k=profile["pubkey"]).public_key_bech32()
-        except Exception:
-            raise ValueError("Invalid payment receiver") from None
-        check(profile["relay"] == RELAY and receiver == RECEIVERS[credit.mint])
+        check(transport["a"] == payment_profile(credit.mint))
         data["request"] = code
         return "gw_wait"
     data.pop("request", None)

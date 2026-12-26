@@ -1,19 +1,18 @@
-"""Cross the real Nostr message boundary with synthetic credits and no network."""
+"""Identity compatibility and recovery of deposits recorded before the gateway."""
 
 import asyncio
-import base64
 import json
 import os
+import time
 import unittest
 from contextlib import closing
 from unittest.mock import AsyncMock, patch
 
-import cbor2
+import httpx
 import funding
 import server
 import test_balances as fixture
-from identity import Identity
-from stroma import BasicKeySigner, Entities, Event, GiftWrap, Keys
+from identity import Identity, encode_key
 from vault import Conflict, Vault
 
 A = fixture.A
@@ -26,13 +25,11 @@ class QR(unittest.TestCase):
 
     def enable(self):
         self.identity = Identity(self.vault, initialize=True)
-        # Registration captures check_mint in the endpoint closure.
-        self.enterContext(patch.object(funding, "check_mint", AsyncMock()))
-        with patch.dict(os.environ, TASKWELL_FUNDING_RELAY=funding.RELAY):
+        self.enterContext(patch.object(funding.gateway, "preflight", AsyncMock()))
+        with patch.dict(os.environ, TASKWELL_FUNDING_GATEWAY="true"):
             self.app = server.create_app(self.cache, "test")
         self.client = self.login()
         self.worker = self.app.state.funding
-        self.worker.relay.query = AsyncMock(return_value=[])
 
     def create(self):
         response = self.post("qr-create", amount=2)
@@ -42,6 +39,18 @@ class QR(unittest.TestCase):
     def row(self):
         with closing(self.worker.connect()) as db:
             return db.execute("SELECT * FROM qr_funding").fetchone()
+
+    def test_existing_service_identity_is_unchanged(self):
+        # Synthetic key with known pre-upgrade public identity.
+        path = self.vault.path.with_name("service.nsec")
+        path.touch(mode=0o600)
+        path.write_text(encode_key("nsec", bytes([1]) * 32) + "\n")
+        original = path.read_bytes()
+        for _ in range(2):
+            info = Identity(Vault()).public()
+            self.assertEqual(info["npub"], "npub1rwzv24nmzfjypx2a8m264ws9vht3uxp5vpypnluuzl67n4waq78suk0wul")
+            self.assertEqual(info["fips_ipv6_address"], "fdec:3925:bdbd:24aa:1cfd:2f:9ccf:52f2")
+            self.assertEqual(path.read_bytes(), original)
 
     def test_opt_in_and_identity(self):
         self.assertEqual(self.post("qr-create", amount=2).status_code, 400)
@@ -62,65 +71,34 @@ class QR(unittest.TestCase):
             self.post("qr-status", client=self.login("other")).json(), {"state": "idle"}
         )
         path = self.vault.path.with_name("service.nsec")
-        path.write_text(Keys().private_key_bech32())
+        path.write_text(encode_key("nsec", bytes([1])*32))
         with self.assertRaises(RuntimeError):
             Identity(Vault())
 
-    def test_qr(self):
-        self.enable()
-        result = self.create()
-        self.assertEqual(self.create()["reference"], result["reference"])
-        self.assertEqual(self.post("qr-create", amount=3).status_code, 409)
-        code = funding.request_code(self.identity, A, 2, result["reference"])
-        body = cbor2.loads(base64.urlsafe_b64decode(code[5:]))
-        self.assertEqual(
-            (body["m"], body["a"], body["u"], body["s"]), ([A.mint], 2, A.unit, True)
-        )
-        profile = Entities.decode(body["t"][0]["a"])
-        self.assertEqual(profile["pubkey"], self.identity.pubkey)
-        self.assertIn(funding.RELAY, profile["relay"])
-        self.assertEqual(result["qr"], funding.matrix(code))
-        with closing(self.worker.connect()) as db, db:
-            db.execute("UPDATE qr_funding SET created=0")
-        asyncio.run(self.worker.collect())
-        self.assertEqual(self.post("qr-status").json()["state"], "expired")
-
-    async def message(self, ref, **overrides):
-        payment = dict(
-            id=ref,
-            mint=A.mint,
-            unit=A.unit,
-            proofs=[
-                dict(amount=2, secret="incoming", C=fixture.SIG.hex(), id=A.keyset)
-            ],
-        )
-        payment.update(overrides)
-        signer = BasicKeySigner(Keys())
-        message = Event(
-            kind=14, content=json.dumps(payment), tags=[["p", self.identity.pubkey]]
-        )
-        event, _ = await GiftWrap(signer).wrap(message, self.identity.pubkey)
-        return event
-
     def stage(self):
-        ref = self.create()["reference"]
-        query = self.worker.relay.query
-        for changes in (
-            dict(mint="https://other.example"),
-            dict(id="different"),
-            dict(unit="sat"),
-            dict(proofs=[]),
-        ):
-            query.return_value = [asyncio.run(self.message(ref, **changes))]
-            asyncio.run(self.worker.collect())
-            self.assertEqual(self.row()["state"], "waiting")
-        event = asyncio.run(self.message(ref))
-        query.return_value = [event, event]
-        asyncio.run(self.worker.collect())
+        if self.row() is None:
+            self.create()
         row = self.row()
-        self.assertEqual(row["state"], "refreshing")
-        self.assertNotIn(b"incoming", row["sealed"])
-        return row
+        data = dict(credit=A.id, amount=2, token=fixture.token("incoming"),
+                    retry="a"*64, deadline=int(time.time())+600)
+        sealed = self.worker.seal(row["ref"], row["balance"], data)
+        with closing(self.worker.connect()) as db, db:
+            db.execute("UPDATE qr_funding SET state='refreshing',sealed=?", (sealed,))
+        return self.row()
+
+    def test_old_deposit_uses_gateway_with_saved_key(self):
+        self.enable()
+        row = self.stage()
+        def respond(request):
+            self.assertEqual(str(request.url), "https://compute.safebox.dev/v1/funding/refresh")
+            self.assertEqual(request.headers["Idempotency-Key"], "a"*64)
+            self.assertEqual(json.loads(request.content), {"token": fixture.token("incoming")})
+            return httpx.Response(200, json=dict(funding.gateway.terms(A),
+                                  token=fixture.token("fresh"), amount=2))
+        client = httpx.AsyncClient(transport=httpx.MockTransport(respond))
+        with patch.object(httpx, "AsyncClient", return_value=client):
+            asyncio.run(self.worker.settle(row))
+        self.assertEqual(self.row()["state"], "complete")
 
     def test_recover_same_mint_request_and_deposit_once(self):
         self.enable()
@@ -137,7 +115,7 @@ class QR(unittest.TestCase):
         ) as refresh:
             with self.assertRaises(TimeoutError):
                 asyncio.run(self.worker.settle(row))
-            self.worker = funding.Funding(Vault(), Identity(Vault()))
+            self.worker = funding.Funding(Vault())
             with patch.object(self.worker.vault, "deposit", side_effect=Conflict):
                 with self.assertRaises(Conflict):
                     asyncio.run(self.worker.settle(self.row()))
@@ -162,9 +140,7 @@ class QR(unittest.TestCase):
             self.post("fund", token=fixture.token("original")).status_code, 200
         )
         self.assertEqual(self.post("qr-create", version=1, amount=2).status_code, 200)
-        ref = self.row()["ref"]
-        self.worker.relay.query.return_value = [asyncio.run(self.message(ref))]
-        asyncio.run(self.worker.collect())
+        self.stage()
         self.assertEqual(self.post("withdraw", 1).status_code, 200)
         result = dict(
             token=fixture.token("fresh"),

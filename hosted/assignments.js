@@ -34,7 +34,7 @@ window.assignments = (() => {
     el("risk").textContent = b.available + " available · " + (price === 1 ? "1 credit" : price + " credits") + " per call via " + providerName(row) +
       ". The model receives your assignment and drafts. " +
       (row.max_tender ? "Clear402 receives whole tokens of up to " + b.largest +
-        " credits and returns change. Taskwell refreshes change at the mint." : "Each call uses one exact token.") +
+        " credits and returns change. Taskwell refreshes change through Clear402." : "Each call uses one exact token.") +
       " Work continues after you close the page. Keep secrets out of assignments.";
   }
 

@@ -1,10 +1,27 @@
 """Dedicated Mainstay service identity. No user keys or wallet dependencies."""
 
+import hashlib
+import ipaddress
 import json
 import os
 from contextlib import closing
 
-from stroma import Keys, fips_ipv6_address
+from bech32 import bech32_decode, bech32_encode, convertbits
+from coincurve import PrivateKey
+
+
+def encode_key(prefix, raw):
+    return bech32_encode(prefix, convertbits(raw, 8, 5))
+
+
+def decode_key(prefix, value):
+    hrp, words = bech32_decode(value)
+    if hrp != prefix or not words:
+        raise ValueError("Invalid key")
+    raw = convertbits(words, 5, 8, False)
+    if not raw or len(raw) != 32:
+        raise ValueError("Invalid key")
+    return bytes(raw)
 
 
 class Identity:
@@ -23,7 +40,7 @@ class Identity:
             if initialize:
                 if bound:
                     raise RuntimeError("Service identity already bound")
-                secret = Keys().private_key_bech32()
+                secret = encode_key("nsec", PrivateKey().secret)
                 with os.fdopen(
                     os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w"
                 ) as f:
@@ -40,12 +57,11 @@ class Identity:
                 secret = path.read_text().strip()
                 if not secret.startswith("nsec1"):
                     raise ValueError
-                self.key = Keys(priv_k=secret)
+                public = PrivateKey(decode_key("nsec", secret)).public_key.format()[1:]
             except Exception:
                 raise RuntimeError("Invalid Taskwell service key") from None
-            self.pubkey = self.key.public_key_hex()
-            self.npub = self.key.public_key_bech32()
-            self.fips = fips_ipv6_address(self.npub)
+            self.npub = encode_key("npub", public)
+            self.fips = str(ipaddress.IPv6Address(bytes([0xFD]) + hashlib.sha256(public).digest()[:15]))
             if bound and bound[0] != self.npub:
                 raise RuntimeError("Taskwell service identity mismatch")
             if not bound:

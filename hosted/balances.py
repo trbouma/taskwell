@@ -83,16 +83,13 @@ def install(app, site, session):
         def info():
             return {"service_identity": identity.public()}
 
-    relay = os.getenv("TASKWELL_FUNDING_RELAY", "").strip()
     mode = os.getenv("TASKWELL_FUNDING_GATEWAY", "false").lower()
     if mode not in ("true", "false"):
         raise RuntimeError("Unsupported Taskwell gateway setting")
-    qr_enabled = bool(relay) or mode == "true"
+    qr_enabled = mode == "true"
     if qr_enabled:
-        from funding import Funding, RELAY, check_mint, gateway
-        if relay and relay != RELAY:
-            raise RuntimeError("Unsupported Taskwell funding relay")
-        funding = app.state.funding = Funding(vault, identity, direct=bool(relay), enabled=mode == "true")
+        from funding import Funding, gateway
+        funding = app.state.funding = Funding(vault)
         template = template.replace("<!--qr-script-->", '<script defer src="/funding.js"></script>')
 
         @app.get("/funding.js")
@@ -177,12 +174,7 @@ def install(app, site, session):
             elif qr_enabled and action["op"] in ("qr-status", "qr-create"):
                 credit = CREDITS[action["credit"]]
                 if action["op"] == "qr-create":
-                    if funding.via_gateway(credit):
-                        await gateway.preflight(credit)
-                    elif relay:
-                        await check_mint(credit)
-                    else:
-                        raise Conflict
+                    await gateway.preflight(credit)
                     if await run_in_threadpool(session, request) != user:
                         raise HTTPException(401)
                 result = await run_in_threadpool(funding.status, owner, credit,

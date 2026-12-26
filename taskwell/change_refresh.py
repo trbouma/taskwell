@@ -80,12 +80,11 @@ class GatewayChange:
         }
 
     def _refresh(self, state, job):
-        if "refresh_via" not in job:
-            # Purchases prepared before gateway support retain their mint route.
-            return super()._refresh(state, job)
+        # Legacy checkpoints have no route marker. Clear402 forwards the
+        # original idempotency key and bearer unchanged to the same mint.
         self._check_route()
         wire = self.wire
-        wire.require(job["refresh_via"] == REFRESH and time.time() < job["deadline"])
+        wire.require(job.get("refresh_via", REFRESH) == REFRESH and time.time() < job["deadline"])
         result = wire.request(
             GATEWAY, REFRESH, body={"token": state["token"]},
             headers={"Idempotency-Key": job["refresh_key"]},

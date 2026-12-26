@@ -289,18 +289,8 @@ def preflight(policy, body, amount, *, proof_count=0):
             require(positive(proof_count) and not terms["early_reply"])
             fee = (rate * proof_count + 999) // 1000
             require(fee <= min(cap, policy.max_fee))
-        if policy.change == "mint":
-            info = request(policy.mint, "/v1/info")
-            capability = info["clear_token_refresh"]
-            window = capability["recovery_seconds"]
-            require(
-                info["mint_url"] == policy.mint
-                and capability["mode"] == "on"
-                and capability["path"] == "/v1/token/refresh"
-                and type(capability["fee"]) is int
-                and capability["fee"] == 0
-                and positive(window)
-            )
+        # Taskwell's GatewayChange must validate and prepare refresh first.
+        require(policy.change != "mint")
     challenge = request(
         policy.gateway,
         endpoint(body) + route,

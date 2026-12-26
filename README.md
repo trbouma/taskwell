@@ -28,8 +28,8 @@ call. For purchases with change, hosted and local Taskwell verify
 the Clear402 Funding Gateway offer before paying and send change through
 `POST /v1/funding/refresh` at `compute.safebox.dev`. The gateway sees the
 replacement token. If interrupted, resume with the saved refresh key and
-deadline. Purchases already pending before this update retain their
-original refresh route. An exact payment leaves
+deadline. Clear402 forwards the original retry key to the mint, including
+when you resume an older purchase. An exact payment leaves
 no change. Protect the token like a secret. Anyone with a copy can spend it.
 
 The hosted app keeps tokens and pending purchase details together in an
@@ -53,8 +53,10 @@ ImagineIF Credits, Compute Credits, Clear Credits and Satellite Shares.
 
 With 75 ImagineIF Credits already saved, adding 100 normally leaves one
 encrypted token worth 175. Only the 100 counts as new funding. Each credit
-type stays separate. Existing [direct QR requests](deploy/hosted-auth.md#direct-qr-funding)
-finish with their original receiver. No Acorn pairing or Taskwell camera access is needed.
+type stays separate. Taskwell only contacts Clear402 for payments. It validates
+the credit identity and QR recipient locally. It needs no relay connection,
+Acorn pairing or camera. Operators upgrading from direct QR reception
+should [check for unfinished requests](deploy/hosted-auth.md#upgrading-from-direct-qr-funding).
 
 ### Hosted working balances · Phase 5A
 

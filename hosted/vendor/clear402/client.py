@@ -361,17 +361,8 @@ class FundedClient:
         state.update(token=token, balance=amount)
 
     def _refresh(self, state, job):
-        require(time.time() < job["deadline"])
-        result = protocol.request(
-            self.policy.mint,
-            "/v1/token/refresh",
-            body={"token": state["token"]},
-            headers={"Idempotency-Key": job["refresh_key"]},
-        )
-        self.policy.check_asset(result, "keyset_id")
-        require(positive(result["amount"]) and result["amount"] == state["balance"])
-        self._replace(state, result["token"], state["balance"])
-        self._finish(state, job, keep_change=True)
+        # Only the Taskwell gateway adapter can resume a change checkpoint.
+        raise ReviewRequired
 
     @staticmethod
     def _finish(state, job, keep_change=False):

@@ -40,7 +40,8 @@ request with OakGate and approve it once. When the Clear402 Funding Gateway
 is enabled, the same steps work for Inference Credits, Clear Brazil,
 ImagineIF Credits, Compute Credits, Clear Credits and Satellite Shares.
 Clear402 routes the payment to the selected mint and Taskwell saves the
-returned token in the matching balance. Adding 100 ImagineIF Credits to
+returned token in the matching balance. Taskwell checks the credit type
+locally. Only Clear402 needs to reach the mint for these payments. Adding 100 ImagineIF Credits to
 75 can leave one saved token worth 175. Your other balances stay separate.
 
 Choose a model and set an assignment limit. You can do this without

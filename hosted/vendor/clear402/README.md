@@ -15,3 +15,8 @@ Named offers retain their original route query and policy serialization.
 Hosted protocol and client retain the gateway's provider_unavailable and
 purchase_cancelled hints for display only. The assignment controller
 verifies cancellation separately. Neither hint authorizes a release.
+
+Keep direct mint discovery and refresh disabled in the hosted SDK.
+Taskwell's GatewayChange adapter verifies the pinned Clear402 offer and
+handles both new and pre-gateway refresh checkpoints. Preserve the
+original token, retry key and deadline when resuming a purchase.

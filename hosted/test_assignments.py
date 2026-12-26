@@ -88,20 +88,13 @@ class Assignments(unittest.TestCase):
             if self.fault == "missing":
                 return dict(funding=offers[0], funding_credits=offers[:1])
             return dict(funding=offers[0], funding_credits=offers[::-1])
-        if path=="/v1/info":
-            self.assertEqual(self.fault, "legacy_timeout")
-            self.assertEqual(origin, p.mint)
-            return dict(mint_url=p.mint,clear_token_refresh=dict(
-                mode="on",fee=0,path="/v1/token/refresh",recovery_seconds=600))
+        self.assertNotEqual(origin, p.mint)
         if path.startswith("/v1/chat/completions"):
             self.assertEqual(path, "/v1/chat/completions"+protocol.selector(p))
         if status==402:
             return challenge
-        if path in ("/v1/token/refresh", "/v1/funding/refresh"):
-            if self.fault not in ("legacy", "legacy_timeout"):
-                self.assertEqual((origin, path), (p.gateway, "/v1/funding/refresh"))
-            else:
-                self.assertEqual((origin, path), (p.mint, "/v1/token/refresh"))
+        if path == "/v1/funding/refresh":
+            self.assertEqual(origin, p.gateway)
             self.assertEqual(set(body), {"token"})
             self.assertEqual(set(headers), {"Idempotency-Key"})
             n,_=inspect_token(body["token"],self.credit)
@@ -282,14 +275,17 @@ class Assignments(unittest.TestCase):
         self.assertEqual(self.wait("review")["available"], 0)
         self.assertEqual((len(self.calls), len(self.refreshes)), (1, 1))
 
-    def test_legacy_checkpoint_keeps_mint_route(self):
+    def test_legacy_checkpoint_resumes_through_gateway(self):
         self.check_legacy_refresh()
 
     def check_legacy_refresh(self):
         self.fund()
         self.fault = "legacy_timeout"
-        with patch.object(assignments.FundedClient, "_prepare",
-                          assignments.SDKClient._prepare):
+        prepare = assignments.FundedClient._prepare
+        def legacy(client, state, step, body):
+            prepare(client, state, step, body)
+            del state["pending"]["refresh_via"]
+        with patch.object(assignments.FundedClient, "_prepare", legacy):
             self.start()
             self.wait("pending")
         self.fault = "legacy"
@@ -298,7 +294,7 @@ class Assignments(unittest.TestCase):
         self.assertEqual(len(self.calls), 1)
         self.assertEqual(self.refreshes[0], self.refreshes[1])
 
-    def test_pre_upgrade_imagineif_refresh_resumes_directly(self):
+    def test_pre_upgrade_imagineif_refresh_resumes_through_gateway(self):
         self.choose("cmu-00edb0f368474cc2")
         self.check_legacy_refresh()
 
