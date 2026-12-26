@@ -22,7 +22,7 @@ from clear402_agent import protocol
 from cryptography.fernet import Fernet
 from langgraph.checkpoint.sqlite import SqliteSaver
 
-from .change_refresh import GatewayChange
+from .change_refresh import GatewayChange, identity
 from .offers import DEFAULT, OFFERS, Offer, bound_offer, select
 from .topup import aligned, top_up
 from .graph import (
@@ -33,6 +33,7 @@ from .graph import (
 
 class FundedClient(GatewayChange, SDKClient):
     wire = protocol
+    approved_credits = frozenset(identity(o.policy) for o in OFFERS.values())
 
 
 def private_dir(path):

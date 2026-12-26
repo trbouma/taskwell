@@ -175,9 +175,9 @@ poetry install --no-root
 poetry run python -m unittest -q
 ```
 
-## Inference Credit change
+## Change refresh
 
-For new purchases with change, Taskwell checks the pinned Inference Credit
+For new purchases with change, Taskwell checks the selected credit
 identity, zero fee, amount limit, refresh path and recovery window at
 `https://compute.safebox.dev/info` before sending payment. Allow HTTPS to
 that host for `POST /v1/funding/refresh`. This is independent of the QR
@@ -185,29 +185,35 @@ funding switch and its private connection. Clear402 sees the replacement
 token as well as the original change. Treat both as bearer secrets.
 
 Resume an interrupted refresh with the saved token and retry key. Keep
-direct mint access available for purchases prepared before this change
-and for other credit types. New gateway refreshes never fall back to the
-mint. No database migration is needed.
+direct mint access available for old purchases with no saved gateway
+route. In-flight gateway payments retain their saved route, even if
+discovery changes. New refreshes never fall back to the mint. Exact
+payments skip the refresh. No database migration is needed.
 
 ## Clear402 Funding Gateway
 
 Set `TASKWELL_FUNDING_GATEWAY=true` on the hosted balances service to
-route new **Clear Brazil Inference Credits** QR requests through Clear402.
+route new QR requests for all six approved credits through Clear402.
+Match exactly one entry in `funding_credits` by mint, unit and full keyset.
+Only Inference Credits can use the older `funding` field when the list is
+absent. Missing or ambiguous offers stop new payments. Verify the configured
+receiver for each mint and the Spurline relay before enabling the gateway.
+Taskwell checks both the offer and the NUT-18 recipient before displaying a QR.
 The default is false. The existing encrypted vault and QR journal are reused.
 Back up the vault and its key before rollout. No balance migration is required.
 
 * On Beelink the app container must reach the same host's private Clear402
   listener at `http://100.70.55.66:3341`. This sends bearer secrets over
   local HTTP. Keep traffic on this trusted host and restrict the listener.
-  Keep public access to `/v1/funding/` blocked. Do not enable this configuration
-  across an untrusted network. Check the funding offer at `/info` from the
-  container before issuing a test request.
-* Keep `TASKWELL_FUNDING_RELAY` and the service key in place for existing
-  direct requests and other credits. A fresh gateway-only installation can
-  omit the relay and identity. Other credits then support paste only.
-* Recreate the hosted app. Check a small QR deposit and confirm the balance
-  increases by the deposit alone. Assignment payments, change refresh,
-  paste deposits and cash-out retain their existing paths.
+  Do not use this private HTTP connection across an untrusted network.
+  Check both the private and public HTTPS gateway offers before rollout.
+* Keep `TASKWELL_FUNDING_RELAY` and the service key in place until all
+  existing direct requests finish. New requests use the gateway even
+  when the relay remains configured. A fresh gateway-only installation
+  can omit the relay and identity.
+* Recreate the hosted app. Check a small deposit on each mint. Confirm
+  only the selected credit balance increases and a paid assignment
+  returns the expected change. Paste deposits and cash-out are unchanged.
 
 ### Recovering a gateway top-up
 

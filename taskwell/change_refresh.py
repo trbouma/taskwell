@@ -11,26 +11,53 @@ GATEWAY = "https://compute.safebox.dev"
 REFRESH = "/v1/funding/refresh"
 
 
+def identity(credit):
+    return (credit.mint, credit.unit, credit.keyset)
+
+
+def funding_offer(info, credit):
+    """Discovery can confirm a locally pinned credit, never select a replacement."""
+    if not isinstance(info, dict):
+        raise ValueError("Invalid funding discovery")
+    expected = identity(credit)
+    if "funding_credits" in info:
+        offers = info["funding_credits"]
+    elif expected == (MINT, UNIT, KEYSET):
+        offers = [info["funding"]]
+    else:
+        raise ValueError("No funding offer for this credit")
+    if not isinstance(offers, list) or not all(isinstance(o, dict) for o in offers):
+        raise ValueError("Invalid funding catalogue")
+    (offer,) = (
+        o for o in offers
+        if (o.get("mint"), o.get("unit"), o.get("keyset_id")) == expected
+    )
+    if type(offer.get("fee")) is not int or offer["fee"] != 0:
+        raise ValueError("Expected zero-fee funding")
+    return offer
+
+
 class GatewayChange:
     """Keep the SDK's payment, checkpoint and proof-reuse checks intact."""
 
+    approved_credits = frozenset({(MINT, UNIT, KEYSET)})
+
     def _check_route(self):
         p = self.policy
-        self.wire.require((p.gateway, p.mint, p.unit, p.keyset) == (GATEWAY, MINT, UNIT, KEYSET))
+        self.wire.require(p.gateway == GATEWAY and identity(p) in self.approved_credits)
 
     def _prepare(self, state, step, body):
         p, wire = self.policy, self.wire
-        if p.unit != UNIT or p.change != "mint" or state["balance"] <= p.price:
+        if p.change != "mint" or state["balance"] <= p.price:
             return super()._prepare(state, step, body)
 
         try:
             self._check_route()
-            cap = wire.request(GATEWAY, "/info")["funding"]
+            cap = funding_offer(wire.request(GATEWAY, "/info"), p)
             p.check_asset(cap, "keyset_id")
             window = cap["recovery_seconds"]
             wire.require(
                 cap["refresh"] == REFRESH
-                and type(cap["fee"]) is int and cap["fee"] == 0
                 and wire.positive(window) and window <= 86400
                 and wire.positive(cap["max_amount"])
                 and state["balance"] - p.price <= cap["max_amount"]
@@ -54,7 +81,7 @@ class GatewayChange:
 
     def _refresh(self, state, job):
         if "refresh_via" not in job:
-            # Other credits and purchases started before gateway support.
+            # Purchases prepared before gateway support retain their mint route.
             return super()._refresh(state, job)
         self._check_route()
         wire = self.wire

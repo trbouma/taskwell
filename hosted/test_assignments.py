@@ -81,12 +81,15 @@ class Assignments(unittest.TestCase):
                         paid_stub=False,change=dict(max_tender=1000,quote="f"*64))
         if path == "/info":
             self.assertEqual(origin, p.gateway)
-            self.assertEqual(p.unit, A.unit)
-            return dict(funding=dict(mint=p.mint, unit=p.unit, keyset_id=p.keyset,
-                        refresh="/v1/funding/refresh", max_amount=1000,
-                        fee=1 if self.fault=="fee" else 0, recovery_seconds=86400))
+            offers = [dict(mint=c.mint,unit=c.unit,keyset_id=c.keyset,
+                           refresh="/v1/funding/refresh",max_amount=1000,
+                           fee=1 if self.fault=="fee" else 0,recovery_seconds=86400)
+                      for c in fixtures.credits.CREDITS.values()]
+            if self.fault == "missing":
+                return dict(funding=offers[0], funding_credits=offers[:1])
+            return dict(funding=offers[0], funding_credits=offers[::-1])
         if path=="/v1/info":
-            self.assertTrue(p.unit != A.unit or self.fault == "legacy_timeout")
+            self.assertEqual(self.fault, "legacy_timeout")
             self.assertEqual(origin, p.mint)
             return dict(mint_url=p.mint,clear_token_refresh=dict(
                 mode="on",fee=0,path="/v1/token/refresh",recovery_seconds=600))
@@ -95,7 +98,7 @@ class Assignments(unittest.TestCase):
         if status==402:
             return challenge
         if path in ("/v1/token/refresh", "/v1/funding/refresh"):
-            if p.unit == A.unit and self.fault not in ("legacy", "legacy_timeout"):
+            if self.fault not in ("legacy", "legacy_timeout"):
                 self.assertEqual((origin, path), (p.gateway, "/v1/funding/refresh"))
             else:
                 self.assertEqual((origin, path), (p.mint, "/v1/token/refresh"))
@@ -280,6 +283,9 @@ class Assignments(unittest.TestCase):
         self.assertEqual((len(self.calls), len(self.refreshes)), (1, 1))
 
     def test_legacy_checkpoint_keeps_mint_route(self):
+        self.check_legacy_refresh()
+
+    def check_legacy_refresh(self):
         self.fund()
         self.fault = "legacy_timeout"
         with patch.object(assignments.FundedClient, "_prepare",
@@ -291,6 +297,22 @@ class Assignments(unittest.TestCase):
         self.assertEqual(self.wait()["available"], 99)
         self.assertEqual(len(self.calls), 1)
         self.assertEqual(self.refreshes[0], self.refreshes[1])
+
+    def test_pre_upgrade_imagineif_refresh_resumes_directly(self):
+        self.choose("cmu-00edb0f368474cc2")
+        self.check_legacy_refresh()
+
+    def test_satellite_offer_missing_stops_before_payment(self):
+        self.choose("cmu-0026af866936b7f9")
+        self.fund(10)
+        self.fault = "missing"
+        self.start()
+        row = self.wait()
+        self.assertEqual((row["available"], self.calls, self.refreshes), (10, [], []))
+        self.fault = None
+        self.start()
+        self.assertEqual(self.wait()["available"], 9)
+        self.assertEqual(len(self.refreshes), 1)
 
     def test_pending_gateway_refresh(self):
         self.fund()

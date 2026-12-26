@@ -1,4 +1,4 @@
-"""Clear402 funding for one pinned credit. Browser clients see only public QR state."""
+"""Clear402 funding for approved credits. Browser clients see only public QR state."""
 
 import asyncio
 import base64
@@ -11,13 +11,19 @@ from contextlib import closing
 
 import cbor2
 import httpx
-from credits import CREDITS, _decode_token, inspect_token
+from stroma import Entities, Keys
+
+from change_refresh import funding_offer
+from credits import BRAZIL, CLEAR, CREDITS, _decode_token, inspect_token
 from vault import Conflict
 
 # Same Beelink host over its private interface. Never accept an origin from a payment.
 ORIGIN = "http://100.70.55.66:3341"
-(CREDIT,) = (c for c in CREDITS.values() if c.unit == "cmu-008057f10479383f")
-TERMS = {"mint": CREDIT.mint, "unit": CREDIT.unit, "keyset_id": CREDIT.keyset}
+RELAY = "wss://spurline.safebox.dev"
+RECEIVERS = {
+    BRAZIL: "npub146jxggcq8l034yjdsydzuwe4c3n5sc7zpk6msrsh4r9ar4n0flzstw7vl7",
+    CLEAR: "npub1lnlr84f0j4upaxtdcyvjyknpt438d03w5pp2tdhjxzr5anm59llskvcm6c",
+}
 QUOTE = "/v1/funding/quote"
 CLAIM = "/v1/funding/claim"
 
@@ -36,44 +42,49 @@ def check(ok):
         raise ValueError("Unexpected funding response")
 
 
-async def preflight():
+def terms(credit):
+    return {"mint": credit.mint, "unit": credit.unit, "keyset_id": credit.keyset}
+
+
+async def preflight(credit):
     async with httpx.AsyncClient(
         timeout=8, trust_env=False, follow_redirects=False
     ) as client:
-        offer = (
-            (await client.get(ORIGIN + "/info")).raise_for_status().json()["funding"]
-        )
+        info = (await client.get(ORIGIN + "/info")).raise_for_status().json()
+    offer = funding_offer(info, credit)
     expected = dict(
-        TERMS,
+        receiver=RECEIVERS[credit.mint],
+        relay=RELAY,
         quote=QUOTE,
         status=QUOTE + "/{quote}",
         claim=CLAIM,
-        fee=0,
         max_amount=1000,
     )
     check(all(offer.get(k) == v for k, v in expected.items()))
 
 
-def bundle(items):
+def bundle(items, credit):
     """Repackage disjoint proofs without spending them. Keep oversized lists separate."""
     if len(items) == 1:
+        check(inspect_token(items[0]["token"], credit)[0] == items[0]["amount"])
         return items[0]["token"]
     proofs = []
     for item in items:
-        check(inspect_token(item["token"], CREDIT)[0] == item["amount"])
+        check(inspect_token(item["token"], credit)[0] == item["amount"])
         proofs.extend(_decode_token(item["token"])[3])
     body = {
-        "m": CREDIT.mint,
-        "u": CREDIT.unit,
-        "t": [{"i": bytes.fromhex(CREDIT.keyset), "p": proofs}],
+        "m": credit.mint,
+        "u": credit.unit,
+        "t": [{"i": bytes.fromhex(credit.keyset), "p": proofs}],
     }
     token = "cashuB" + base64.urlsafe_b64encode(cbor2.dumps(body)).decode().rstrip("=")
     if len(token) <= 8192 and len(proofs) <= 128:
-        inspect_token(token, CREDIT)
+        inspect_token(token, credit)
         return token
 
 
 async def exchange(data):
+    credit = CREDITS[data["credit"]]
     auth = {"Authorization": "Bearer " + data["secret"]}
     async with httpx.AsyncClient(
         base_url=ORIGIN, timeout=12, trust_env=False, follow_redirects=False
@@ -84,8 +95,8 @@ async def exchange(data):
                 QUOTE,
                 headers={"Idempotency-Key": data["creation"]},
                 json={
-                    "unit": CREDIT.unit,
-                    "keyset_id": CREDIT.keyset,
+                    "unit": credit.unit,
+                    "keyset_id": credit.keyset,
                     "amount": data["amount"],
                     "claim_hash": hashed,
                 },
@@ -109,6 +120,7 @@ async def exchange(data):
 
 
 def validate_quote(data, reply):
+    credit = CREDITS[data["credit"]]
     check(
         type(reply["amount"]) is int
         and reply["amount"] == data["amount"]
@@ -130,11 +142,21 @@ def validate_quote(data, reply):
         )
         check(
             qr["i"] == data["quote"]
-            and qr["u"] == CREDIT.unit
-            and qr["m"] == [CREDIT.mint]
-            and qr["a"] == data["amount"]
+            and qr["u"] == credit.unit
+            and qr["m"] == [credit.mint]
+            and type(qr["a"]) is int and qr["a"] == data["amount"]
+            and qr.get("mp", False) is False
             and qr["s"] is True
         )
+        # Check the actual NUT-18 recipient before showing a payable QR.
+        transport, = qr["t"]
+        check(transport["t"] == "nostr" and ["n", "17"] in transport["g"])
+        try:
+            profile = Entities.decode(transport["a"])
+            receiver = Keys(pub_k=profile["pubkey"]).public_key_bech32()
+        except Exception:
+            raise ValueError("Invalid payment receiver") from None
+        check(profile["relay"] == RELAY and receiver == RECEIVERS[credit.mint])
         data["request"] = code
         return "gw_wait"
     data.pop("request", None)
@@ -148,6 +170,7 @@ def validate_quote(data, reply):
 
 
 def reserve(vault, db, row, data):
+    credit = CREDITS[data["credit"]]
     key = row["balance"]
     state = vault.read_key(db, key)
     if state["pending"] or state.get("assignment") or state.get("funding"):
@@ -156,9 +179,9 @@ def reserve(vault, db, row, data):
     total = sum(i["amount"] for i in items)
     data["claim"] = {"quote": data["quote"]}
     if items and total + data["amount"] <= 1000:
-        old = bundle(items)
+        old = bundle(items, credit)
         if old:
-            check(inspect_token(old, CREDIT)[0] == total)
+            check(inspect_token(old, credit)[0] == total)
             # Persist the exact tender and remove it from spendable funds in one commit.
             data["claim"]["token"] = old
             state.update(tokens=[], funding={"ref": row["ref"], "amount": total})
@@ -167,9 +190,10 @@ def reserve(vault, db, row, data):
 
 
 def deposit(vault, db, row, data, reply):
-    amount, proofs = inspect_token(reply["token"], CREDIT)
+    credit = CREDITS[data["credit"]]
+    amount, proofs = inspect_token(reply["token"], credit)
     old = data["claim"].get("token")
-    previous = inspect_token(old, CREDIT)[0] if old else 0
+    previous = inspect_token(old, credit)[0] if old else 0
     check(
         reply["status"] == "CLAIMED"
         and type(reply["amount"]) is int
@@ -193,10 +217,10 @@ def deposit(vault, db, row, data, reply):
         or sum(i["amount"] for i in state["tokens"]) + amount > 1000
     ):
         # Reuse the existing encrypted queue until the balance has room.
-        return "ready", {"credit": CREDIT.id, "amount": amount, "token": reply["token"]}
-    vault.deposit(db, CREDIT, state["tokens"], reply["token"], amount, proofs)
+        return "ready", {"credit": credit.id, "amount": amount, "token": reply["token"]}
+    vault.deposit(db, credit, state["tokens"], reply["token"], amount, proofs)
     vault.write(db, key, state)
-    return "complete", {"credit": CREDIT.id, "amount": data["amount"]}
+    return "complete", {"credit": credit.id, "amount": data["amount"]}
 
 
 def save(worker, row, data, phase, delay=0, reply=None):
@@ -214,7 +238,7 @@ def save(worker, row, data, phase, delay=0, reply=None):
         elif phase == "deposit":
             phase, data = deposit(worker.vault, db, row, data, reply)
         if phase == "expired":
-            data = {"credit": CREDIT.id, "amount": data["amount"]}
+            data = {"credit": data["credit"], "amount": data["amount"]}
         sealed = worker.seal(row["ref"], row["balance"], data)
         db.execute(
             "UPDATE qr_funding SET state=?, sealed=?, due=? WHERE ref=?",
@@ -224,14 +248,15 @@ def save(worker, row, data, phase, delay=0, reply=None):
 
 async def advance(worker, row):
     data = worker.read(row)
-    check(data["credit"] == CREDIT.id and data["origin"] == ORIGIN)
+    credit = CREDITS[data["credit"]]
+    check(data["origin"] == ORIGIN)
     if row["state"] == "gw_paid":
         return save(worker, row, data, "gw_paid")
     try:
         reply = await exchange(data)
         check(
             reply is not None
-            and all(reply[k] == v for k, v in TERMS.items())
+            and all(reply[k] == v for k, v in terms(credit).items())
             and reply["quote"] == data.get("quote", reply["quote"])
         )
         if "claim" in data:

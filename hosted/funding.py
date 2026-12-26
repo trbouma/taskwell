@@ -103,7 +103,7 @@ async def refresh(credit, token, retry):
 
 class Funding:
     def via_gateway(self, credit):
-        return self.enabled and credit == gateway.CREDIT
+        return self.enabled and CREDITS.get(credit.id) == credit
 
     def __init__(self, vault, identity, *, direct=True, enabled=False):
         self.direct = direct

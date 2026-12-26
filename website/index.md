@@ -37,16 +37,18 @@ Try the garden example here for free, or use Taskwell on your Mac for a real ass
 In **Manage credits**, paste a prepaid token or, when QR funding is enabled,
 select a credit type and amount and choose **Show payment QR**. Scan the
 request with OakGate and approve it once. When the Clear402 Funding Gateway
-is enabled, Clear Brazil receives your Inference Credits and Taskwell claims
-them through Clear402. Adding 100 credits to 75 can leave one saved token
-worth 175. Other credit types can still use Taskwell's own receiver.
-Your wallet stays separate.
+is enabled, the same steps work for Inference Credits, Clear Brazil,
+ImagineIF Credits, Compute Credits, Clear Credits and Satellite Shares.
+Clear402 routes the payment to the selected mint and Taskwell saves the
+returned token in the matching balance. Adding 100 ImagineIF Credits to
+75 can leave one saved token worth 175. Your other balances stay separate.
+
 Choose a model and set an assignment limit. You can do this without
 connecting a wallet or setting up an account with the model provider.
 
 Suppose your token holds ten Inference Credits. At one credit per call,
 the first answer comes back with nine credits in change. Taskwell checks
-and refreshes that change, then saves the new token for your next call.
+and refreshes that change through Clear402, then saves the new token for your next call.
 If the assignment takes three calls, seven credits remain for future work.
 
 ## Who manages the work?

@@ -13,13 +13,14 @@ from threading import BoundedSemaphore
 from credits import CREDITS, SERVICE, inspect_token
 from vault import Conflict, can_cancel
 from vendor.clear402 import protocol
-from change_refresh import GatewayChange
+from change_refresh import GatewayChange, identity
 from vendor.clear402.client import FundedClient as SDKClient, PaymentPending, ReviewRequired
 from vendor.clear402.protocol import Policy, PolicyError
 
 
 class FundedClient(GatewayChange, SDKClient):
     wire = protocol
+    approved_credits = frozenset(identity(c) for c in CREDITS.values())
 
 
 # Discovery can narrow these choices, never authorize another route.

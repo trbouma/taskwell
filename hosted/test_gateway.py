@@ -1,22 +1,22 @@
 """Exercise the hosted QR path with a disposable vault and a simulated Clear402."""
 
 import asyncio
-import base64
 import hashlib
 import json
 import os
 import unittest
 from contextlib import closing
 from unittest.mock import patch
+from types import SimpleNamespace
+from stroma import Keys
 
 import assignments
-import cbor2
 import funding
 import gateway
 import httpx
 import server
 import test_balances as fixture
-from credits import inspect_token
+from credits import CREDITS, inspect_token
 from vault import Conflict, Vault
 
 A, B = fixture.A, fixture.B
@@ -33,24 +33,16 @@ class Gateway(unittest.TestCase):
         self.calls = []
         self.ref = "b" * 32
         self.status = "UNPAID"
-        self.offer = dict(
-            gateway.TERMS,
-            fee=0,
-            max_amount=1000,
-            quote=gateway.QUOTE,
-            status=gateway.QUOTE + "/{quote}",
-            claim=gateway.CLAIM,
-        )
+        self.credit = A
+        self.offers = [dict(gateway.terms(c), receiver=gateway.RECEIVERS[c.mint],
+                            relay=gateway.RELAY, fee=0, max_amount=1000,
+                            quote=gateway.QUOTE, status=gateway.QUOTE + "/{quote}",
+                            claim=gateway.CLAIM) for c in reversed(list(CREDITS.values()))]
+        self.offer = self.offers[-1]
+        self.info = {"funding":self.offer, "funding_credits":self.offers}
         self.result = fixture.token("replacement", amount=2)
         self.fail = None
-        self.qr = (
-            "creqA"
-            + base64.urlsafe_b64encode(
-                cbor2.dumps(
-                    {"i": self.ref, "a": 2, "u": A.unit, "m": [A.mint], "s": True}
-                )
-            ).decode()
-        )
+        self.qr = self.code(A)
         original = httpx.AsyncClient
 
         def client(**kwargs):
@@ -61,6 +53,10 @@ class Gateway(unittest.TestCase):
         mock = patch.object(httpx, "AsyncClient", client)
         mock.start()
         self.addCleanup(mock.stop)
+
+    def code(self, credit, receiver=None):
+        pubkey = Keys(pub_k=receiver or gateway.RECEIVERS[credit.mint]).public_key_hex()
+        return funding.request_code(SimpleNamespace(pubkey=pubkey), credit, 2, self.ref)
 
     def reload(self):
         with patch.dict(
@@ -74,7 +70,7 @@ class Gateway(unittest.TestCase):
         self.assertTrue(str(request.url).startswith(gateway.ORIGIN + "/"))
         path = request.url.path
         if path == "/info":
-            return httpx.Response(200, json={"funding": self.offer})
+            return httpx.Response(200, json=self.info)
         self.calls.append(
             (
                 path,
@@ -89,16 +85,16 @@ class Gateway(unittest.TestCase):
             return httpx.Response(
                 200,
                 json=dict(
-                    gateway.TERMS,
+                    gateway.terms(self.credit),
                     quote=self.ref,
                     status="CLAIMED",
-                    amount=inspect_token(self.result, A)[0],
+                    amount=inspect_token(self.result, self.credit)[0],
                     funded_amount=2,
                     token=self.result,
                 ),
             )
         data = dict(
-            gateway.TERMS,
+            gateway.terms(self.credit),
             amount=2,
             expires=2100000000,
             quote=self.ref,
@@ -230,8 +226,9 @@ class Gateway(unittest.TestCase):
         self.assertEqual(self.balance()["tokens"][0]["amount"], 2)
 
     def test_credit_isolation_and_expiry(self):
-        self.assertEqual(self.post("qr-status", credit=B).json()["state"], "disabled")
-        self.assertEqual(self.post("qr-create", credit=B, amount=2).status_code, 409)
+        self.assertEqual(self.post("qr-status", credit=B).json()["state"], "idle")
+        self.info = {"funding": self.offer}
+        self.assertEqual(self.post("qr-create", credit=B, amount=2).status_code, 503)
         self.offer["unit"] = B.unit
         self.assertEqual(self.post("qr-create", amount=2).status_code, 503)
         self.assertIsNone(self.row())
@@ -262,6 +259,70 @@ class Gateway(unittest.TestCase):
         original = old.status(OWNER, A, 0, 2)
         both = funding.Funding(Vault(), identity, enabled=True)
         self.assertEqual(both.status(OWNER, A)["qr"], original["qr"])
-        self.assertIn("qr", both.status(OWNER, B, 0, 2))
-        self.assertFalse(both.via_gateway(B))
+        self.assertEqual(both.status(OWNER, B, 0, 2)["state"], "preparing")
+        self.assertTrue(both.via_gateway(B))
         self.assertTrue(both.via_gateway(A))
+
+    def test_all_credits_claim_consolidate_and_recover(self):
+        for c in CREDITS.values():
+            with self.subTest(credit=c.name):
+                self.credit = c
+                self.status = "UNPAID"
+                self.ref = c.id[:32]
+                self.qr = self.code(c)
+                self.result = fixture.token("new"+c.id, credit=c, amount=4)
+                old = fixture.token("old"+c.id, credit=c, amount=2)
+                self.assertEqual(self.post("fund", credit=c, token=old).status_code, 200)
+                self.assertEqual(self.post("qr-create", credit=c, version=1, amount=2).json()["state"], "preparing")
+
+                def step():
+                    with closing(self.worker.connect()) as db:
+                        row = db.execute("SELECT * FROM qr_funding WHERE state GLOB 'gw_*'").fetchone()
+                    asyncio.run(gateway.advance(self.worker, row))
+
+                step()
+                self.assertEqual(self.calls[-1][3]["unit"], c.unit)
+                self.assertEqual(self.calls[-1][3]["keyset_id"], c.keyset)
+                self.assertEqual(self.post("qr-status", credit=c).json()["qr"], funding.matrix(self.qr))
+                self.status = "PAID"
+                step()
+                self.fail = 503
+                with self.assertRaises(httpx.HTTPStatusError):
+                    step()
+                self.reload()
+                self.fail = None
+                step()
+                self.assertEqual(self.calls[-1], self.calls[-2])
+                self.assertEqual(self.calls[-1][3], {"quote":self.ref, "token":old})
+                self.assertEqual(self.post("qr-status", credit=c).json()["state"], "complete")
+                with closing(self.worker.connect()) as db:
+                    state = self.worker.vault.read(db, OWNER, c)[1]
+                self.assertEqual(state["tokens"], [{"amount":4, "token":self.result}])
+
+    def test_duplicate_or_untrusted_discovery_stops_before_quote(self):
+        for offers in ([], [self.offer]*2, [dict(self.offer,receiver="wrong")],
+                       [dict(self.offer, relay="wss://wrong.invalid")],
+                       [dict(self.offer, keyset_id=B.keyset)], [dict(self.offer,fee=False)]):
+            self.info["funding_credits"] = offers
+            self.assertEqual(self.post("qr-create", amount=2).status_code,503)
+        self.assertIsNone(self.row())
+        self.assertFalse(self.calls)
+
+    def test_wrong_qr_recipient_hidden(self):
+        self.qr = self.code(A, gateway.RECEIVERS[fixture.credits.CLEAR])
+        self.start()
+        self.step()
+        self.assertEqual(self.row()["state"], "review")
+        self.assertNotIn("qr",self.post("qr-status").json())
+
+    def test_wrong_credit_claim_locks_reservation(self):
+        self.post("fund", token=fixture.token("reserved"))
+        self.start(1)
+        self.status = "PAID"
+        self.step()
+        self.credit = B
+        self.result = fixture.token("wrong",credit=B,amount=4)
+        self.step()
+        self.assertEqual(self.row()["state"], "review")
+        self.assertEqual(self.balance()["funding"]["amount"],2)
+        self.assertFalse(self.balance()["tokens"])

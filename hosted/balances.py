@@ -178,7 +178,7 @@ def install(app, site, session):
                 credit = CREDITS[action["credit"]]
                 if action["op"] == "qr-create":
                     if funding.via_gateway(credit):
-                        await gateway.preflight()
+                        await gateway.preflight(credit)
                     elif relay:
                         await check_mint(credit)
                     else:

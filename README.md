@@ -24,12 +24,12 @@ API key. Keycloak identifies the hosted user. The token pays for inference.
 For example, submit a 10-credit token for a one-credit model call.
 Clear402 returns an answer and a new nine-credit token. Taskwell checks
 the amount and credit identity and keeps the refreshed token for the next
-call. For Clear Brazil Inference Credits, hosted and local Taskwell verify
+call. For purchases with change, hosted and local Taskwell verify
 the Clear402 Funding Gateway offer before paying and send change through
 `POST /v1/funding/refresh` at `compute.safebox.dev`. The gateway sees the
 replacement token. If interrupted, resume with the saved refresh key and
-deadline. Purchases already pending before this update and other credits
-retain their original refresh route. An exact payment leaves
+deadline. Purchases already pending before this update retain their
+original refresh route. An exact payment leaves
 no change. Protect the token like a secret. Anyone with a copy can spend it.
 
 The hosted app keeps tokens and pending purchase details together in an
@@ -47,10 +47,14 @@ refreshes the payment. If interrupted, reopen the same balance to check
 the request before paying again.
 
 The optional [Clear402 Funding Gateway](deploy/hosted-auth.md#clear402-funding-gateway)
-handles Clear Brazil Inference Credit requests. With 75 credits already saved,
-adding 100 normally leaves one encrypted token worth 175. Only the 100 counts
-as new funding. Other credits can still use [direct QR funding](deploy/hosted-auth.md#direct-qr-funding).
-Neither route needs Acorn pairing or camera access in Taskwell.
+handles QR top-ups for all six hosted balances. Clear Brazil supplies
+Inference Credits and Clear Brazil credits. The Beelink Clear mint supplies
+ImagineIF Credits, Compute Credits, Clear Credits and Satellite Shares.
+
+With 75 ImagineIF Credits already saved, adding 100 normally leaves one
+encrypted token worth 175. Only the 100 counts as new funding. Each credit
+type stays separate. Existing [direct QR requests](deploy/hosted-auth.md#direct-qr-funding)
+finish with their original receiver. No Acorn pairing or Taskwell camera access is needed.
 
 ### Hosted working balances · Phase 5A
 
