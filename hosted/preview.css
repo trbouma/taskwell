@@ -45,13 +45,16 @@ header nav { min-width: 0 }
 .library article { margin-top: 1.5rem }
 .library [role=status] { color: #18479e; font-weight: 600 }
 @media (max-width: 800px) { .library { grid-template-columns: 1fr } }
-#qr-image { display: block; width: min(100%, 360px); margin: .5rem auto; image-rendering: pixelated }
-#qr-status { overflow-wrap: anywhere; margin: .75rem auto; text-align: center }
+#qr-feedback { display: grid; justify-items: center }
+#qr-feedback > :is(canvas, .qr-icon) { grid-area: 1 / 1; width: min(100%, 360px); aspect-ratio: 1; margin: .5rem auto }
+#qr-feedback [hidden] { display: none }
+#qr-image { image-rendering: pixelated }
+#qr-status { grid-area: 2 / 1; overflow-wrap: anywhere; margin: .75rem auto; text-align: center }
 #qr-status:empty { display: none }
-.qr-icon { display: grid; place-items: center; width: 5rem; height: 5rem; border-radius: 50%; margin: 1.25rem auto .5rem }
-.qr-icon svg { width: 58%; height: 58% }
-#qr-transit { background: #e6efff; color: #184fc5 }
-#qr-settled { color: white; background: #087744 }
+.qr-icon { display: grid; place-items: center }
+.qr-icon svg { width: 52%; padding: 11%; border-radius: 50% }
+#qr-transit svg { background: #e6efff; color: #184fc5 }
+#qr-settled svg { color: white; background: #087744 }
 #qr-settled:not([hidden]) ~ #qr-status { color: #08643b }
 @media (prefers-reduced-motion: no-preference) {
   #qr-transit svg { animation: qr-transfer 1.8s linear infinite }

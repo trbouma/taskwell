@@ -3,10 +3,16 @@
 window.funding = (() => {
   let active, sequence = 0, timer, expiry;
   const image = () => el("qr-image");
+  function clearCode() {
+    const canvas = image();
+    canvas.hidden = true;
+    // Discard the previous payment request even if the canvas is shown again.
+    canvas.width = canvas.height = 0;
+  }
   function hide() {
     clearTimeout(timer);
     clearTimeout(expiry);
-    image().hidden = true;
+    clearCode();
     el("qr-form").hidden = el("qr-check").hidden = true;
     el("qr-transit").hidden = el("qr-settled").hidden = true;
   }
@@ -23,11 +29,11 @@ window.funding = (() => {
   }
   function show(balance) {
     const key = balance.id + ":" + balance.version;
-    if (active === key) return;
-    active = key;
     el("qr-name").textContent = balance.name;
     el("qr-create").onclick = () => check(balance, true);
     el("qr-check").onclick = () => check(balance);
+    if (active === key) return;
+    active = key;
     check(balance);
   }
   async function check(b, create = false) {
@@ -77,8 +83,10 @@ window.funding = (() => {
           message.textContent = "Last QR top-up received: " + amount + " " + b.name + ".";
           if (latest.version > selected().version) {
             balances[balances.indexOf(selected())] = latest;
+            // Keep the checkmark visible while rendering the credited version.
+            active = latest.id + ":" + latest.version;
             render(b.id, true);
-            return;
+            b = latest;
           }
         }
         if (state !== "complete") {
@@ -94,7 +102,7 @@ window.funding = (() => {
         draw(qr);
         message.textContent = "Open Scan in OakGate and approve " + amountLabel + ". Pay once. Valid for " + remaining + " seconds.";
         expiry = setTimeout(() => {
-          image().hidden = true;
+          clearCode();
           message.textContent = "Checking for payment. Do not pay again.";
         }, remaining * 1000);
       } else if (state === "review") {

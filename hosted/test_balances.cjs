@@ -145,9 +145,9 @@ test("QR funding follows the selected credit, displays a request and refreshes o
   const balance = {name:"Inference Credits",id:"a",available:4,version:3};
   let state = "idle", updated = false;
   const context = {
-    window:{addEventListener(){}}, el, balances:[balance], busy:false, selected:()=>balance,
+    window:{addEventListener(){}}, el, balances:[balance], busy:false, selected:()=>context.balances[0],
     setTimeout(fn,ms){timers.set(ms,fn);return ms},clearTimeout(ms){timers.delete(ms)},
-    render(id,polling){updated=id==="a" && polling},
+    render(id,polling){updated=id==="a" && polling; context.window.funding.show(context.balances[0])},
     async request(body){
       if (!body) return [{...balance,available:14,version:4}];
       calls.push(body.op);
@@ -171,6 +171,7 @@ test("QR funding follows the selected credit, displays a request and refreshes o
   await timers.get(4000)();
   assert.equal(el("qr-image").hidden,true);
   assert.equal(el("qr-transit").hidden,false);
+  assert.equal(el("qr-image").width,0);
   assert.match(el("qr-status").textContent,/in transit/);
   state = "ready";
   await timers.get(4000)();
@@ -182,6 +183,8 @@ test("QR funding follows the selected credit, displays a request and refreshes o
   assert.equal(el("qr-image").hidden,true);
   assert.equal(el("qr-transit").hidden,true);
   assert.equal(el("qr-settled").hidden,false);
+  assert.equal(el("qr-image").width,0);
+  assert.equal(el("qr-form").hidden,false);
   assert.equal(context.balances[0].available,14);
   assert.ok(updated);
   assert.deepEqual(calls,["qr-status","qr-create","qr-status","qr-status","qr-status"]);
@@ -189,6 +192,7 @@ test("QR funding follows the selected credit, displays a request and refreshes o
   // Fast settlement skips both intermediate states between polls.
   await el("qr-create").onclick();
   assert.equal(el("qr-settled").hidden,true);
+  assert.ok(el("qr-image").width > 0);
   const done = timers.get(4000)();
   await tick();
   assert.equal(el("qr-transit").hidden,false);
