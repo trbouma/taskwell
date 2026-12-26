@@ -130,7 +130,7 @@ Two services could offer the same model at different prices. A third
 might accept only credits issued by your university. Open **Rates** in Taskwell
 to compare public offers against a sample of ten Inference Credits.
 Looking up prices is free and keeps your own balance private.
-Inference Credits can pay for Mistral or DeepSeek. DeepSeek also accepts
+Inference Credits can pay for Mistral, Llama or DeepSeek when offered. DeepSeek also accepts
 Clear Brazil credits, and Gemma accepts ImagineIF Credits.
 
 [Explore credit acceptance and rates](milestone-004.md){ .md-button }

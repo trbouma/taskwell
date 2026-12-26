@@ -24,6 +24,10 @@ DEEPSEEK = "numes://deepseek/deepseek-v4.1-flash:free"
 ROUTES = {
     "inference-mistral": ("cmu-008057f10479383f", "openrouter", MISTRAL, 1000, 1),
     "inference-deepseek": ("cmu-008057f10479383f", "numes", DEEPSEEK, 1000, 1),
+    "inference-numes-mistral-24b": ("cmu-008057f10479383f", "numes-btc",
+                                    "numes-btc://mistralai/mistral-small-24b-instruct-2501", 1000, 1),
+    "inference-numes-llama-8b": ("cmu-008057f10479383f", "numes-btc",
+                                 "numes-btc://meta-llama/llama-3.1-8b-instruct", 1000, 1),
     "brazil-deepseek": ("cmu-0021d2d6267eec95", "numes", DEEPSEEK, 1, 1),
     "imagineif-gemma": ("cmu-00edb0f368474cc2", "ollama", "gemma3:1b", 1, 1),
     "imagineif-gemini": ("cmu-00edb0f368474cc2", "openrouter",

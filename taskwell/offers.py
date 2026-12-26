@@ -52,7 +52,19 @@ INFERENCE_DEEPSEEK = Offer(
     DEEPSEEK.provider, DEEPSEEK.model, DEFAULT.credits,
     replace(POLICY, route="inference-deepseek", model=DEEPSEEK.policy.model),
 )
-OFFERS = {o.policy.route: o for o in (DEFAULT, DEEPSEEK, GEMMA, INFERENCE_DEEPSEEK)}
+NUMES_MISTRAL = Offer(
+    "Numes-BTC", "Mistral Small 24B (2501)", DEFAULT.credits,
+    replace(POLICY, route="inference-numes-mistral-24b",
+            model="numes-btc://mistralai/mistral-small-24b-instruct-2501"),
+)
+NUMES_LLAMA = Offer(
+    "Numes-BTC", "Llama 3.1 8B Instruct", DEFAULT.credits,
+    replace(POLICY, route="inference-numes-llama-8b",
+            model="numes-btc://meta-llama/llama-3.1-8b-instruct"),
+)
+OFFERS = {o.policy.route: o for o in (
+    DEFAULT, DEEPSEEK, GEMMA, INFERENCE_DEEPSEEK, NUMES_MISTRAL, NUMES_LLAMA,
+)}
 
 
 def select(route):

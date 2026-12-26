@@ -337,6 +337,23 @@ class Assignments(unittest.TestCase):
         row = self.wait()
         self.assertEqual((row["spent"], row["available"]), (2, 8))
 
+    def test_numes_btc_recovery_with_shared_inference_balance(self):
+        self.fund(10)
+        for spent, route in enumerate(("inference-numes-mistral-24b", "inference-numes-llama-8b"), 1):
+            self.choose(route)
+            self.assertEqual((self.credit, self.p.provider, self.p.price), (A, "numes-btc", 1))
+            for bad in (dict(provider="numes"), dict(price=2), dict(model=assignments.MISTRAL)):
+                self.assertFalse(assignments.approved({**self.row, **bad}))
+            self.fault = "pay"
+            self.assertEqual(self.start(max_tender=1000, price=1).status_code, 200)
+            self.wait("pending")
+            self.fault = None
+            self.assertEqual(self.resume().status_code, 200)
+            row = self.wait()
+            self.assertEqual(self.calls[-2], self.calls[-1])
+            self.assertEqual((row["spent"], row["available"], len(self.refreshes)),
+                             (spent, 10 - spent, spent))
+
     def test_default_mint_unit_purchases(self):
         for route in assignments.ROUTES:
             if not route.startswith("cmu-"):

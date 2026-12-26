@@ -7,10 +7,12 @@ window.assignments = (() => {
     ["openrouter://openai/gpt-4.1-nano", "GPT-4.1 Nano"],
     ["gemma3:1b", "Gemma 3 1B"],
     ["openrouter://mistralai/mistral-small-3.2-24b-instruct", "Mistral Small 3.2"],
+    ["numes-btc://mistralai/mistral-small-24b-instruct-2501", "Mistral Small 24B (2501)"],
+    ["numes-btc://meta-llama/llama-3.1-8b-instruct", "Llama 3.1 8B Instruct"],
     ["numes://deepseek/deepseek-v4.1-flash:free", "DeepSeek V4.1 Flash"]
   ]);
   const modelName = r => modelNames.get(r.model) || r.model;
-  const providerName = r => ({ollama:"Ollama", openrouter:"OpenRouter", numes:"Numes"})[r.provider] || r.provider;
+  const providerName = r => ({ollama:"Ollama", openrouter:"OpenRouter", numes:"Numes", "numes-btc":"Numes (BTC)"})[r.provider] || r.provider;
   const balanceFor = row => balances.find(b => b.id === row.credit);
   const capacity = (b, row) => !b || b.pending || b.assignment || !row.enabled ? 0 :
     row.price === 2 ? Math.min(3, b.pairs || 0) : Math.min(6, row.max_tender ? b.available : b.singles);

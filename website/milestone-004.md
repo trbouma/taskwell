@@ -96,6 +96,11 @@ Numes with **Inference Credits** for one credit per call. You can use
 the same working balance for Mistral on another assignment. Each
 pending purchase stays with the model and credit you originally chose.
 
+When Clear402 offers **Numes (BTC)**, you can also choose Mistral Small
+24B (2501) or Llama 3.1 8B Instruct. BTC describes how Clear402 pays
+Numes. You spend one Inference Credit per call from the same balance,
+with change returned after each purchase.
+
 Create a new balance in the private Taskwell app. Choose **Provider,
 model and credits** in the browser or **Offer** in the terminal.
 
@@ -103,10 +108,12 @@ model and credits** in the browser or **Offer** in the terminal.
 | --- | --- |
 | Mistral Small through OpenRouter | 1–10 Inference Credits from Clear Brazil |
 | DeepSeek Flash through Numes | 1–10 Inference Credits from Clear Brazil |
+| Mistral Small 24B through Numes BTC | 1–10 Inference Credits from Clear Brazil |
+| Llama 3.1 8B through Numes BTC | 1–10 Inference Credits from Clear Brazil |
 | DeepSeek Flash through Numes | Exactly 1 Clear Brazil credit |
 | Gemma 3 through Ollama | Exactly 1 ImagineIF Credit |
 
-All four options cost one credit per call. Both **Inference Credits**
+All six options cost one credit per call. All **Inference Credits**
 options return change. For the two exact-payment options, a three-step
 task takes three separate one-credit tokens. After each
 confirmed step, choose **Top Up**, then **Resume**. If a payment is still

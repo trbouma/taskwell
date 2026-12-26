@@ -49,8 +49,14 @@ the six-credit assignment limit.
 | Gemma 3 via Ollama | Satellite Shares, Compute Credits, Clear Credits, ImagineIF Credits | 1 |
 | Mistral Small via OpenRouter | Inference Credits, Clear Brazil | 1 |
 | DeepSeek V4.1 Flash via Numes | Inference Credits, Clear Brazil | 1 |
+| Mistral Small 24B (2501) via Numes BTC | Inference Credits | 1 |
+| Llama 3.1 8B Instruct via Numes BTC | Inference Credits | 1 |
 | GPT-4.1 Nano via OpenRouter | ImagineIF Credits | 1 |
 | Gemini 2.5 Flash-Lite via OpenRouter | ImagineIF Credits | 2 |
+
+Numes BTC identifies how Clear402 pays the provider. When the gateway
+advertises these routes with change, you can use the same Inference Credit
+balance for either model. Taskwell needs no Numes key or bitcoin balance.
 
 For example, one Satellite Share buys a direct answer from Gemma.
 Gemini allows budgets of 2, 4 or 6 ImagineIF Credits. Each call uses
@@ -149,6 +155,8 @@ additional fee. A task including revisions can spend at most ten.
 | --- | --- | --- | --- |
 | OpenRouter · Mistral Small 3.2 (default) | Inference Credits from Clear Brazil | 1–10 with change | `inference-mistral` |
 | Numes · DeepSeek V4.1 Flash | Inference Credits from Clear Brazil | 1–10 with change | `inference-deepseek` |
+| Numes BTC · Mistral Small 24B (2501) | Inference Credits from Clear Brazil | 1–10 with change | `inference-numes-mistral-24b` |
+| Numes BTC · Llama 3.1 8B Instruct | Inference Credits from Clear Brazil | 1–10 with change | `inference-numes-llama-8b` |
 | Numes · DeepSeek V4.1 Flash | Clear Brazil credits | Exactly 1 per call | `brazil-deepseek` |
 | Ollama · Gemma 3 1B | ImagineIF Credits | Exactly 1 per call | `imagineif-gemma` |
 

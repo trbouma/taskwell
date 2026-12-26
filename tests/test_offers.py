@@ -59,6 +59,16 @@ class Selection(SimulatedGateway, unittest.TestCase):
             raise TimeoutError()
         return self.calls[pid]
 
+    def test_numes_btc_selection(self):
+        from taskwell.offers import NUMES_LLAMA, NUMES_MISTRAL
+        for offer in (NUMES_MISTRAL, NUMES_LLAMA):
+            data = dict(terms(offer), change=dict(max_tender=1000, quote="a"*64))
+            with patch("taskwell.discovery.public_get", return_value=data):
+                self.assertEqual(select(offer.policy.route), offer)
+                data["provider"] = "numes"
+                with self.assertRaises(SystemExit):
+                    select(offer.policy.route)
+
     def add(self):
         with patch("taskwell.__main__.read_token", return_value=credit(self.selected)):
             self.act("top-up", amount=1)
