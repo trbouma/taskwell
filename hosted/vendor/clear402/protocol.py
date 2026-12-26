@@ -12,6 +12,10 @@ from urllib.parse import urlencode, urlsplit
 import cbor2
 
 
+class PurchaseFailure(OSError):
+    """A safe display hint, never evidence that the token can be released."""
+
+
 class PolicyError(ValueError):
     """The request, funding or offer does not match sponsor policy."""
 
@@ -208,6 +212,9 @@ def request(origin, path, *, body=None, headers=None, status=200):
             {"Content-Type": "application/json", **(headers or {})},
         )
         reply = conn.getresponse()
+        failure = reply.getheader("X-Clear402-Failure")
+        if (reply.status, failure) in ((502, "provider_unavailable"), (409, "purchase_cancelled")):
+            raise PurchaseFailure(failure)
         if reply.status in (408, 429) or reply.status >= 500:
             raise OSError("Service unavailable")
         require(reply.status == status)

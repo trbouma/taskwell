@@ -94,6 +94,16 @@ use a neighbourhood association’s credits to plan a repair café.
 introduces read-only rate comparisons. The [visitor overview](website/milestone-004.md) shows what
 eight credits could buy at two different rates.
 
+### If a hosted provider is unavailable
+
+Under **Your assignments**, retry the saved purchase later or choose
+**Cancel and verify release** when offered. Taskwell keeps the funds
+reserved until Clear402 blocks the old retry and checks that the mint
+reports all the proofs unspent. If confirmation is lost, reload and
+retry cancellation. Completed steps remain charged and their drafts
+stay in the cancelled report. Starting again with another model
+requires your approval and a new spending limit.
+
 ## Compare rates without spending
 
 Choose **Rates** in the web or terminal app, or run this command without

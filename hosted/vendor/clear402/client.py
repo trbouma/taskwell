@@ -250,7 +250,12 @@ class FundedClient:
                 return
             require(job["phase"] == "refresh")
             self._refresh(state, job)
+        except protocol.PurchaseFailure as exc:
+            if job["phase"] == "pay":
+                job["failure"] = str(exc)
+            return "pending"
         except (OSError, HTTPException):
+            job.pop("failure", None)
             return "pending"
         except (
             ValueError,

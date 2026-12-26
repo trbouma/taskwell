@@ -4,13 +4,15 @@ from contextlib import closing, contextmanager
 from copy import deepcopy
 from dataclasses import asdict
 import fcntl
+import hashlib
 import json
 import re
 import secrets
 from threading import BoundedSemaphore
 
 from credits import CREDITS, SERVICE, inspect_token
-from vault import Conflict
+from vault import Conflict, can_cancel
+from vendor.clear402 import protocol
 from vendor.clear402.client import FundedClient, PaymentPending, ReviewRequired
 from vendor.clear402.protocol import Policy, PolicyError
 
@@ -219,6 +221,41 @@ class Journal:
             reserve(state, job, policy)
             return False
 
+    def cancel(self, data):
+        # Caller holds the worker lock. Never hold a SQLite transaction over HTTP.
+        with closing(self.vault.connect()) as db:
+            _, state = self.vault.read(db, self.owner, self.credit)
+        job = state.get("assignment")
+        if (state["version"] != data["version"] or state["pending"] or not can_cancel(job)
+                or job["id"] != data["id"]):
+            raise Conflict
+        sdk = job["sdk"]
+        saved, pending = sdk["policy"], sdk["pending"]
+        policy = policy_for(saved["route"], self.credit, tender=saved["max_tender"])
+        if saved != asdict(policy) or pending["body"] != protocol.chat_body(
+                policy, policy.model, job["messages"]):
+            raise Conflict
+        token, key = sdk["token"], pending["key"]
+        quote = pending["headers"]["X-Clear402-Change"]
+        amount, _ = inspect_token(token, self.credit)
+        if amount != job["reserved"] or not all(re.fullmatch("[a-f0-9]{64}", x) for x in (key, quote)):
+            raise Conflict
+        receipt = protocol.request(
+            policy.gateway, "/v1/payments/cancel" + protocol.selector(policy), body={},
+            headers={"X-Cashu": token, "Idempotency-Key": key, "X-Clear402-Change": quote})
+        retry = hashlib.sha256(key.encode()).hexdigest()
+        payment = hashlib.sha256(token.encode()).hexdigest()
+        binding = hashlib.sha256(json.dumps(["cancel-v1", retry, payment, quote]).encode()).hexdigest()
+        if (receipt != dict(status="cancelled", charged=0, binding=binding)
+                or type(receipt["charged"]) is not int):
+            raise Conflict
+        with self.edit() as (_, live):
+            if live != state:
+                raise Conflict
+            live["tokens"].append(dict(token=token, amount=amount))
+            self.finish(live, "cancelled")
+        return {"id": job["id"]}
+
     def run(self):
         try:
             while True:
@@ -273,6 +310,11 @@ def submit(vault, owner, data):
         except BlockingIOError:
             raise Conflict from None
         journal = Journal(vault, owner, credit)
+        if data["op"] == "cancel":
+            result = journal.cancel(data)
+            lock.close()
+            SLOTS.release()
+            return result
         run_id = journal.start(data)
         POOL.submit(worker, journal, lock)
         return {"id":run_id}

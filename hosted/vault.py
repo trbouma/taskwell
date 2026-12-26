@@ -21,6 +21,17 @@ class InvalidToken(Exception):
     pass
 
 
+def can_cancel(job):
+    if not job or job["status"] != "pending":
+        return False
+    sdk = job["sdk"]
+    pending = sdk.get("pending") or {}
+    return (pending.get("phase") == "pay" and pending.get("id") == job["step"]
+            and sdk["balance"] == job["reserved"] > sdk["policy"]["price"]
+            and not sdk["completed"] and sdk["policy"]["change"] == "mint"
+            and "X-Clear402-Change" in pending["headers"])
+
+
 class Vault:
     def __init__(self, initialize=False):
         key = os.environ.get("TASKWELL_BALANCE_KEY", "")
@@ -72,6 +83,11 @@ class Vault:
         visible = None
         if job:
             visible = {k: job[k] for k in ("id", "title", "model", "provider", "cap", "status", "reserved")}
+            visible["can_cancel"] = can_cancel(job)
+            pending = job["sdk"].get("pending") or {}
+            if pending.get("phase") == "pay" and pending.get("failure") in (
+                    "provider_unavailable", "purchase_cancelled"):
+                visible["failure"] = pending["failure"]
             visible["charged"] = len(job["answers"]) * job["sdk"]["policy"]["price"]
         return dict(credit.public(), assignment=visible, reports=state.get("reports", []),
                     pairs=sum(t["amount"] // 2 for t in tokens),

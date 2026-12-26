@@ -53,7 +53,7 @@ async def command(request, site, user, paid=False):
                     raise ValueError
             validate(data)
             allowed.add(op)
-        elif paid and op == "continue":
+        elif paid and op in ("continue", "cancel"):
             fields.add("id")
             if not isinstance(data["id"], str):
                 raise ValueError
@@ -148,7 +148,7 @@ def install(app, site, session):
                     result = await run_in_threadpool(detect_token, action["token"])
                 except Exception:
                     raise InvalidToken from None
-            elif paid and action["op"] in ("assign","continue"):
+            elif paid and action["op"] in ("assign","continue","cancel"):
                 if action["op"] == "assign":
                     rates = await run_in_threadpool(rates_snapshot)
                     matches = [r for r in rates["offers"] if r["enabled"]

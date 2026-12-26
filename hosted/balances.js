@@ -165,7 +165,7 @@ async function act(op) {
       if (b.pending || b.assignment) {
         el("notice").textContent = b.name + (b.pending ?
           " has a pending cash-out. Finish it before topping up." :
-          " is reserved for an assignment. Finish it before topping up.");
+          " is reserved. Check Your assignments to resume or verify cancellation before topping up.");
         return;
       }
       if (b.count >= 100 || b.available + review.amount > 1000) {

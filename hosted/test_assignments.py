@@ -1,5 +1,7 @@
 """Run real SDK state transitions against synthetic Clear402 and mint responses."""
 import base64
+import hashlib
+import json
 import json
 import os
 import threading
@@ -52,6 +54,18 @@ class Assignments(unittest.TestCase):
         p = self.p
         asset = dict(mint=p.mint,unit=p.unit,keyset=p.keyset)
         challenge = "creqA"+base64.urlsafe_b64encode(cbor2.dumps(dict(a=p.price,m=[p.mint],u=p.unit))).decode()
+        if path.startswith("/v1/payments/cancel"):
+            self.assertEqual(path, "/v1/payments/cancel"+protocol.selector(p))
+            self.assertEqual(body, {})
+            self.assertEqual(headers["Idempotency-Key"], self.calls[-1][0])
+            self.assertEqual(headers["X-Cashu"], self.calls[-1][2][7:])
+            if self.fault == "lost_cancel":
+                raise TimeoutError
+            binding = hashlib.sha256(json.dumps([
+                "cancel-v1", hashlib.sha256(headers["Idempotency-Key"].encode()).hexdigest(),
+                hashlib.sha256(headers["X-Cashu"].encode()).hexdigest(),
+                headers["X-Clear402-Change"]]).encode()).hexdigest()
+            return dict(status="cancelled", charged=0, binding="bad" if self.fault=="bad_cancel" else binding)
         if path.startswith("/api/terms"):
             if p.route == p.unit:
                 from urllib.parse import parse_qs, urlsplit
@@ -81,6 +95,8 @@ class Assignments(unittest.TestCase):
         n,_=inspect_token(headers["Authorization"][7:],self.credit)
         key=headers["Idempotency-Key"]
         self.calls.append((key,body,headers["Authorization"]))
+        if self.fault=="busy" and len(self.calls)==2:
+            raise protocol.PurchaseFailure("provider_unavailable")
         if self.fault=="pay":
             raise OSError
         if self.fault=="hold":
@@ -163,6 +179,59 @@ class Assignments(unittest.TestCase):
         self.assertEqual(self.resume().status_code,200)
         self.assertEqual(self.wait()["available"],99)
         self.assertEqual(self.calls[0],self.calls[1])
+
+    def test_cancel_busy_deepseek_retains_plan_and_releases_once(self):
+        self.choose("inference-deepseek")
+        self.fund(89)
+        self.fault = "busy"
+        self.assertEqual(self.start(3,max_tender=1000).status_code, 200)
+        row = self.wait("pending")
+        job = row["assignment"]
+        self.assertTrue(job["can_cancel"])
+        self.assertEqual(job["failure"], "provider_unavailable")
+        self.assertEqual((row["spent"],row["available"],job["reserved"]), (1,0,88))
+        def cancel():
+            return self.post("cancel",row["version"],id=job["id"])
+        self.assertEqual(self.post("cancel",row["version"],id="other").status_code,409)
+        self.assertEqual(self.post("cancel",row["version"],id=job["id"],
+                                   client=self.f.login("other")).status_code,409)
+        self.fault = "lost_cancel"
+        self.assertEqual(cancel().status_code,503)
+        self.fault = "bad_cancel"
+        self.assertEqual(cancel().status_code,409)
+        self.assertEqual(self.get(),row)
+        self.fault = None
+        self.assertEqual(cancel().status_code,200)
+        self.assertEqual(cancel().status_code,409)
+        released = self.get()
+        self.assertEqual((released["spent"],released["available"],released["assignment"]), (1,88,None))
+        report = released["reports"][0]
+        self.assertEqual((report["status"], report["charged"], len(report["answers"])),("cancelled",1,1))
+        self.assertNotIn("cashuB",json.dumps(released))
+        self.assertEqual(len(self.calls),2)
+        self.choose(ROUTE)
+        self.assertEqual(self.start(1,max_tender=1000).status_code,200)
+        self.assertEqual(self.wait()["available"],87)
+
+    def test_cancel_refuses_exact_and_refresh_pending(self):
+        self.fund(1)
+        self.fault = "pay"
+        self.start()
+        row = self.wait("pending")
+        self.assertFalse(row["assignment"]["can_cancel"])
+        self.assertEqual(self.post("cancel",row["version"],id=row["assignment"]["id"]).status_code,409)
+        self.fault = None
+        self.resume()
+        self.wait()
+        self.fund(5,"additional")
+        self.fault = "refresh"
+        self.start()
+        row = self.wait("pending")
+        self.assertFalse(row["assignment"]["can_cancel"])
+        self.assertEqual(self.post("cancel",row["version"],id=row["assignment"]["id"]).status_code,409)
+        self.fault = None
+        self.resume()
+        self.assertEqual(self.wait()["available"],4)
 
     def test_pending_mint_refresh(self):
         self.fund()

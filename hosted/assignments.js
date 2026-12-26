@@ -87,7 +87,7 @@ window.assignments = (() => {
     const active = el("active");
     active.replaceChildren();
     const status = {running:"In progress", interrupted:"Interrupted", pending:"Payment pending",
-      review:"Payment needs review", complete:"Completed", stopped:"Stopped"};
+      review:"Payment needs review", complete:"Completed", stopped:"Stopped", cancelled:"Cancelled"};
     for (const b of balances.filter(b => b.assignment)) {
       const job = b.assignment;
       const article = node("article", "");
@@ -95,7 +95,17 @@ window.assignments = (() => {
       badge.className = "state";
       article.append(badge, node("h3", job.title), describe(job,b),
         node("p", job.reserved + " reserved for this step."));
-      if (["pending","interrupted"].includes(job.status)) {
+      if (job.failure === "provider_unavailable")
+        article.append(node("p","Provider temporarily unavailable. Retry later within the original spending limit."));
+      if (job.failure === "purchase_cancelled")
+        article.append(node("p","The gateway cancelled this purchase. Verify cancellation to release the credits."));
+      if (job.can_cancel) {
+        const cancel = node("button","Cancel and verify release");
+        cancel.className = "secondary";
+        cancel.onclick = () => submitPaid("cancel", b);
+        article.append(cancel);
+      }
+      if (["pending","interrupted"].includes(job.status) && job.failure !== "purchase_cancelled") {
         const resume = node("button","Resume saved purchase");
         resume.onclick = () => submitPaid("continue", b);
         article.append(resume);
@@ -129,6 +139,7 @@ window.assignments = (() => {
       badge.className = r.status === "complete" ? "state complete" : "state";
       title.append(badge, describe(r,b));
       report.append(title, node("p", "Model ID · " + r.model));
+      if (r.status === "cancelled") report.append(node("p","Unused credits released. Completed steps remain charged. Choose a model to start a new assignment."));
       if (r.status === "stopped") report.append(node("p","Stopped before the next payment. Check rates and remaining credits."));
       for (const a of [...r.answers].reverse()) {
         const details = node("details","");
@@ -183,6 +194,11 @@ window.assignments = (() => {
       }
       if (!confirm(data.title + "\n\n" + label(row) + " · " + b.name +
         "\nSpend up to " + data.cap + " credits?\n" + el("risk").textContent)) return;
+    } else if (op === "cancel") {
+      if (!b.assignment?.can_cancel || !confirm("Cancel “" + b.assignment.title +
+        "”? Completed steps stay charged. Release " + b.assignment.reserved +
+        " credits only if Clear402 confirms cancellation and the mint reports them unspent.")) return;
+      data.id = b.assignment.id;
     } else {
       if (!b.assignment || !confirm("Resume “" + b.assignment.title + "” using " + b.name +
         " within its original spending limit?")) return;
@@ -202,7 +218,9 @@ window.assignments = (() => {
     } catch {
       stop();
       el("work").hidden = false;
-      el("workStatus").textContent = "Could not confirm this request. Reload and check saved work before retrying.";
+      el("workStatus").textContent = op === "cancel"
+        ? "Release not confirmed. Reload to check saved work. Recover a settled purchase or retry cancellation before starting again."
+        : "Could not confirm this request. Reload and check saved work before retrying.";
     } finally {
       busy = false;
       controls.forEach(c => c.disabled = false);

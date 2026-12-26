@@ -11,3 +11,7 @@ Hosted default Clear routes use the unit as the local route key. Keep
 protocol.selector for both preflight and paid requests, including retries.
 Default offers require the exact mint and unit and no route ID in terms.
 Named offers retain their original route query and policy serialization.
+
+Hosted protocol and client retain the gateway's provider_unavailable and
+purchase_cancelled hints for display only. The assignment controller
+verifies cancellation separately. Neither hint authorizes a release.
