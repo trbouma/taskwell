@@ -60,11 +60,14 @@ class Vault:
 
     def read(self, db, owner, credit):
         key = self.tag("balance", *owner, credit.id)
+        return key, self.read_key(db, key)
+
+    def read_key(self, db, key):
         row = db.execute("SELECT sealed FROM balances WHERE id=?", (key,)).fetchone()
         if row is None:
-            return key, dict(version=0, tokens=[], pending=None, spent=0)
+            return dict(version=0, tokens=[], pending=None, spent=0)
         raw = row[0]
-        return key, json.loads(self.cipher.decrypt(raw[:12], raw[12:], key))
+        return json.loads(self.cipher.decrypt(raw[:12], raw[12:], key))
 
     def write(self, db, key, state):
         state["version"] += 1
@@ -99,6 +102,16 @@ class Vault:
             db.execute("BEGIN")
             return [self.summary(c, self.read(db, owner, c)[1]) for c in CREDITS.values()]
 
+    def deposit(self, db, credit, items, token, amount, proofs):
+        if len(items) >= 100 or sum(t["amount"] for t in items) + amount > 1000:
+            raise Conflict
+        try:
+            db.executemany("INSERT INTO used VALUES (?)",
+                           [(self.tag("proof", credit.mint, s),) for s in proofs])
+        except sqlite3.IntegrityError:
+            raise Conflict from None
+        items.append(dict(token=token, amount=amount))
+
     def apply(self, owner, command):
         credit = CREDITS[command["credit"]]
         op = command["op"]
@@ -117,14 +130,7 @@ class Vault:
             items = state["tokens"]
             pending = state["pending"]
             if op == "fund" and not pending:
-                if len(items) >= 100 or sum(t["amount"] for t in items) + amount > 1000:
-                    raise Conflict
-                try:
-                    db.executemany("INSERT INTO used VALUES (?)",
-                                   [(self.tag("proof", credit.mint, s),) for s in proofs])
-                except sqlite3.IntegrityError:
-                    raise Conflict from None
-                items.append(dict(token=command["token"], amount=amount))
+                self.deposit(db, credit, items, command["token"], amount, proofs)
             elif op == "withdraw" and items and not pending:
                 state["pending"] = items.pop(0)
             elif op == "resume" and pending:

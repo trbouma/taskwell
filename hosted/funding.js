@@ -1,0 +1,100 @@
+"use strict";
+// Loaded before balances.js. All operations stay with the selected balance.
+window.funding = (() => {
+  let active, sequence = 0, timer, expiry;
+  const image = () => el("qr-image");
+  function hide() {
+    clearTimeout(timer);
+    clearTimeout(expiry);
+    image().hidden = true;
+    el("qr-form").hidden = el("qr-check").hidden = true;
+  }
+  function draw(rows) {
+    const canvas = image(), ctx = canvas.getContext("2d");
+    canvas.width = canvas.height = rows.length * 5;
+    ctx.fillStyle = "white";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = "black";
+    rows.forEach((row, y) => [...row].forEach((bit, x) => {
+      if (bit === "1") ctx.fillRect(x*5, y*5, 5, 5);
+    }));
+    canvas.hidden = false;
+  }
+  function show(balance) {
+    const key = balance.id + ":" + balance.version;
+    if (active === key) return;
+    active = key;
+    el("qr-name").textContent = balance.name;
+    el("qr-create").onclick = () => check(balance, true);
+    el("qr-check").onclick = () => check(balance);
+    check(balance);
+  }
+  async function check(b, create = false) {
+    const message = el("qr-status");
+    const data = {op:create ? "qr-create" : "qr-status", credit:b.id, version:b.version};
+    if (create) {
+      data.amount = Number(el("qr-amount").value);
+      if (!Number.isInteger(data.amount) || data.amount < 1 || data.amount + b.available > 1000) {
+        message.textContent = "Choose a whole amount within the 1,000-credit balance limit.";
+        return;
+      }
+    }
+    const current = ++sequence;
+    clearTimeout(timer);
+    if (create || data.credit !== image().dataset.credit) {
+      hide();
+      message.textContent = create ? "Preparing payment request…" : "";
+    }
+    try {
+      const result = await request(data);
+      if (current !== sequence) return;
+      const {state, amount, qr, remaining} = result;
+      hide();
+      if (["idle","complete","expired"].includes(state)) {
+        if (state === "complete") {
+          const rows = await request();
+          if (sequence !== current) return;
+          const latest = rows.find(row => row.id === b.id);
+          if (busy) {
+            timer = setTimeout(() => check(b), 1000);
+            return;
+          }
+          if (latest.version > selected().version) {
+            balances[balances.indexOf(selected())] = latest;
+            render(b.id, true);
+            return;
+          }
+        }
+        message.textContent = state === "complete" ? "Last QR top-up received: " + amount + " " + b.name + "." :
+          state === "expired" ? "Request expired. If you already paid, check your wallet before trying again." : "";
+        el("qr-form").hidden = !!(b.pending || b.assignment || b.count >= 100 || b.available >= 1000);
+        return;
+      }
+      const amountLabel = amount + " " + b.name;
+      if (state === "waiting" && qr) {
+        image().dataset.credit = b.id;
+        draw(qr);
+        message.textContent = "Open Scan in OakGate and approve " + amountLabel + ". Pay once. Valid for " + remaining + " seconds.";
+        expiry = setTimeout(() => {
+          image().hidden = true;
+          message.textContent = "Checking for payment. Do not pay again.";
+        }, remaining * 1000);
+      } else if (state === "review") {
+        message.textContent = "Payment needs review. Do not pay again. Reference " + result.reference;
+        return;
+      } else {
+        message.textContent = state === "ready" ?
+          "Received " + amountLabel + ". Finish pending work or free balance space to complete the deposit." :
+          "Checking " + amountLabel + ". Do not pay again.";
+      }
+      timer = setTimeout(() => check(b), 4000);
+    } catch {
+      if (current !== sequence) return;
+      hide();
+      message.textContent = "Could not confirm the request. Check payment before trying again.";
+      el("qr-check").hidden = false;
+    }
+  }
+  window.addEventListener("pagehide", () => { ++sequence; hide(); });
+  return {show};
+})();

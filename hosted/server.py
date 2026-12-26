@@ -1,4 +1,6 @@
 """Taskwell's hosted simulation. No access to the local harness or payment journal."""
+import asyncio
+from contextlib import asynccontextmanager
 import base64
 import hashlib
 import html
@@ -80,7 +82,18 @@ def create_app(cache=None, secret=None):
         raise RuntimeError("Taskwell client secret required")
     if cache is None:
         cache = Redis(host="sessions", socket_timeout=2, socket_connect_timeout=2)
-    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    @asynccontextmanager
+    async def lifespan(app):
+        funding = getattr(app.state, "funding", None)
+        worker = asyncio.create_task(funding.run()) if funding else None
+        try:
+            yield
+        finally:
+            if worker:
+                worker.cancel()
+                await asyncio.gather(worker, return_exceptions=True)
+
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     template = (ROOT / "index.html").read_text()
 
     @app.middleware("http")

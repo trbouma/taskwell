@@ -23,7 +23,7 @@ def unique(pairs):
     return result
 
 
-async def command(request, site, user, paid=False):
+async def command(request, site, user, paid=False, funding=False):
     if (request.headers.get("origin") != site or request.headers.get("content-type") != "application/json"
             or not secrets.compare_digest(request.headers.get("x-taskwell-csrf","").encode(),
                                           user["csrf"].encode())):
@@ -42,6 +42,12 @@ async def command(request, site, user, paid=False):
         if op in ("fund","review"):
             fields.add("token")
         allowed = {"review","fund","withdraw","resume","ack"}
+        if funding and op in ("qr-create", "qr-status"):
+            allowed.add(op)
+            if op == "qr-create":
+                fields.add("amount")
+                if type(data["amount"]) is not int or not 1 <= data["amount"] <= 1000:
+                    raise ValueError
         if paid and op == "assign":
             from assignments import validate
             fields.update(("title","cap","route"))
@@ -69,6 +75,27 @@ async def command(request, site, user, paid=False):
 def install(app, site, session):
     vault = Vault()
     template = (ROOT / "balances.html").read_text()
+
+    from identity import Identity
+    identity = Identity(vault)
+    if identity.npub:
+        @app.get("/info")
+        def info():
+            return {"service_identity": identity.public()}
+
+    relay = os.getenv("TASKWELL_FUNDING_RELAY", "").strip()
+    if relay:
+        from funding import Funding, RELAY, check_mint
+        if relay != RELAY:
+            raise RuntimeError("Unsupported Taskwell funding relay")
+        funding = app.state.funding = Funding(vault, identity)
+        template = template.replace("<!--qr-script-->", '<script defer src="/funding.js"></script>')
+
+        @app.get("/funding.js")
+        def funding_script():
+            return FileResponse(ROOT / "funding.js", media_type="text/javascript")
+    else:
+        template = template.split("<!--qr-start-->")[0] + template.split("<!--qr-end-->")[1]
 
     origins, invalid = comparison_origins(os.getenv("TASKWELL_DISCOVERY_ORIGINS", ""))
     template = template.replace("{{compare}}", "yes" if origins or invalid else "no")
@@ -137,12 +164,20 @@ def install(app, site, session):
         if not user:
             raise HTTPException(401)
         owner = (user["iss"], user["sub"])
-        action = await command(request, site, user, paid) if request.method == "POST" else None
+        action = await command(request, site, user, paid, bool(relay)) if request.method == "POST" else None
         if await run_in_threadpool(session, request) != user:
             raise HTTPException(401)
         try:
             if action is None:
                 result = await run_in_threadpool(snapshot, owner)
+            elif relay and action["op"] in ("qr-status", "qr-create"):
+                credit = CREDITS[action["credit"]]
+                if action["op"] == "qr-create":
+                    await check_mint(credit)
+                    if await run_in_threadpool(session, request) != user:
+                        raise HTTPException(401)
+                result = await run_in_threadpool(funding.status, owner, credit,
+                                                 action["version"], action.get("amount"))
             elif action["op"] == "detect":
                 try:
                     result = await run_in_threadpool(detect_token, action["token"])

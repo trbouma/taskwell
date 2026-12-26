@@ -34,7 +34,10 @@ Try the garden example here for free, or use Taskwell on your Mac for a real ass
 
 ## One token can fund several answers
 
-Paste a prepaid token into **Manage credits** and confirm the amount.
+In **Manage credits**, paste a prepaid token or, when QR funding is enabled,
+select a credit type and amount and choose **Show payment QR**. Scan the
+request with OakGate and approve it once. Taskwell receives the credits
+directly and checks them with the mint. Your wallet stays separate.
 Choose a model and set an assignment limit. You can do this without
 connecting a wallet or setting up an account with the model provider.
 

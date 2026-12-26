@@ -130,6 +130,7 @@ function render(id = el("credit").value, polling = false) {
   el("withdraw").textContent = "Cash out " + b.next + " · token 1 of " + b.count;
   if (!polling) el("notice").textContent = b.pending ? "Finish the pending cash-out to top up this balance." : "";
   if (window.assignments) window.assignments.render();
+  window.funding?.show(b);
   compare();
 }
 async function request(data) {

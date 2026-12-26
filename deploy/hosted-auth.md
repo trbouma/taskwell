@@ -151,7 +151,7 @@ credits. Tokens must be unconditional cashuB envelopes up to 8,192 characters
 for a pinned identity in hosted/credits.py. Keep existing identities in the
 registry even after offers disappear.
 
-Funding is an offline format and identity check. It neither authenticates
+Pasting a token uses an offline format and identity check. It neither authenticates
 mint signatures nor detects externally spent proofs. Available is stored
 face value. Pending is a cash-out awaiting acknowledgement. Spent tracks settled assignment calls. A cash-out removes the oldest token
 from available before returning it. If interrupted, reopen **Show pending
@@ -174,6 +174,59 @@ cd hosted
 poetry install --no-root
 poetry run python -m unittest -q
 ```
+
+## Direct QR funding
+
+The optional receiver uses Taskwell's own Mainstay service key and a
+single worker. It requires an existing balance vault and no Clear402
+configuration. Keycloak authenticates the person requesting the deposit.
+The QR contains a single-use NUT-18 request with a random reference and
+an nprofile for the Taskwell service on `wss://spurline.safebox.dev`.
+It contains no account identifier or spendable token. Anyone with the QR
+can pay it. Confirm the destination, denomination and amount in OakGate.
+
+### Provisioning
+
+1. Keep `TASKWELL_FUNDING_RELAY` empty. Check for pending work, back up
+   the current SQLite vault and preserve its encryption key. Build the
+   hosted image with the authentication and balances overlays enabled.
+2. Run `docker compose run --rm --no-deps app python identity.py init`
+   **once** against the existing vault. It creates a mode-0600
+   `service.nsec` beside the database and pins the npub in a separate
+   table. Never reinitialize the vault. Protect a backup of the service
+   key separately. Restore the same file on migration. Missing or changed
+   keys for a bound vault stop startup. Inspect the public identity with
+   `docker compose run --rm --no-deps app python identity.py info`.
+3. Ensure OakGate permits the Spurline relay. Set
+   `TASKWELL_FUNDING_RELAY=wss://spurline.safebox.dev` in the private
+   environment and recreate the app. This adds the `qr_funding` table
+   and its unique active-request index. Verify the npub and FIPS address
+   at `/info`. The service is uncommissioned. No operator attestation is
+   implied. Check the public identity before accepting funds.
+4. Keep one app process. The worker queries the relay only for outstanding
+   requests. A QR is displayed for five minutes with two additional minutes
+   for delivery. The time limit is local. Never pay a saved or expired QR.
+   Only one payment is credited per reference. Late or additional payments
+   need operator reconciliation. Do not retry a payment blindly.
+
+### Recovery
+
+The worker verifies the encrypted NIP-17 message and matches the request,
+mint, keyset, unit and exact amount. Only a configured zero-fee Clear mint
+with refresh enabled can be used. The encrypted journal records the token
+and mint retry key before exchange. A lost response retries the identical
+request within the mint's 24-hour recovery window. Keep the worker online.
+An unresolved refresh moves to review before the window closes. Investigate
+promptly and preserve the journal. Do not regenerate a retry key.
+
+A refreshed token waits in encrypted storage during an assignment, pending
+cash-out or capacity conflict. Once there is space, the worker updates the
+balance, proof index and receipt atomically. A completed request retains
+its reference and encrypted amount without an extra token copy. Check
+`SELECT state, COUNT(*) FROM qr_funding GROUP BY state;` before maintenance.
+Drain outstanding requests before disabling the relay or rolling back.
+Retain the database, service key and balance key. Clearing the relay setting
+pauses collection and recovery while leaving paste funding available.
 
 ## Hosted funded assignments (Phase 5B)
 

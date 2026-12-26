@@ -5,6 +5,9 @@
 !assets/taskwell-logo.svg
 !website/assets/allowance.js
 !hosted/server.py
+!hosted/identity.py
+!hosted/funding.py
+!hosted/funding.js
 !hosted/requirements.txt
 
 !hosted/balances.py

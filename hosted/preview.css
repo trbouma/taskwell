@@ -45,6 +45,8 @@ header nav { min-width: 0 }
 .library article { margin-top: 1.5rem }
 .library [role=status] { color: #18479e; font-weight: 600 }
 @media (max-width: 800px) { .library { grid-template-columns: 1fr } }
+#qr-image { display: block; width: min(100%, 360px); margin: .5rem auto; image-rendering: pixelated }
+#qr-status { overflow-wrap: anywhere }
 .funds .intro { grid-column: 1 / -1 }
 .funds .intro p { max-width: 75ch }
 .funds .secondary { background: #eef3ff; color: #18479e }

@@ -32,6 +32,19 @@ encrypted SQLite vault. The saved request lets Taskwell resume an interrupted
 payment without starting another purchase. The local harness uses its own
 private storage.
 
+### Top up by QR with OakGate
+
+When [direct QR funding](deploy/hosted-auth.md#direct-qr-funding) is enabled,
+open **Manage credits**, select the credit balance, enter an amount and
+choose **Show payment QR**. Use **Scan** in OakGate, check the mint and
+amount, then approve once. Taskwell shows the new balance after the mint
+refreshes the payment. If interrupted, reopen the same balance to check
+the request before paying again.
+
+Taskwell uses its own service npub and an encrypted inbox on Spurline.
+No Acorn pairing or camera permission is required. Clear402 is involved
+only when the harness buys inference.
+
 ### Hosted working balances · Phase 5A
 
 With the [optional balance service](deploy/hosted-auth.md#hosted-working-balances-phase-5a)

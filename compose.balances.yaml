@@ -3,6 +3,7 @@ services:
     environment:
       TASKWELL_ASSIGNMENTS: ${TASKWELL_ASSIGNMENTS:-false}
       TASKWELL_DISCOVERY_ORIGINS: "${TASKWELL_DISCOVERY_ORIGINS:-}"
+      TASKWELL_FUNDING_RELAY: "${TASKWELL_FUNDING_RELAY:-}"
       TASKWELL_BALANCES: "true"
       TASKWELL_BALANCE_KEY: ${TASKWELL_BALANCE_KEY:?Set the independent balance key}
     volumes:

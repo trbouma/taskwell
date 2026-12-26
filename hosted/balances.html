@@ -7,6 +7,7 @@
   <title>{{title}} · Taskwell</title>
   <link rel="stylesheet" href="/preview.css">
   <!--paid-script-->
+  <!--qr-script-->
   <script defer src="/balances.js"></script>
 </head>
 <body>
@@ -56,6 +57,20 @@
       <details><summary>Credit identity</summary><p id="identity"></p></details>
       <p>Amounts are face value. Taskwell checks the token format and credit identity. Only the mint can confirm redemption.</p>
       <div id="reserved" role="status" hidden></div>
+      <!--qr-start-->
+      <div id="topup">
+        <h3>Top up with OakGate</h3>
+        <div id="qr-form" hidden>
+          <label>Amount in <span id="qr-name"></span>
+            <input type="number" inputmode="numeric" min="1" max="1000" step="1" id="qr-amount" value="10">
+          </label>
+          <button type="button" id="qr-create">Show payment QR</button>
+        </div>
+        <p id="qr-status" role="status"></p>
+        <canvas id="qr-image" hidden aria-label="Clear payment request for OakGate"></canvas>
+        <button type="button" id="qr-check" class="secondary" hidden>Check payment</button>
+      </div>
+      <!--qr-end-->
       <div id="deposit">
         <h3>Top up any balance</h3>
         <p>Paste a fresh cashuB token for a supported credit. Taskwell checks it on the server and shows the matching balance before you confirm.</p>

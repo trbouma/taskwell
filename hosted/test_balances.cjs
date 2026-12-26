@@ -137,3 +137,39 @@ test("workspace lists all balances and binds resume and new work independently",
   assert.deepEqual(actions[1],{op:"assign", credit:"b", version:7, route:"gemma",
     title:"Draft a menu", cap:3, price:1, max_tender:1000});
 });
+
+test("QR funding follows the selected credit, displays a request and refreshes only on receipt", async () => {
+  const js = require("node:fs").readFileSync(__dirname + "/funding.js","utf8");
+  const elements = {}, calls = [], timers = new Map();
+  const el = id => elements[id] ??= {dataset:{},getContext:()=>({fillRect(){}})};
+  const balance = {name:"Inference Credits",id:"a",available:4,version:3};
+  let received = false, updated = false;
+  const context = {
+    window:{addEventListener(){}}, el, balances:[balance], busy:false, selected:()=>balance,
+    setTimeout(fn,ms){timers.set(ms,fn);return ms},clearTimeout(ms){timers.delete(ms)},
+    render(id,polling){updated=id==="a" && polling},
+    async request(body){
+      if (!body) return [{...balance,available:14,version:4}];
+      calls.push(body.op);
+      assert.equal(body.credit,"a");
+      if (received) return {state:"complete",amount:10};
+      if (body.op==="qr-status") return {state:"idle"};
+      assert.equal(body.amount,10);
+      return {state:"waiting",amount:10,remaining:300,qr:["01","10"]};
+    }
+  };
+  vm.runInNewContext(js,context);
+  context.window.funding.show(balance);
+  await tick();
+  el("qr-amount").value="10";
+  await el("qr-create").onclick();
+  assert.equal(el("qr-image").hidden,false);
+  assert.match(el("qr-status").textContent,/10 Inference Credits/);
+  assert.equal(balance.available,4);
+  received=true;
+  await timers.get(4000)();
+  assert.equal(el("qr-image").hidden,true);
+  assert.equal(context.balances[0].available,14);
+  assert.ok(updated);
+  assert.deepEqual(calls,["qr-status","qr-create","qr-status"]);
+});
