@@ -51,6 +51,17 @@ credits. Call counts assume suitable denominations and zero fees. The
 adapter never opens a journal or sends a balance, assignment or token.
 Switching a funded balance and spending sats remain future work.
 
+### Hosted comparison across gateways
+
+Hosted discovery keeps its primary gateway and optionally adds four
+operator-configured origins. Each comparison reconciles model and terms
+responses from the same origin and matches the exact mint, unit and
+keyset against the hosted credit registry. The comparison endpoint omits
+route identifiers and change quotes. The UI keeps those rows separate
+from assignment choices. Identical route names across gateways never
+authorize spending. An additional gateway outage cannot block the
+primary rates request. See [deployment settings](https://github.com/trbouma/taskwell/blob/main/deploy/hosted-auth.md#additional-comparison-gateways).
+
 ### Phase 2 in Taskwell
 
 The private browser app, terminal and CLI share three approved offers in

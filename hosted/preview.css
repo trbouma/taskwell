@@ -58,6 +58,7 @@ header nav { min-width: 0 }
 .funds #identity { white-space: pre-line; font-size: .86rem }
 .funds #totals { display: flex; flex-wrap: wrap; gap: 1.2rem; margin: 1rem 0 }
 .funds #totals b { display: block; font-size: 1.55rem }
+.funds #rates { overflow-wrap: anywhere }
 .funds article { padding: 1rem; background: #f6f8fc; border-radius: .65rem; margin: .75rem 0 }
 .funds article p { margin: .25rem 0 }
 .funds textarea { font: .85rem monospace }

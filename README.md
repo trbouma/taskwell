@@ -114,6 +114,20 @@ Taskwell compares the mint, unit and full keyset and shows the upstream
 provider separately from the service. Cashu sats and Lightning are
 display-only. Discovery origins never grant permission to spend.
 
+### Compare independent gateways in hosted Taskwell
+
+Open **Work Assignments → Compare rates**. Start with a credit to see
+models or select a model to compare its rates by credit. Each result shows
+the gateway URL, upstream provider, per-call price and change terms.
+Taskwell groups identical model IDs and sorts prices within the same
+credit. Different credits have no implied exchange rate.
+
+Hosted deployments always retain `https://compute.safebox.dev` for new
+assignments and recovery. An operator can add up to four comparison
+gateways via [hosted configuration](deploy/hosted-auth.md#additional-comparison-gateways).
+Only recognized Clear credits appear. Additional gateways are read-only
+even if a route matches an approved assignment exactly.
+
 ## Choose an offer before funding
 
 Choose **Provider, model and credits** on the new balance form or **Offer**

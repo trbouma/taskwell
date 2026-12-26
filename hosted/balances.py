@@ -1,4 +1,5 @@
 """Hosted balance boundary. Identity is exclusively the current Taskwell session."""
+import asyncio
 import html
 import json
 import os
@@ -9,7 +10,7 @@ from fastapi import HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
-from credits import CREDITS, catalogue, detect_token
+from credits import CREDITS, catalogue, comparison, comparison_origins, detect_token
 from vault import Conflict, InvalidToken, Vault
 
 ROOT = Path(__file__).parent
@@ -69,6 +70,9 @@ def install(app, site, session):
     vault = Vault()
     template = (ROOT / "balances.html").read_text()
 
+    origins, invalid = comparison_origins(os.getenv("TASKWELL_DISCOVERY_ORIGINS", ""))
+    template = template.replace("{{compare}}", "yes" if origins or invalid else "no")
+
     paid = os.getenv("TASKWELL_ASSIGNMENTS", "").lower() == "true"
     template = template.replace("{{title}}", "Work Assignments" if paid else "Working balances")
     if not paid:
@@ -110,6 +114,13 @@ def install(app, site, session):
         account = user.get("username") or user["name"]
         return HTMLResponse(template.replace("{{csrf}}", html.escape(user["csrf"]))
                             .replace("{{account}}", html.escape(account)))
+
+    @app.get("/balances/comparisons")
+    async def comparisons(request: Request):
+        if not await run_in_threadpool(session, request):
+            raise HTTPException(401)
+        services = await asyncio.gather(*(comparison(origin) for origin in origins))
+        return dict(services=services, invalid=invalid)
 
     @app.get("/balances/rates")
     def rates(request: Request):

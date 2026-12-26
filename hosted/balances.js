@@ -3,7 +3,12 @@ const el = id => document.getElementById(id);
 const csrf = document.querySelector('meta[name="taskwell-csrf"]').content;
 let balances = [], snapshot, busy = false;
 const selected = () => balances.find(b => b.id === el("credit").value);
-const modelId = r => JSON.stringify([r.provider, r.model]);
+// Keep comparison offers out of snapshot, the assignment picker's only source.
+let alternatives = [];
+function comparisonRows() {
+  const primary = (snapshot?.offers || []).map(r => ({...r, service:snapshot.service}));
+  return primary.concat(alternatives);
+}
 const label = r => r.provider + " · " + r.model;
 function node(tag, text) {
   const n = document.createElement(tag);
@@ -23,18 +28,22 @@ function compare() {
   el("modelPicker").hidden = !byModel;
   const list = el("offers");
   list.replaceChildren();
-  if (!snapshot || !selected()) return;
-  const rows = snapshot.offers.filter(r => byModel ?
-    modelId(r) === el("model").value : r.credit === selected().id);
-  if (!byModel) list.append(node("strong", selected().name));
+  if (!selected() || (!snapshot && !alternatives.length)) return;
+  const rows = comparisonRows().filter(r => byModel ?
+    r.model === el("model").value : r.credit === selected().id);
+  // Compare prices only within one credit identity.
+  rows.sort((a,b) => a.credit.localeCompare(b.credit) ||
+    (byModel ? 0 : a.model.localeCompare(b.model)) || a.price - b.price);
+  list.append(node("strong", byModel ? el("model").value : selected().name));
   if (!rows.length) list.append(node("p", "No matching published rates."));
   for (const r of rows) {
     const b = balances.find(c => c.id === r.credit);
     const card = node("article", "");
     const terms = r.max_tender ? "Returns change · maximum payment " + r.max_tender : "Exact payment";
-    card.append(node("strong", byModel ? b.name : label(r)),
+    card.append(node("strong", byModel ? b.name + " · " + r.provider : label(r)),
+      node("p", r.service + (r.external ? " · Comparison only" : "")),
       node("p", r.price + (r.price === 1 ? " credit" : " credits") + " per call · " + terms),
-      node("p", b.available + " available · up to " + (r.price === 2 && r.enabled ? b.pairs : Math.floor(b.available / r.price)) + " calls"));
+      node("p", b.available + " available · up to " + (!r.external && r.price === 2 && r.enabled ? b.pairs : Math.floor(b.available / r.price)) + " calls"));
     if (byModel) {
       const open = node("button", "View " + b.name);
       open.className = "secondary";
@@ -47,31 +56,58 @@ function compare() {
       };
       card.append(open);
     }
-    if (window.assignments) window.assignments.offer(card, b, r);
+    if (!r.external && window.assignments) window.assignments.offer(card, b, r);
     list.append(card);
   }
 }
+function updateModels(previous) {
+  const models = new Set(comparisonRows().map(r => r.model));
+  el("model").replaceChildren(...Array.from(models, name => new Option(name, name)));
+  if (models.has(previous)) el("model").value = previous;
+  compare();
+}
+
+async function loadComparisons() {
+  const status = el("comparisons");
+  status.textContent = "Checking other gateways…";
+  try {
+    const response = await fetch("/balances/comparisons");
+    if (!response.ok) throw Error();
+    const {services, invalid} = await response.json();
+    alternatives = services.flatMap(s => s.offers.map(r => ({...r, service:s.service, external:true})));
+    status.replaceChildren();
+    for (const s of services) {
+      const info = s.unavailable ? "Unavailable" : s.offers.length ?
+        s.checked + " · Comparison only" : "No matching Clear offers";
+      status.append(node("p", s.service + " · " + info));
+    }
+    if (invalid) status.append(node("p", "Some gateway settings were skipped."));
+  } catch {
+    status.textContent = "Additional gateway rates unavailable.";
+  }
+}
+
 async function refresh() {
   el("refresh").disabled = true;
+  const previous = el("model").value;
   el("snapshot").textContent = "Checking Clear402…";
   snapshot = null;
+  alternatives = [];
   compare();
+  const previousSelection = () => el("model").value || previous;
+  const extra = el("comparisons").dataset?.enabled === "yes"
+    ? loadComparisons().then(() => updateModels(previousSelection())) : null;
   try {
     const response = await fetch("/balances/rates");
     if (!response.ok) throw Error();
     snapshot = await response.json();
-    const previous = el("model").value;
-    const models = new Map(snapshot.offers.map(r => [modelId(r), label(r)]));
-    el("model").replaceChildren(...[...models].map(([id, name]) => new Option(name, id)));
-    if (models.has(previous)) el("model").value = previous;
     el("snapshot").textContent = snapshot.service + " · " + snapshot.checked;
   } catch {
-    el("model").replaceChildren();
-    el("snapshot").textContent = "Rates unavailable. You can still manage your credits.";
-  } finally {
-    el("refresh").disabled = false;
-    compare();
+    el("snapshot").textContent = "Primary rates unavailable. You can still manage your credits.";
   }
+  updateModels(previousSelection());
+  await extra;
+  el("refresh").disabled = false;
 }
 function render(id = el("credit").value, polling = false) {
   if (!polling) clearFields();

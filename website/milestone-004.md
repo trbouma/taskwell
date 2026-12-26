@@ -10,7 +10,14 @@ Credits.** You want a volunteer schedule and a short invitation for a
 repair café. Which AI service will accept your credits, and how far will
 they go?
 
-Open **Rates** in the Taskwell web or terminal app to try a comparison.
+In hosted Taskwell, open **Work Assignments → Compare rates**. When
+the operator has added other gateways, you can compare the same model
+across services. Each card names the gateway and the model provider
+behind it. **Comparison only** means you can see a price but cannot
+send work or funds there. If a gateway goes offline, you can still
+see the others. Taskwell sends no balance or assignment to compare prices.
+
+Open **Rates** in the local web or terminal app to try a comparison.
 It uses ten sample Clear Brazil Inference Credits. At one credit per call,
 that could buy ten answers. A single assignment can take several calls.
 

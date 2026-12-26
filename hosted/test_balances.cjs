@@ -5,6 +5,45 @@ const vm = require("node:vm");
 const script = require("node:fs").readFileSync(__dirname + "/balances.js", "utf8");
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
+test("compare by credit and model without adding remote offers to paid choices", async () => {
+  const elements = {}, offered = [];
+  function element() {
+    return {value:"", children:[], dataset:{}, append(...items){this.children.push(...items)},
+      prepend(){}, replaceChildren(...items){this.children=items}};
+  }
+  const el = id => elements[id] ??= element();
+  el("comparisons").dataset.enabled = "yes";
+  el("credit").value = "a";
+  const row = {credit:"a", price:2, route:"same", enabled:true, model:"shared",provider:"test"};
+  const context = vm.createContext({
+    window:{addEventListener(){},assignments:{choices(){},render(){},offer(card,b,r){offered.push(r)}}},
+    Option:function(text,value){this.value=value},
+    document:{getElementById:el,createElement:element,querySelector:()=>({content:"csrf"}),querySelectorAll:()=>[]},
+    async fetch(url) {
+      const data = {
+        "/balances/data":[{id:"a",name:"A",available:10},{id:"b",name:"B",available:5}],
+        "/balances/rates":{offers:[row],service:"primary",checked:"today"},
+        "/balances/comparisons":{services:[{service:"other",checked:"today",
+          offers:[{...row,price:1},{...row,credit:"b"}]}]}
+      };
+      return {ok:true,json:()=>data[url]};
+    }
+  });
+  vm.runInContext(script,context);
+  await tick();
+  assert.equal(el("offers").children.length,3);
+  assert.match(el("offers").children[1].children[1].textContent,/other.*Comparison only/);
+  el("model").value="shared";
+  el("direction").value="model";
+  el("direction").onchange();
+  assert.equal(el("offers").children[0].textContent,"shared");
+  assert.equal(el("offers").children.length,4);
+  assert.match(el("offers").children.at(-1).children[3].textContent,/up to 2 calls/);
+  assert.equal(el("model").children.length,1);
+  assert.ok(offered.length && offered.every(r=>r.service==="primary"));
+  assert.equal(vm.runInContext("snapshot.offers.length",context),1);
+});
+
 async function page(approve, overrides = {}) {
   const elements = {}, calls = [], prompts = [];
   const element = () => ({value:"", append(){}, prepend(){}, replaceChildren(){}});

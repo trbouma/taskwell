@@ -84,8 +84,9 @@
       <option value="credit">Credit → models</option>
       <option value="model">Model → credits</option>
     </select></label>
-    <div id="modelPicker" hidden><label>Provider and model<select id="model"></select></label></div>
+    <div id="modelPicker" hidden><label>Model<select id="model"></select></label></div>
     <p id="snapshot" role="status"></p>
+    <div id="comparisons" data-enabled="{{compare}}" role="status"></div>
     <div id="offers"></div>
     <p class="note">Estimates use face value divided by price. Exact payment may require splitting tokens. Prices can change.</p>
     <button id="refresh" class="secondary">Refresh rates</button>

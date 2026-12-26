@@ -1,5 +1,7 @@
 """Synthetic proof envelopes only. No network, wallet or production keys."""
+import asyncio
 import base64
+import httpx
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
@@ -64,7 +66,7 @@ class Balances(unittest.TestCase):
             self.assertEqual(disabled.get("/balances/data").status_code,404)
         guest = self.login(None)
         self.assertEqual(guest.get("/balances").status_code,303)
-        for path in ("/balances/data","/balances/rates"):
+        for path in ("/balances/data","/balances/rates","/balances/comparisons"):
             self.assertEqual(guest.get(path).status_code,401)
         self.assertEqual(self.post("withdraw",client=guest).status_code,401)
         self.assertIn("Working balances",self.client.get("/").text)
@@ -173,6 +175,68 @@ class Balances(unittest.TestCase):
             db.execute("UPDATE balances SET sealed=randomblob(60)")
         self.assertEqual(self.client.get("/balances/data").status_code,503)
         self.assertEqual(self.post("fund",1,token=token("other")).status_code,503)
+
+    def test_comparison_transport(self):
+        seen = []
+        def handle(request):
+            seen.append(request)
+            return httpx.Response(302, headers={"Location":"https://redirect.test/"})
+        client = httpx.AsyncClient
+        def local(**kwargs):
+            self.assertFalse(kwargs["trust_env"])
+            self.assertFalse(kwargs["follow_redirects"])
+            return client(transport=httpx.MockTransport(handle), **kwargs)
+        with patch("credits.httpx.AsyncClient", side_effect=local):
+            result = asyncio.run(credits.comparison("https://one.test"))
+        self.assertTrue(result["unavailable"])
+        request, = seen
+        self.assertEqual((request.method,str(request.url)),("GET","https://one.test/v1/models"))
+        self.assertFalse({"authorization","cookie","x-cashu"} & set(request.headers))
+
+    def test_comparison_configuration(self):
+        setting = ("HTTPS://ONE.test:443/,https://one.test,https://two.test:8443,"
+                   "http://unsafe.test,https://user:pass@bad.test,https://bad.test/path,"
+                   "https://bad.test:0,https://bad.test?query,https://bad.test:99999,"
+                   "https://three.test,https://four.test,https://five.test," + credits.SERVICE)
+        self.assertEqual(credits.comparison_origins(setting), ([
+            "https://one.test", "https://two.test:8443", "https://three.test", "https://four.test"], True))
+        self.assertEqual(credits.comparison_origins(credits.SERVICE + "/"), ([], False))
+
+    def test_independent_gateways_never_enable_a_purchase(self):
+        origins = "https://one.test,https://two.test,https://offline.test,https://user:secret@bad.test"
+        calls = []
+        async def public(origin, path):
+            calls.append((origin,path))
+            if "offline" in origin:
+                raise TimeoutError
+            row = dict(model="shared", provider="test", paid_stub=False, route_id="inference-mistral",
+                       mint=A.mint, unit=A.unit, keyset=A.keyset, price=1 if "one" in origin else 2,
+                       enabled=True, change=dict(quote="a"*64, max_tender=1000))
+            wrong = dict(row, route_id="wrong", keyset=B.keyset, friendly_name=A.name)
+            stale = dict(row, route_id="stale")
+            if path == "/v1/models":
+                return dict(object="list", data=[dict(id="shared",clear402=[row,wrong,stale])])
+            self.assertEqual(path, "/api/terms")
+            return dict(preview=False, routes=[row,wrong,dict(stale,price=4)])
+
+        with patch.dict(os.environ, TASKWELL_DISCOVERY_ORIGINS=origins, TASKWELL_ASSIGNMENTS="true"):
+            self.app = server.create_app(self.cache, "test")
+            client = self.login()
+        with patch("credits.comparison_get", side_effect=public), patch("credits.fetch",side_effect=OSError):
+            self.assertIn('data-enabled="yes"',client.get("/balances").text)
+            result = client.get("/balances/comparisons?url=https://ignored.test").json()
+            self.assertTrue(result["invalid"])
+            self.assertNotIn("secret", str(result))
+            first, second, down = result["services"]
+            self.assertTrue(down["unavailable"])
+            for service, price in [(first,1),(second,2)]:
+                self.assertEqual(service["offers"], [dict(provider="test", model="shared",
+                    credit=A.id, price=price, max_tender=1000)])
+            self.assertEqual(first["service"],"https://one.test")
+            self.assertEqual(second["service"],"https://two.test")
+            self.assertEqual(len(calls),5)
+            self.assertEqual(client.get("/balances/rates").status_code,503)
+            self.assertEqual(len(calls),5)
 
     def test_discovery_both_directions_and_outage(self):
         def offer(c,route,model):

@@ -297,3 +297,31 @@ Acorn synchronization occurs.
   to false and recreate only the app on this revision. Reserved tokens
   remain locked. Re-enable this version to resume. Avoid downgrading to
   Phase 5A while any assignment exists, since that code has no job guard.
+
+
+## Additional comparison gateways
+
+With the balances overlay active, optionally set this variable in the
+deployment environment. Replace these examples with trusted Clear402
+origins reachable from the Taskwell container.
+
+```dotenv
+TASKWELL_DISCOVERY_ORIGINS=https://alpha.example,https://beta.example:8443
+```
+
+Leave it empty for the primary gateway alone. The hosted app adds up to
+four unique HTTPS origins to the primary, ignoring duplicates and warning
+about invalid or excess entries. Use bare origins without credentials,
+paths, queries or fragments. Use only endpoints whose public rates and
+hostnames can be shown to every signed-in user. Run the usual Compose
+refresh without reinitializing the vault.
+
+Open **Compare rates** and refresh. Each additional gateway receives
+only public GETs for `/v1/models` and `/api/terms`. Taskwell compares them
+against each other and the installed credit identities. Missing or stale
+terms, unsupported assets and unrecognized credits yield no matching
+offer. A failed gateway is flagged separately. The authenticated
+`/balances/comparisons` endpoint accepts no user-selected destinations.
+Removing the setting and recreating the app turns off extra discovery.
+Neither enabling nor disabling comparisons changes payment policy,
+balances, assignment history or recovery.

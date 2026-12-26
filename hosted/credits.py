@@ -1,4 +1,5 @@
 """Approved denominations and public, read-only Clear402 chat prices."""
+import asyncio
 import base64
 import hashlib
 import io
@@ -119,6 +120,10 @@ def fetch(path):
 
 def catalogue():
     models, terms = fetch("/v1/models"), fetch("/api/terms")
+    return parse_catalogue(models, terms, SERVICE)
+
+
+def parse_catalogue(models, terms, service):
     routes = terms["routes"]
     if (models["object"] != "list" or terms["preview"] is not False
             or not isinstance(routes, list) or len(routes) > 256
@@ -157,4 +162,66 @@ def catalogue():
                              price=price, max_tender=limit))
             if len(rows) > 256:
                 raise ValueError
-    return dict(service=SERVICE, checked=datetime.now(timezone.utc).strftime("%H:%M UTC"), offers=rows)
+    return dict(service=service, checked=datetime.now(timezone.utc).strftime("%H:%M UTC"), offers=rows)
+
+
+def comparison_origins(setting):
+    """Only operator-configured HTTPS origins. Never expose rejected input."""
+    origins = []
+    invalid = False
+    for raw in setting.split(","):
+        value = raw.strip().lower()
+        if not value:
+            continue
+        match = re.fullmatch(
+            r"https://([a-z0-9.-]{1,253})(?::([0-9]{1,5}))?/?", value)
+        if not match:
+            invalid = True
+            continue
+        host, port = match.groups()
+        port = int(port or "443")
+        if not 1 <= port <= 65535 or not all(
+            re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
+            for label in host.split(".")
+        ):
+            invalid = True
+            continue
+        origin = "https://" + host + (f":{port}" if port != 443 else "")
+        if origin == SERVICE or origin in origins:
+            continue
+        if len(origins) == 4:
+            invalid = True
+            continue
+        origins.append(origin)
+    return origins, invalid
+
+
+async def comparison_get(service, path):
+    # A fresh client per GET also prevents an origin setting cookies for the next call.
+    async with httpx.AsyncClient(trust_env=False, follow_redirects=False, timeout=5) as client:
+        async with client.stream("GET", service + path, headers={
+            "Accept": "application/json", "Accept-Encoding": "identity", "Cache-Control": "no-cache"
+        }) as response:
+            if response.status_code != 200:
+                raise ValueError
+            body = bytearray()
+            async for chunk in response.aiter_raw():
+                body.extend(chunk)
+                if len(body) > 524288:
+                    raise ValueError
+            return json.loads(body)
+
+
+async def comparison(service):
+    try:
+        async with asyncio.timeout(8):
+            models = await comparison_get(service, "/v1/models")
+            terms = await comparison_get(service, "/api/terms")
+            result = parse_catalogue(models, terms, service)
+            # No route, quote or authorization crosses into the assignment UI.
+            for row in result["offers"]:
+                del row["route"]
+            return result
+    except (httpx.HTTPError, OSError, KeyError, ValueError, TypeError, AttributeError,
+            RecursionError, OverflowError):
+        return dict(service=service, offers=[], unavailable=True)
