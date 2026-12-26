@@ -35,10 +35,7 @@ def can_cancel(job):
 class Vault:
     def __init__(self, initialize=False):
         key = os.environ.get("TASKWELL_BALANCE_KEY", "")
-        if not re.fullmatch("[0-9a-f]{64}", key) or any(
-            key == os.getenv(k) for k in ("TASKWELL_CLIENT_SECRET", "TASKWELL_ACORN_SECRET",
-                                          "TASKWELL_ACORN_BINDING_KEY")
-        ):
+        if not re.fullmatch("[0-9a-f]{64}", key) or key == os.getenv("TASKWELL_CLIENT_SECRET"):
             raise RuntimeError("Configure a separate Taskwell balance key.")
         self.path = Path(os.getenv("TASKWELL_BALANCE_DIR", "/var/lib/taskwell")) / "balances.sqlite3"
         self.index = hmac.digest(bytes.fromhex(key), b"taskwell-index-v1", "sha256")

@@ -3,8 +3,8 @@
 The [public preview](https://taskwell.safebox.dev) offers an optional sign-in.
 The garden exercise still uses simulated credits. Signing in creates a private
 Taskwell session and opens a greeting at `/account`. Refreshing resets the
-exercise. Real assignments, wallet access, local files and the Mac clipboard
-remain outside this deployment.
+exercise. Enable funded assignments separately with the balance service.
+The hosted app has no access to a connected wallet or the local Mac harness.
 
 ## Keycloak client
 
@@ -81,92 +81,20 @@ in the dedicated Taskwell project. This removes Taskwell's private Redis
 container. Disable only `taskwell-web` if retiring the integration. Leave
 OakGate, its database and its clients running.
 
-## Optional Acorn Connect pairing
+## Upgrading a previously paired deployment
 
-Phase 3 pairs a signed-in Taskwell account with an existing OakGate wallet.
-It does not expose the local harness, pay for an assignment or transfer records.
-Leave pairing off until the OakGate Phase 3 schema and routes are ready.
+The hosted image omits Acorn Connect, its QR scanner and the record
+library. Compose no longer passes pairing flags, the application secret
+or the binding key into the app. Old flags cannot reactivate those routes.
+Keep the existing configuration and binding key in protected storage
+if future reconnection is desired. Keep the balance encryption key and
+database unchanged.
 
-Use the existing hosted Compose override. Supply the following values only
-to the hosted app through the protected deployment environment. Keep them
-out of Git, shell history, browser storage, support logs and model inputs.
-
-| Setting | Meaning |
-| --- | --- |
-| `TASKWELL_ACORN_PAIRING` | Defaults to false. Enable explicitly with true. |
-| `TASKWELL_ACORN_SECRET` | The registered Taskwell application secret, 32 random bytes as lowercase hex. Use the existing operator-held credential. |
-| `TASKWELL_ACORN_BINDING_KEY` | A separate stable random 32-byte key as lowercase hex. Generate once and protect its backup. |
-
-Keep both secrets independent of Keycloak. Missing or malformed keys leave
-the pairing routes unavailable. Taskwell derives a pairwise account reference
-from the authenticated issuer and subject with the binding key. A separate
-session reference includes the per-session random CSRF value. Neither raw
-identity claims nor the CSRF value are sent to OakGate. The durable mapping
-and redemption receipt live in OakGate. Redis holds the ordinary session.
-Losing or changing the binding key prevents rediscovery of existing links.
-Do not rotate it without a migration. Recover or revoke old grants in OakGate.
-
-After recreating the app, verify normal sign-in and sign-out, then test
-**Connect Acorn** with a dedicated account. Use **Preferences → Connected
-apps → Pair with Taskwell** in OakGate. Scan or paste the invitation, choose
-the duration, request access, compare both screens and approve selected
-permissions in OakGate. In the original Taskwell session choose **Check
-approval → Finish pairing**. Verify the connection after another sign-in,
-then disconnect and check OakGate. If either side reports an uncertain
-outcome, check status before starting another request.
-
-Camera capture starts only on request. Taskwell decodes frames in the
-browser with the bundled [jsQR 1.4.0](https://www.npmjs.com/package/jsqr/v/1.4.0)
-library (Apache 2.0, see `hosted/vendor/jsQR-LICENSE.txt`). The invitation
-is submitted only when the user chooses Request access. Never log POST
-bodies, bearer headers or invitation contents.
-
-To pause, set `TASKWELL_ACORN_PAIRING=false` and recreate the web container.
-Leave the keys and OakGate grants intact. Revocation remains available in
-OakGate. Run the hosted tests from the hosted directory with
-`poetry run python -m unittest`.
-
-## Phase 4 — My Acorn
-
-The hosted library is optional. Leave `TASKWELL_ACORN_RECORDS=false` until
-OakGate's Phase 4 storage and routes are ready. Keep pairing enabled with
-the same registered secret and binding key. Set `TASKWELL_ACORN_RECORDS=true`
-and recreate only the Taskwell web app. An active pairing with the relevant
-permissions is required. An expired or revoked grant needs fresh consent.
-
-### Try the library
-
-1. Sign in and select **My Acorn**. Choose report text size and sort order,
-   then save the preferences.
-2. Finish the hosted garden comparison and choose **Review and save to
-   Acorn**. The exercise is a simulation. It spends no credits.
-3. Alternatively, open a completed assignment in the local Taskwell web
-   interface and choose **Download Markdown**. On the hosted library page
-   choose that file or paste the finished text. The browser previews it
-   locally. Check the title and content before selecting **Save to Acorn**.
-   The hosted service never connects to the local workspace or journal.
-4. Sign out and sign back in on another device with the same Taskwell
-   account. Open a report by save date and ID. The library displays Markdown
-   as text. It does not execute HTML, load embedded images or call a model.
-   Use **Download Markdown** to keep a separate copy.
-
-The library follows the permissions selected in OakGate. Listing returns
-IDs only. Reading requires separate consent. With read access alone, enter
-a previously saved report ID. Creation cannot overwrite an existing report.
-Identical content and title return the original receipt. Edited reports
-become separate entries. Preference updates use the last loaded version.
-Reload and review a conflict before applying another change.
-
-A successful save includes an Acorn receipt. For **Save pending**, keep the
-tab open and choose **Retry the same save**. The pending request is kept in
-memory only. Keep the original file and title until confirmation. Do not
-rerun a paid assignment. An unresolved save can block further writes.
-Acorn's pilot limits are 16 KiB per serialized payload, 48 KiB per collection
-including receipts and 128 writes. Test with short reports.
-
-Turn the records flag off and recreate the web app to hide the library
-without changing sign-in or pairing. Use **Disconnect Acorn** or revoke
-access in OakGate to end the grant. Stored records are retained.
+Rebuilding Taskwell leaves existing grants and records in place. It sends
+no disconnect, revocation or deletion requests. Users can still manage
+existing grants in OakGate. After upgrading, check that signed-in users
+can open Work Assignments and that `/connect-acorn` and `/library` return
+404. The Keycloak client and realm stay the same.
 
 ## Hosted working balances (Phase 5A)
 
@@ -251,12 +179,12 @@ poetry run python -m unittest -q
 
 This single-host pilot uses the existing Phase 5A database, encryption key,
 session checks and Compose files. The default is off. No schema change,
-Keycloak change, Acorn grant or new Redis data is needed. Never reinitialize
+Keycloak change or new Redis data is needed. Never reinitialize
 an existing vault. Back up and rehearse recovery of the current vault before
 enabling payments. Keep the same host directory and key.
 
 1. Build and check the hosted image with assignments off. Verify existing
-   balances, sign-in, Acorn status and any pending cash-outs.
+   balances, sign-in and any pending cash-outs.
 2. Set `TASKWELL_ASSIGNMENTS=true` in the private deployment environment.
    Run `docker compose config --quiet` followed by
    `docker compose up -d --no-deps --build --wait app`.
@@ -276,8 +204,7 @@ Each fresh step checks terms and the unpaid 402 challenge. A balance with
 an assignment blocks new deposits and cash-outs until resolution. Settlement
 records the charge, change and next step together. The last ten reports
 per credit include prompts and answers. They are visible to the signed-in
-holder and readable by the server operator with the key. No automatic
-Acorn synchronization occurs.
+holder and readable by the server operator with the key. Taskwell stores reports in the same encrypted vault.
 
 ### Interrupted purchases and rollback
 

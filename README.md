@@ -15,12 +15,29 @@ The [hosted preview](https://taskwell.safebox.dev) lets you sign in through the
 existing OakGate realm with a separate Taskwell session. The public exercise
 uses simulated credits. See [hosted sign-in and deployment](deploy/hosted-auth.md).
 
+### How a funded harness works
+
+Give Taskwell a prepaid token once. The harness can then buy individual
+answers through Clear402 without a wallet connection or a model provider
+API key. Keycloak identifies the hosted user. The token pays for inference.
+
+For example, submit a 10-credit token for a one-credit model call.
+Clear402 returns an answer and a new nine-credit token. Taskwell checks
+the amount and credit identity, refreshes the change with the mint and
+keeps the replacement token for the next call. An exact payment leaves
+no change. Protect the token like a secret. Anyone with a copy can spend it.
+
+The hosted app keeps tokens and pending purchase details together in an
+encrypted SQLite vault. The saved request lets Taskwell resume an interrupted
+payment without starting another purchase. The local harness uses its own
+private storage.
+
 ### Hosted working balances · Phase 5A
 
 With the [optional balance service](deploy/hosted-auth.md#hosted-working-balances-phase-5a)
 enabled, sign in and choose **Work Assignments** → **Manage credits**
 (or **Working balances** when assignments are disabled). Paste a fresh
-OakGate cashuB token. Taskwell detects the matching credit on the server,
+cashuB token for a supported credit. Taskwell detects the matching credit on the server,
 regardless of the balance on screen. Check the amount, mint and destination
 before confirming. Use **Review token** if the prompt does not open. Repeat
 to top up. A balance follows the mint URL, unit and full keyset across
@@ -29,9 +46,8 @@ to compare accepted credits, prices and estimated calls.
 
 Taskwell holds the original tokens. It cannot tell whether someone has
 already spent a copy. Use small test amounts. **Cash out** returns one
-stored token at a time. Redeem it in OakGate before confirming removal.
-Reopen a pending cash-out after an interruption. No Acorn pairing is
-required.
+stored token at a time. Redeem it in a compatible wallet before
+confirming removal. Reopen a pending cash-out after an interruption.
 
 ### Hosted funded assignments · Phase 5B
 

@@ -92,7 +92,7 @@ def create_app(cache=None, secret=None):
         except RedisError:
             return JSONResponse({"detail": "Sessions unavailable"}, 503, headers=HEADERS)
         response.headers.update(HEADERS)
-        if request.method == "GET" and request.url.path in ("/", "/account", "/connect-acorn", "/library", "/balances"):
+        if request.method == "GET" and request.url.path in ("/", "/account", "/balances"):
             # no-referrer can make browsers send Origin: null on the logout POST.
             # Keep callback URLs private and send no referrer to other origins.
             response.headers["Referrer-Policy"] = "same-origin"
@@ -156,13 +156,6 @@ def create_app(cache=None, secret=None):
         from balances import install as install_balances
         install_balances(app, SITE, session)
 
-    pairing_enabled = False
-    if os.getenv("TASKWELL_ACORN_PAIRING", "").lower() == "true":
-        from pairing import install
-        pairing_enabled = install(app, SITE, session)
-
-    library_enabled = pairing_enabled and os.getenv("TASKWELL_ACORN_RECORDS", "").lower() == "true"
-
     @app.get("/sign-in-failed")
     def failed():
         return HTMLResponse('<p>Sign-in was cancelled or expired. <a href="/login">Try again</a>'
@@ -187,13 +180,7 @@ def create_app(cache=None, secret=None):
             if balances_enabled:
                 title = "Work Assignments" if os.getenv("TASKWELL_ASSIGNMENTS", "").lower() == "true" else "Working balances"
                 control = f'<a href="/balances">{title}</a>' + control
-            if pairing_enabled:
-                control = '<a href="/connect-acorn">Connect Acorn</a>' + control
-            if library_enabled:
-                control = '<a href="/library">My Acorn</a>' + control
         page = template.replace("<!--account-->", control)
-        if user and library_enabled:
-            page = page.replace("<!--save-sample-->", '<a hidden id="save-sample" href="/library#garden">Review and save to Acorn</a>')
         if user:
             page = page.replace("<!--welcome-->", f'<p>Welcome, {html.escape(user["name"])}.</p>')
         return HTMLResponse(page)

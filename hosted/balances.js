@@ -144,7 +144,7 @@ async function act(op) {
   if (busy) return;
   let b = selected();
   if (op === "withdraw" && !confirm("Move the next " + b.next + " credits to pending cash-out?")) return;
-  if (op === "ack" && !confirm("Has OakGate accepted this token? Confirming removes your access to this copy.")) return;
+  if (op === "ack" && !confirm("Has your wallet accepted this token? Confirming removes your access to this copy.")) return;
   busy = true;
   const controls = document.querySelectorAll("#wallet button, #wallet select, #wallet textarea");
   controls.forEach(c => c.disabled = true);

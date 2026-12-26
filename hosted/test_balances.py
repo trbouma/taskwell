@@ -38,7 +38,7 @@ class Balances(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         env = patch.dict(os.environ, TASKWELL_BALANCES="true", TASKWELL_BALANCE_DIR=folder.name,
-                         TASKWELL_BALANCE_KEY=secrets.token_hex(32), TASKWELL_ACORN_PAIRING="false")
+                         TASKWELL_BALANCE_KEY=secrets.token_hex(32))
         env.start()
         self.addCleanup(env.stop)
         self.vault = Vault(initialize=True)

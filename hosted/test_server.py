@@ -105,6 +105,21 @@ class Auth(unittest.TestCase):
         self.assertFalse(self.cache)
         self.assertEqual(self.browser.get("/account").status_code, 303)
 
+    def test_old_pairing_settings_cannot_enable_wallet_access(self):
+        with patch.dict("os.environ", TASKWELL_ACORN_PAIRING="true", TASKWELL_ACORN_RECORDS="true"):
+            self.app = s.create_app(self.cache, "test")
+            self.browser = self.client()
+            self.start()
+            self.finish()
+            page = self.browser.get("/account")
+            self.assertIn("Signed in as", page.text)
+            self.assertNotIn("Acorn", page.text)
+            for path in ("/connect-acorn", "/library", "/library/data", "/library.js",
+                         "/pairing.js", "/jsQR.js"):
+                self.assertEqual(self.browser.get(path).status_code, 404)
+            for path in ("/connect-acorn", "/library/data"):
+                self.assertEqual(self.browser.post(path).status_code, 404)
+
     def test_header_identity(self):
         self.assertNotIn("Signed in as", self.browser.get("/").text)
         self.start()

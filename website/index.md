@@ -32,6 +32,17 @@ Try the garden example here for free, or use Taskwell on your Mac for a real ass
 </section>
 </div>
 
+## One token can fund several answers
+
+Paste a prepaid token into **Manage credits** and confirm the amount.
+Choose a model and set an assignment limit. You can do this without
+connecting a wallet or setting up an account with the model provider.
+
+Suppose your token holds ten Inference Credits. At one credit per call,
+the first answer comes back with nine credits in change. Taskwell checks
+and refreshes that change, then saves the new token for your next call.
+If the assignment takes three calls, seven credits remain for future work.
+
 ## Who manages the work?
 
 Imagine planning a community supper. In a typical chatbot conversation,
