@@ -60,6 +60,20 @@ window.funding = (() => {
       if (current !== sequence) return;
       const {state, amount, qr, remaining} = result;
       hide();
+      if (result.reserved && !b.funding && !busy) {
+        const latest = (await request()).find(row => row.id === b.id);
+        if (current !== sequence) return;
+        if (latest.funding && !busy) {
+          balances[balances.indexOf(selected())] = latest;
+          active = latest.id + ":" + latest.version;
+          render(latest.id, true);
+          b = latest;
+        }
+      }
+      if (state === "disabled") {
+        message.textContent = "QR top-up is unavailable for this credit. Paste a token instead.";
+        return;
+      }
       if (["idle","complete","expired"].includes(state)) {
         if (state === "complete") {
           // A quick mint refresh can finish between polls. Keep the transition
@@ -105,6 +119,8 @@ window.funding = (() => {
           clearCode();
           message.textContent = "Checking for payment. Do not pay again.";
         }, remaining * 1000);
+      } else if (state === "preparing") {
+        message.textContent = "Preparing payment request…";
       } else if (state === "review") {
         message.textContent = "Payment needs review. Do not pay again. Reference " + result.reference;
         return;

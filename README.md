@@ -34,16 +34,18 @@ private storage.
 
 ### Top up by QR with OakGate
 
-When [direct QR funding](deploy/hosted-auth.md#direct-qr-funding) is enabled,
+When QR funding is enabled,
 open **Manage credits**, select the credit balance, enter an amount and
 choose **Show payment QR**. Use **Scan** in OakGate, check the mint and
 amount, then approve once. Taskwell shows the new balance after the mint
 refreshes the payment. If interrupted, reopen the same balance to check
 the request before paying again.
 
-Taskwell uses its own service npub and an encrypted inbox on Spurline.
-No Acorn pairing or camera permission is required. Clear402 is involved
-only when the harness buys inference.
+The optional [Clear402 Funding Gateway](deploy/hosted-auth.md#clear402-funding-gateway)
+handles Clear Brazil Inference Credit requests. With 75 credits already saved,
+adding 100 normally leaves one encrypted token worth 175. Only the 100 counts
+as new funding. Other credits can still use [direct QR funding](deploy/hosted-auth.md#direct-qr-funding).
+Neither route needs Acorn pairing or camera access in Taskwell.
 
 ### Hosted working balances · Phase 5A
 

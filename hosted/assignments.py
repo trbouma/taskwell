@@ -165,7 +165,7 @@ class Journal:
 
     def start(self, data):
         with self.edit() as (_, state):
-            if state["version"] != data["version"] or state["pending"]:
+            if state["version"] != data["version"] or state["pending"] or state.get("funding"):
                 raise Conflict
             job = state.get("assignment")
             if data["op"] == "assign":

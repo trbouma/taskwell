@@ -200,7 +200,7 @@ test("QR funding follows the selected credit, displays a request and refreshes o
   timers.get(700)();
   await done;
   assert.equal(el("qr-settled").hidden,false);
-  for (state of ["checking","expired","review"]) {
+  for (state of ["preparing","checking","expired","review","disabled"]) {
     await el("qr-create").onclick();
     await timers.get(4000)();
     assert.equal(el("qr-image").hidden,true);

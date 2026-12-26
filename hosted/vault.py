@@ -89,7 +89,8 @@ class Vault:
                     "provider_unavailable", "purchase_cancelled"):
                 visible["failure"] = pending["failure"]
             visible["charged"] = len(job["answers"]) * job["sdk"]["policy"]["price"]
-        return dict(credit.public(), assignment=visible, reports=state.get("reports", []),
+        return dict(credit.public(), assignment=visible, funding=state.get("funding", {}).get("amount", 0),
+                    reports=state.get("reports", []),
                     pairs=sum(t["amount"] // 2 for t in tokens),
                     singles=sum(t["amount"] == 1 for t in tokens),
                     largest=max((t["amount"] for t in tokens), default=0), version=state["version"], spent=state["spent"],
@@ -125,7 +126,7 @@ class Vault:
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
             key, state = self.read(db, owner, credit)
-            if command["version"] != state["version"] or state.get("assignment"):
+            if command["version"] != state["version"] or state.get("assignment") or state.get("funding"):
                 raise Conflict
             items = state["tokens"]
             pending = state["pending"]

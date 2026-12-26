@@ -175,6 +175,48 @@ poetry install --no-root
 poetry run python -m unittest -q
 ```
 
+## Clear402 Funding Gateway
+
+Set `TASKWELL_FUNDING_GATEWAY=true` on the hosted balances service to
+route new **Clear Brazil Inference Credits** QR requests through Clear402.
+The default is false. The existing encrypted vault and QR journal are reused.
+Back up the vault and its key before rollout. No balance migration is required.
+
+* On Beelink the app container must reach the same host's private Clear402
+  listener at `http://100.70.55.66:3341`. This sends bearer secrets over
+  local HTTP. Keep traffic on this trusted host and restrict the listener.
+  Keep public access to `/v1/funding/` blocked. Do not enable this configuration
+  across an untrusted network. Check the funding offer at `/info` from the
+  container before issuing a test request.
+* Keep `TASKWELL_FUNDING_RELAY` and the service key in place for existing
+  direct requests and other credits. A fresh gateway-only installation can
+  omit the relay and identity. Other credits then support paste only.
+* Recreate the hosted app. Check a small QR deposit and confirm the balance
+  increases by the deposit alone. Assignment payments, change refresh,
+  paste deposits and cash-out retain their existing paths.
+
+### Recovering a gateway top-up
+
+The gateway handles the mint and relay. Taskwell journals private creation,
+status and claim credentials before use. Only the QR image, local reference,
+amounts and progress reach the browser. A paid request waits for an active
+assignment or cash-out to finish. Compatible tokens that fit one 8,192-character
+envelope are reserved before a combined claim. Larger collections stay in
+place and the new deposit is claimed separately. A deposit over the balance
+or token-count limit waits for room in encrypted storage.
+
+Check `SELECT state, COUNT(*) FROM qr_funding GROUP BY state;` for requests.
+Keep the worker running. After a timeout it retries the same saved request.
+Investigate prolonged `gw_claim` promptly within the mint's 24-hour recovery
+window. On `review`, preserve both Taskwell and Clear402 journals and reconcile
+by reference. Never retry with a new key, free reserved funds manually or ask
+for a second payment. Completed deposits discard the local claim credentials.
+
+To stop new gateway requests, set the flag to false with direct QR enabled.
+Already journaled gateway jobs continue on their original route. Disabling
+both QR options pauses all workers. Drain jobs before disabling either
+receiver or rolling back to an older image.
+
 ## Direct QR funding
 
 The optional receiver uses Taskwell's own Mainstay service key and a
@@ -226,7 +268,7 @@ its reference and encrypted amount without an extra token copy. Check
 `SELECT state, COUNT(*) FROM qr_funding GROUP BY state;` before maintenance.
 Drain outstanding requests before disabling the relay or rolling back.
 Retain the database, service key and balance key. Clearing the relay setting
-pauses collection and recovery while leaving paste funding available.
+pauses direct collection while leaving paste funding available.
 
 ## Hosted funded assignments (Phase 5B)
 

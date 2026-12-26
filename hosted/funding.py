@@ -10,6 +10,7 @@ import time
 from contextlib import closing
 
 import cbor2
+import gateway
 import httpx
 import qrcode
 from credits import CREDITS, inspect_token
@@ -101,14 +102,20 @@ async def refresh(credit, token, retry):
 
 
 class Funding:
-    def __init__(self, vault, identity):
-        if not identity.npub:
+    def via_gateway(self, credit):
+        return self.enabled and credit == gateway.CREDIT
+
+    def __init__(self, vault, identity, *, direct=True, enabled=False):
+        self.direct = direct
+        self.enabled = enabled
+        if direct and not identity.npub:
             raise RuntimeError("Initialize the Taskwell service identity first")
         self.vault = vault
         self.identity = identity
-        signer = BasicKeySigner(identity.key)
-        self.wrapper = GiftWrap(signer)
-        self.relay = RelayClient(RELAY, signer=signer, timeout=8)
+        if direct:
+            signer = BasicKeySigner(identity.key)
+            self.wrapper = GiftWrap(signer)
+            self.relay = RelayClient(RELAY, signer=signer, timeout=8)
         with closing(vault.connect()) as db, db:
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS qr_funding (
@@ -146,6 +153,10 @@ class Funding:
                 "SELECT * FROM qr_funding WHERE balance=? ORDER BY rowid DESC LIMIT 1",
                 (key,),
             ).fetchone()
+            if not self.direct and not self.via_gateway(credit):
+                if amount is not None:
+                    raise Conflict
+                return {"state": "disabled"}
             if amount is not None and (
                 not row or row["state"] in ("complete", "expired")
             ):
@@ -154,6 +165,7 @@ class Funding:
                     or not 1 <= amount <= 1000
                     or version != state["version"]
                     or state["pending"]
+                    or state.get("funding")
                     or state.get("assignment")
                     or len(state["tokens"]) >= 100
                     or sum(t["amount"] for t in state["tokens"]) + amount > 1000
@@ -161,9 +173,13 @@ class Funding:
                     raise Conflict
                 ref = secrets.token_hex(16)
                 data = dict(credit=credit.id, amount=amount)
+                phase = "waiting"
+                if self.via_gateway(credit):
+                    phase = "gw_create"
+                    data.update(gateway.new_request())
                 db.execute(
-                    "INSERT INTO qr_funding(ref,balance,created,state,sealed) VALUES(?,?,?,'waiting',?)",
-                    (ref, key, int(time.time()), self.seal(ref, key, data)),
+                    "INSERT INTO qr_funding(ref,balance,created,state,sealed) VALUES(?,?,?,?,?)",
+                    (ref, key, int(time.time()), phase, self.seal(ref, key, data)),
                 )
                 row = db.execute(
                     "SELECT * FROM qr_funding WHERE ref=?", (ref,)
@@ -178,7 +194,19 @@ class Funding:
             result = dict(
                 state=row["state"], amount=data["amount"], reference=row["ref"]
             )
-            if row["state"] == "waiting":
+            if state.get("funding"):
+                result["reserved"] = state["funding"]["amount"]
+            if row["state"].startswith("gw_"):
+                phase = row["state"]
+                if phase == "gw_wait":
+                    left = data["expires"] - int(time.time())
+                    result["state"] = "checking"
+                    if left > 0:
+                        result.update(state="waiting", qr=matrix(data["request"]), remaining=left)
+                else:
+                    result["state"] = {"gw_create": "preparing", "gw_paid": "ready"}.get(
+                        phase, "refreshing")
+            elif row["state"] == "waiting" and self.direct:
                 left = row["created"] + WINDOW - int(time.time())
                 if left > 0:
                     code = request_code(
@@ -318,6 +346,12 @@ class Funding:
             )
 
     async def run(self):
+        # Keep replaying saved gateway jobs even when new requests switch back to direct.
+        async with asyncio.TaskGroup() as tasks:
+            tasks.create_task(gateway.run(self))
+            tasks.create_task(self.run_direct())
+
+    async def run_direct(self):
         while True:
             try:
                 with closing(self.connect()) as db, db:
@@ -334,7 +368,8 @@ class Funding:
                 if row:
                     await self.settle(row)
                     continue
-                await self.collect()
+                if self.direct:
+                    await self.collect()
             except Exception:
                 LOG.warning(
                     "QR funding pending. Retrying without logging payment data."

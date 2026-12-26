@@ -84,11 +84,15 @@ def install(app, site, session):
             return {"service_identity": identity.public()}
 
     relay = os.getenv("TASKWELL_FUNDING_RELAY", "").strip()
-    if relay:
-        from funding import Funding, RELAY, check_mint
-        if relay != RELAY:
+    mode = os.getenv("TASKWELL_FUNDING_GATEWAY", "false").lower()
+    if mode not in ("true", "false"):
+        raise RuntimeError("Unsupported Taskwell gateway setting")
+    qr_enabled = bool(relay) or mode == "true"
+    if qr_enabled:
+        from funding import Funding, RELAY, check_mint, gateway
+        if relay and relay != RELAY:
             raise RuntimeError("Unsupported Taskwell funding relay")
-        funding = app.state.funding = Funding(vault, identity)
+        funding = app.state.funding = Funding(vault, identity, direct=bool(relay), enabled=mode == "true")
         template = template.replace("<!--qr-script-->", '<script defer src="/funding.js"></script>')
 
         @app.get("/funding.js")
@@ -164,16 +168,21 @@ def install(app, site, session):
         if not user:
             raise HTTPException(401)
         owner = (user["iss"], user["sub"])
-        action = await command(request, site, user, paid, bool(relay)) if request.method == "POST" else None
+        action = await command(request, site, user, paid, qr_enabled) if request.method == "POST" else None
         if await run_in_threadpool(session, request) != user:
             raise HTTPException(401)
         try:
             if action is None:
                 result = await run_in_threadpool(snapshot, owner)
-            elif relay and action["op"] in ("qr-status", "qr-create"):
+            elif qr_enabled and action["op"] in ("qr-status", "qr-create"):
                 credit = CREDITS[action["credit"]]
                 if action["op"] == "qr-create":
-                    await check_mint(credit)
+                    if funding.via_gateway(credit):
+                        await gateway.preflight()
+                    elif relay:
+                        await check_mint(credit)
+                    else:
+                        raise Conflict
                     if await run_in_threadpool(session, request) != user:
                         raise HTTPException(401)
                 result = await run_in_threadpool(funding.status, owner, credit,

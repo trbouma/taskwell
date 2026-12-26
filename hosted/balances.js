@@ -122,7 +122,8 @@ function render(id = el("credit").value, polling = false) {
     return item;
   }));
   el("identity").textContent = [b.mint,b.unit,b.keyset].join("\n");
-  el("reserved").hidden = !b.assignment;
+  el("reserved").hidden = !b.assignment && !b.funding;
+  if (b.funding) el("reserved").textContent = b.funding + " reserved while Clear402 combines your top-up.";
   if (b.assignment) el("reserved").textContent = b.assignment.reserved + " reserved for an assignment. " +
     (window.assignments ? "See Your assignments above." : "Contact the operator to restore assignment access.");
   el("handoff").hidden = !b.pending;
@@ -163,6 +164,10 @@ async function act(op) {
       if (token !== el("input").value.trim()) return;
       b = balances.find(row => row.id === review.credit);
       if (!b) throw 400;
+      if (b.funding) {
+        el("notice").textContent = "Finish the current QR top-up before adding more credits.";
+        return;
+      }
       if (b.pending || b.assignment) {
         el("notice").textContent = b.name + (b.pending ?
           " has a pending cash-out. Finish it before topping up." :
