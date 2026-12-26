@@ -98,7 +98,9 @@ window.assignments = (() => {
       article.append(badge, node("h3", job.title), describe(job,b),
         node("p", job.reserved + " reserved for this step."));
       if (job.failure === "provider_unavailable")
-        article.append(node("p","Provider temporarily unavailable. Retry later within the original spending limit."));
+        article.append(node("p", job.can_cancel ?
+          "Provider temporarily unavailable. Resume later or cancel and verify release to use this balance with another model." :
+          "Provider temporarily unavailable. Retry later within the original spending limit."));
       if (job.failure === "purchase_cancelled")
         article.append(node("p","The gateway cancelled this purchase. Verify cancellation to release the credits."));
       if (job.can_cancel) {

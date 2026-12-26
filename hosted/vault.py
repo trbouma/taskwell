@@ -26,10 +26,13 @@ def can_cancel(job):
         return False
     sdk = job["sdk"]
     pending = sdk.get("pending") or {}
+    policy = sdk["policy"]
+    exact = job["reserved"] == policy["price"] and pending.get("headers") == {}
+    change = (job["reserved"] > policy["price"] and policy["change"] == "mint"
+              and "X-Clear402-Change" in pending.get("headers", {}))
     return (pending.get("phase") == "pay" and pending.get("id") == job["step"]
-            and sdk["balance"] == job["reserved"] > sdk["policy"]["price"]
-            and not sdk["completed"] and sdk["policy"]["change"] == "mint"
-            and "X-Clear402-Change" in pending["headers"])
+            and sdk["balance"] == job["reserved"] and not sdk["completed"]
+            and policy["unit"].startswith("cmu-") and (exact or change))
 
 
 class Vault:

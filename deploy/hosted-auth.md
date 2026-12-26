@@ -348,17 +348,19 @@ Removing the setting and recreating the app turns off extra discovery.
 Neither enabling nor disabling comparisons changes payment policy,
 balances, assignment history or recovery.
 
-## Cancelling a pending change payment
+## Cancelling a pending Clear payment
 
 Deploy Clear402 with the cancellation endpoint first. Hosted Taskwell
 can request cancellation for a pending single Clear token before
-settlement. It uses the original gateway, policy, quote, retry key and
+settlement on a change-enabled route. Exact payments bind the receipt to
+the route, mint, unit, keyset and price. Overpayments retain their original
+change quote. Both use the original gateway, policy, retry key and
 token under the same worker lock as Resume. A matching zero-charge
 receipt allows one atomic balance release with a cancelled report.
 A lost reply leaves the reservation in place. Repeat cancellation to
 obtain the same receipt. If the gateway already accepted the payment,
 resume its original settlement. Never unlock or edit the vault manually.
 
-Exact payments, pending settlement tickets, change refresh and operations
+Pending settlement tickets, change refresh and operations
 requiring review retain their existing recovery procedures. A provider
 availability message never grants permission to spend again.

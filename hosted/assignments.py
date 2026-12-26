@@ -240,16 +240,25 @@ class Journal:
                 policy, policy.model, job["messages"]):
             raise Conflict
         token, key = sdk["token"], pending["key"]
-        quote = pending["headers"]["X-Clear402-Change"]
         amount, _ = inspect_token(token, self.credit)
-        if amount != job["reserved"] or not all(re.fullmatch("[a-f0-9]{64}", x) for x in (key, quote)):
+        if amount != job["reserved"] or not re.fullmatch("[a-f0-9]{64}", key):
             raise Conflict
-        receipt = protocol.request(
-            policy.gateway, "/v1/payments/cancel" + protocol.selector(policy), body={},
-            headers={"X-Cashu": token, "Idempotency-Key": key, "X-Clear402-Change": quote})
+        headers = {"X-Cashu": token, "Idempotency-Key": key}
         retry = hashlib.sha256(key.encode()).hexdigest()
         payment = hashlib.sha256(token.encode()).hexdigest()
-        binding = hashlib.sha256(json.dumps(["cancel-v1", retry, payment, quote]).encode()).hexdigest()
+        if amount == policy.price:
+            terms = ["cancel-exact-v1", retry, payment, policy.route, policy.mint,
+                     policy.unit, policy.keyset, policy.price]
+        else:
+            quote = pending["headers"]["X-Clear402-Change"]
+            if not re.fullmatch("[a-f0-9]{64}", quote):
+                raise Conflict
+            headers["X-Clear402-Change"] = quote
+            terms = ["cancel-v1", retry, payment, quote]
+        binding = hashlib.sha256(json.dumps(terms).encode()).hexdigest()
+        receipt = protocol.request(
+            policy.gateway, "/v1/payments/cancel" + protocol.selector(policy),
+            body={}, headers=headers)
         if (receipt != dict(status="cancelled", charged=0, binding=binding)
                 or type(receipt["charged"]) is not int):
             raise Conflict

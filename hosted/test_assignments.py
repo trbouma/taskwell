@@ -2,7 +2,6 @@
 import base64
 import hashlib
 import json
-import json
 import os
 import threading
 import time
@@ -61,10 +60,14 @@ class Assignments(unittest.TestCase):
             self.assertEqual(headers["X-Cashu"], self.calls[-1][2][7:])
             if self.fault == "lost_cancel":
                 raise TimeoutError
-            binding = hashlib.sha256(json.dumps([
-                "cancel-v1", hashlib.sha256(headers["Idempotency-Key"].encode()).hexdigest(),
-                hashlib.sha256(headers["X-Cashu"].encode()).hexdigest(),
-                headers["X-Clear402-Change"]]).encode()).hexdigest()
+            retry = hashlib.sha256(headers["Idempotency-Key"].encode()).hexdigest()
+            payment = hashlib.sha256(headers["X-Cashu"].encode()).hexdigest()
+            if inspect_token(headers["X-Cashu"],self.credit)[0] == p.price:
+                self.assertNotIn("X-Clear402-Change", headers)
+                terms = ["cancel-exact-v1",retry,payment,p.route,p.mint,p.unit,p.keyset,p.price]
+            else:
+                terms = ["cancel-v1",retry,payment,headers["X-Clear402-Change"]]
+            binding = hashlib.sha256(json.dumps(terms).encode()).hexdigest()
             return dict(status="cancelled", charged=0, binding="bad" if self.fault=="bad_cancel" else binding)
         if path.startswith("/api/terms"):
             if p.route == p.unit:
@@ -213,16 +216,31 @@ class Assignments(unittest.TestCase):
         self.assertEqual(self.start(1,max_tender=1000).status_code,200)
         self.assertEqual(self.wait()["available"],87)
 
-    def test_cancel_refuses_exact_and_refresh_pending(self):
+    def test_exact_cancel_preserves_other_tokens_and_releases_once(self):
+        self.choose("inference-deepseek")
         self.fund(1)
+        self.fund(108,"other")
         self.fault = "pay"
-        self.start()
+        self.start(3,max_tender=1000)
         row = self.wait("pending")
-        self.assertFalse(row["assignment"]["can_cancel"])
-        self.assertEqual(self.post("cancel",row["version"],id=row["assignment"]["id"]).status_code,409)
+        job = row["assignment"]
+        self.assertTrue(job["can_cancel"])
+        self.assertEqual((row["available"],job["reserved"]), (108,1))
+        def cancel():
+            return self.post("cancel",row["version"],id=job["id"])
+        for fault,code in (("lost_cancel",503),("bad_cancel",409)):
+            self.fault = fault
+            self.assertEqual(cancel().status_code,code)
+            self.assertEqual(self.get(),row)
         self.fault = None
-        self.resume()
-        self.wait()
+        self.assertEqual(cancel().status_code,200)
+        self.assertEqual(cancel().status_code,409)
+        released = self.get()
+        self.assertEqual((released["available"],released["spent"],released["assignment"]),(109,0,None))
+        self.assertEqual(released["reports"][0]["charged"],0)
+        self.assertEqual(len(self.calls),1)
+
+    def test_cancel_refuses_refresh_pending(self):
         self.fund(5,"additional")
         self.fault = "refresh"
         self.start()

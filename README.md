@@ -134,7 +134,8 @@ eight credits could buy at two different rates.
 ### If a hosted provider is unavailable
 
 Under **Your assignments**, retry the saved purchase later or choose
-**Cancel and verify release** when offered. Taskwell keeps the funds
+**Cancel and verify release** when offered. This works for a single
+Clear token that covers the exact price or includes change. Taskwell keeps the funds
 reserved until Clear402 blocks the old retry and checks that the mint
 reports all the proofs unspent. If confirmation is lost, reload and
 retry cancellation. Completed steps remain charged and their drafts
