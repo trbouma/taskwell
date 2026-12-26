@@ -49,7 +49,7 @@ window.assignments = (() => {
     const prior = picker.value;
     picker.replaceChildren(new Option(rows.length ? "Choose a funded model" :
       snapshot ? "No eligible balance · check rates below" : "Rates unavailable", ""),
-      ...rows.map(r => new Option(modelName(r) + " · " + balanceFor(r).name +
+      ...rows.map(r => new Option(modelName(r) + " · " + providerName(r) + " · " + balanceFor(r).name +
         " (" + balanceFor(r).available + ") · " + r.price + " per call", r.route)));
     if (rows.some(r => r.route === prior)) picker.value = prior;
     budget(false);

@@ -116,14 +116,22 @@ test("workspace lists all balances and binds resume and new work independently",
   ];
   const context = vm.createContext({
     window:{}, document:{getElementById:el, querySelectorAll:()=>[]}, el, node:(tag,text)=>({...element(),text}),
-    clearTimeout, Option:function(){}, confirm:()=>true, busy:false, balances,
-    snapshot:{offers:[row]}, label:r=>r.model, render(){}, compare(){},
+    clearTimeout, Option:function(text,value){this.text=text; this.value=value}, confirm:()=>true, busy:false, balances,
+    snapshot:{offers:[row,
+      {...row, route:"router", provider:"openrouter", model:"openrouter://openai/gpt-4.1-nano"},
+      {...row, route:"numes", provider:"numes-btc", model:"numes-btc://meta-llama/llama-3.1-8b-instruct"}
+    ]}, label:r=>r.model, render(){}, compare(){},
     async request(data){if (data) actions.push({...data}); return balances}
   });
   vm.runInContext(require("node:fs").readFileSync(__dirname + "/assignments.js","utf8"),context);
   const workspace = context.window.assignments;
   workspace.render();
   workspace.choices();
+  assert.deepEqual(el("funding").children.slice(1).map(o => [o.value, o.text]), [
+    ["gemma", "Gemma 3 1B · Ollama · ImagineIF Credits (29) · 1 per call"],
+    ["router", "GPT-4.1 Nano · OpenRouter · ImagineIF Credits (29) · 1 per call"],
+    ["numes", "Llama 3.1 8B Instruct · Numes (BTC) · ImagineIF Credits (29) · 1 per call"]
+  ]);
   assert.equal(el("reports").children.length, 2);
   assert.match(el("reports").children[1].children[0].children[1].text,
     /Gemma 3 1B · Ollama · ImagineIF Credits · 2 of 3 credits spent/);
