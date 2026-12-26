@@ -19,4 +19,5 @@
 !hosted/vendor/clear402/client.py
 !hosted/vendor/clear402/protocol.py
 !hosted/assignments.py
+!taskwell/change_refresh.py
 !hosted/assignments.js

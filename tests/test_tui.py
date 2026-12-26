@@ -140,7 +140,7 @@ class Assignments(SimulatedGateway, unittest.TestCase):
         stop = threading.Event()
 
         def fail_refresh(origin, path, **kwargs):
-            if path == "/v1/token/refresh":
+            if path == "/v1/funding/refresh":
                 stop.set()
                 raise TimeoutError()
             return self.request(origin, path, **kwargs)

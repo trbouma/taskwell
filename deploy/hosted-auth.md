@@ -175,6 +175,20 @@ poetry install --no-root
 poetry run python -m unittest -q
 ```
 
+## Inference Credit change
+
+For new purchases with change, Taskwell checks the pinned Inference Credit
+identity, zero fee, amount limit, refresh path and recovery window at
+`https://compute.safebox.dev/info` before sending payment. Allow HTTPS to
+that host for `POST /v1/funding/refresh`. This is independent of the QR
+funding switch and its private connection. Clear402 sees the replacement
+token as well as the original change. Treat both as bearer secrets.
+
+Resume an interrupted refresh with the saved token and retry key. Keep
+direct mint access available for purchases prepared before this change
+and for other credit types. New gateway refreshes never fall back to the
+mint. No database migration is needed.
+
 ## Clear402 Funding Gateway
 
 Set `TASKWELL_FUNDING_GATEWAY=true` on the hosted balances service to

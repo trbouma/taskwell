@@ -79,19 +79,33 @@ class Assignments(unittest.TestCase):
                         provider="changed" if self.fault=="provider" else p.provider,
                         early_reply=False,price=p.price+1 if self.fault=="price" else p.price,preview=False,
                         paid_stub=False,change=dict(max_tender=1000,quote="f"*64))
+        if path == "/info":
+            self.assertEqual(origin, p.gateway)
+            self.assertEqual(p.unit, A.unit)
+            return dict(funding=dict(mint=p.mint, unit=p.unit, keyset_id=p.keyset,
+                        refresh="/v1/funding/refresh", max_amount=1000,
+                        fee=1 if self.fault=="fee" else 0, recovery_seconds=86400))
         if path=="/v1/info":
+            self.assertTrue(p.unit != A.unit or self.fault == "legacy_timeout")
+            self.assertEqual(origin, p.mint)
             return dict(mint_url=p.mint,clear_token_refresh=dict(
                 mode="on",fee=0,path="/v1/token/refresh",recovery_seconds=600))
         if path.startswith("/v1/chat/completions"):
             self.assertEqual(path, "/v1/chat/completions"+protocol.selector(p))
         if status==402:
             return challenge
-        if path=="/v1/token/refresh":
+        if path in ("/v1/token/refresh", "/v1/funding/refresh"):
+            if p.unit == A.unit and self.fault not in ("legacy", "legacy_timeout"):
+                self.assertEqual((origin, path), (p.gateway, "/v1/funding/refresh"))
+            else:
+                self.assertEqual((origin, path), (p.mint, "/v1/token/refresh"))
+            self.assertEqual(set(body), {"token"})
+            self.assertEqual(set(headers), {"Idempotency-Key"})
             n,_=inspect_token(body["token"],self.credit)
             self.refreshes.append((headers["Idempotency-Key"],body["token"]))
-            if self.fault=="refresh":
+            if self.fault in ("refresh", "legacy_timeout"):
                 raise OSError
-            return dict(mint=p.mint,unit=p.unit,keyset_id=p.keyset,amount=n,
+            return dict(mint=p.mint,unit=p.unit,keyset_id=p.keyset,amount=n+1 if self.fault=="bad_refresh" else n,
                         token=envelope(n,"safe"+headers["Idempotency-Key"],self.credit))
         if path=="/api/settlement":
             return dict(settlement="pending" if self.fault=="ticket" else "settled")
@@ -251,7 +265,34 @@ class Assignments(unittest.TestCase):
         self.resume()
         self.assertEqual(self.wait()["available"],4)
 
-    def test_pending_mint_refresh(self):
+    def test_gateway_fee_stops_before_tender(self):
+        self.fund()
+        self.fault = "fee"
+        self.start()
+        row = self.wait()
+        self.assertEqual((row["available"], self.calls, self.refreshes), (100, [], []))
+
+    def test_wrong_gateway_amount_locks_change(self):
+        self.fund()
+        self.fault = "bad_refresh"
+        self.start()
+        self.assertEqual(self.wait("review")["available"], 0)
+        self.assertEqual((len(self.calls), len(self.refreshes)), (1, 1))
+
+    def test_legacy_checkpoint_keeps_mint_route(self):
+        self.fund()
+        self.fault = "legacy_timeout"
+        with patch.object(assignments.FundedClient, "_prepare",
+                          assignments.SDKClient._prepare):
+            self.start()
+            self.wait("pending")
+        self.fault = "legacy"
+        self.resume()
+        self.assertEqual(self.wait()["available"], 99)
+        self.assertEqual(len(self.calls), 1)
+        self.assertEqual(self.refreshes[0], self.refreshes[1])
+
+    def test_pending_gateway_refresh(self):
         self.fund()
         self.fault="refresh"
         self.start()

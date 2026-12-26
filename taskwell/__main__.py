@@ -15,18 +15,24 @@ from getpass import GetPassWarning, getpass
 from pathlib import Path
 
 from clear402_agent import (
-    EncryptedStore, FundedClient, FundingRequired, PaymentPending,
+    EncryptedStore, FundedClient as SDKClient, FundingRequired, PaymentPending,
     PolicyError, ReviewRequired, StoreError,
 )
+from clear402_agent import protocol
 from cryptography.fernet import Fernet
 from langgraph.checkpoint.sqlite import SqliteSaver
 
+from .change_refresh import GatewayChange
 from .offers import DEFAULT, OFFERS, Offer, bound_offer, select
 from .topup import aligned, top_up
 from .graph import (
     ASSIGNMENT, LIMIT, document, execute, prepare_revision,
     safe_draft, validate_assignment, workflow,
 )
+
+
+class FundedClient(GatewayChange, SDKClient):
+    wire = protocol
 
 
 def private_dir(path):

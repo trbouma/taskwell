@@ -51,10 +51,13 @@ class SimulatedGateway:
             return dict(self.asset, keyset=P.keyset, route_id=P.route, model=P.model,
                         paid_stub=False, preview=False, price=self.price, early_reply=False,
                         change=dict(quote="a"*64, max_tender=1000), challenge=self.challenge)
-        if path == "/v1/info":
-            return dict(mint_url=P.mint, clear_token_refresh=dict(
-                mode="on", path="/v1/token/refresh", fee=0, recovery_seconds=300))
-        if path == "/v1/token/refresh":
+        self.assertEqual(origin, P.gateway)
+        if path == "/info":
+            return dict(funding=dict(self.asset, keyset_id=P.keyset, max_amount=1000,
+                                     refresh="/v1/funding/refresh", fee=0, recovery_seconds=86400))
+        if path == "/v1/funding/refresh":
+            self.assertEqual(set(body), {"token"})
+            self.assertEqual(set(headers), {"Idempotency-Key"})
             return dict(self.asset, keyset_id=P.keyset, amount=self.left, token=token(self.left))
         self.assertEqual(path, "/v1/chat/completions?route=inference-mistral")
         self.assertNotIn("cashuB", json.dumps(body))

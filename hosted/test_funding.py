@@ -26,14 +26,13 @@ class QR(unittest.TestCase):
 
     def enable(self):
         self.identity = Identity(self.vault, initialize=True)
+        # Registration captures check_mint in the endpoint closure.
+        self.enterContext(patch.object(funding, "check_mint", AsyncMock()))
         with patch.dict(os.environ, TASKWELL_FUNDING_RELAY=funding.RELAY):
             self.app = server.create_app(self.cache, "test")
         self.client = self.login()
         self.worker = self.app.state.funding
         self.worker.relay.query = AsyncMock(return_value=[])
-        check = patch.object(funding, "check_mint", AsyncMock())
-        self.addCleanup(check.stop)
-        check.start()
 
     def create(self):
         response = self.post("qr-create", amount=2)

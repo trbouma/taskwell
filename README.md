@@ -23,8 +23,13 @@ API key. Keycloak identifies the hosted user. The token pays for inference.
 
 For example, submit a 10-credit token for a one-credit model call.
 Clear402 returns an answer and a new nine-credit token. Taskwell checks
-the amount and credit identity, refreshes the change with the mint and
-keeps the replacement token for the next call. An exact payment leaves
+the amount and credit identity and keeps the refreshed token for the next
+call. For Clear Brazil Inference Credits, hosted and local Taskwell verify
+the Clear402 Funding Gateway offer before paying and send change through
+`POST /v1/funding/refresh` at `compute.safebox.dev`. The gateway sees the
+replacement token. If interrupted, resume with the saved refresh key and
+deadline. Purchases already pending before this update and other credits
+retain their original refresh route. An exact payment leaves
 no change. Protect the token like a secret. Anyone with a copy can spend it.
 
 The hosted app keeps tokens and pending purchase details together in an
