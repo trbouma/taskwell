@@ -143,7 +143,7 @@ test("QR funding follows the selected credit, displays a request and refreshes o
   const elements = {}, calls = [], timers = new Map();
   const el = id => elements[id] ??= {dataset:{},getContext:()=>({fillRect(){}})};
   const balance = {name:"Inference Credits",id:"a",available:4,version:3};
-  let received = false, updated = false;
+  let state = "idle", updated = false;
   const context = {
     window:{addEventListener(){}}, el, balances:[balance], busy:false, selected:()=>balance,
     setTimeout(fn,ms){timers.set(ms,fn);return ms},clearTimeout(ms){timers.delete(ms)},
@@ -152,8 +152,7 @@ test("QR funding follows the selected credit, displays a request and refreshes o
       if (!body) return [{...balance,available:14,version:4}];
       calls.push(body.op);
       assert.equal(body.credit,"a");
-      if (received) return {state:"complete",amount:10};
-      if (body.op==="qr-status") return {state:"idle"};
+      if (body.op==="qr-status") return {state,amount:10};
       assert.equal(body.amount,10);
       return {state:"waiting",amount:10,remaining:300,qr:["01","10"]};
     }
@@ -166,10 +165,42 @@ test("QR funding follows the selected credit, displays a request and refreshes o
   assert.equal(el("qr-image").hidden,false);
   assert.match(el("qr-status").textContent,/10 Inference Credits/);
   assert.equal(balance.available,4);
-  received=true;
+  assert.equal(el("qr-transit").hidden,true);
+  assert.equal(el("qr-settled").hidden,true);
+  state = "refreshing";
   await timers.get(4000)();
   assert.equal(el("qr-image").hidden,true);
+  assert.equal(el("qr-transit").hidden,false);
+  assert.match(el("qr-status").textContent,/in transit/);
+  state = "ready";
+  await timers.get(4000)();
+  assert.equal(el("qr-transit").hidden,false);
+  assert.equal(el("qr-settled").hidden,true);
+  assert.equal(balance.available,4);
+  state = "complete";
+  await timers.get(4000)();
+  assert.equal(el("qr-image").hidden,true);
+  assert.equal(el("qr-transit").hidden,true);
+  assert.equal(el("qr-settled").hidden,false);
   assert.equal(context.balances[0].available,14);
   assert.ok(updated);
-  assert.deepEqual(calls,["qr-status","qr-create","qr-status"]);
+  assert.deepEqual(calls,["qr-status","qr-create","qr-status","qr-status","qr-status"]);
+
+  // Fast settlement skips both intermediate states between polls.
+  await el("qr-create").onclick();
+  assert.equal(el("qr-settled").hidden,true);
+  const done = timers.get(4000)();
+  await tick();
+  assert.equal(el("qr-transit").hidden,false);
+  assert.equal(el("qr-settled").hidden,true);
+  timers.get(700)();
+  await done;
+  assert.equal(el("qr-settled").hidden,false);
+  for (state of ["checking","expired","review"]) {
+    await el("qr-create").onclick();
+    await timers.get(4000)();
+    assert.equal(el("qr-image").hidden,true);
+    assert.equal(el("qr-transit").hidden,true);
+    assert.equal(el("qr-settled").hidden,true);
+  }
 });

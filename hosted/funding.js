@@ -8,6 +8,7 @@ window.funding = (() => {
     clearTimeout(expiry);
     image().hidden = true;
     el("qr-form").hidden = el("qr-check").hidden = true;
+    el("qr-transit").hidden = el("qr-settled").hidden = true;
   }
   function draw(rows) {
     const canvas = image(), ctx = canvas.getContext("2d");
@@ -35,11 +36,14 @@ window.funding = (() => {
     if (create) {
       data.amount = Number(el("qr-amount").value);
       if (!Number.isInteger(data.amount) || data.amount < 1 || data.amount + b.available > 1000) {
+        el("qr-settled").hidden = true;
         message.textContent = "Choose a whole amount within the 1,000-credit balance limit.";
         return;
       }
     }
     const current = ++sequence;
+    const wasWaiting = !image().hidden && image().dataset.credit === b.id;
+    const wasInTransit = !el("qr-transit").hidden && image().dataset.credit === b.id;
     clearTimeout(timer);
     if (create || data.credit !== image().dataset.credit) {
       hide();
@@ -52,21 +56,35 @@ window.funding = (() => {
       hide();
       if (["idle","complete","expired"].includes(state)) {
         if (state === "complete") {
-          const rows = await request();
+          // A quick mint refresh can finish between polls. Keep the transition
+          // visible while fetching the updated balance, never before receipt.
+          if (wasWaiting || wasInTransit) {
+            el("qr-transit").hidden = false;
+            message.textContent = "Updating your " + b.name + " balance…";
+          }
+          const [rows] = await Promise.all([
+            request(),
+            wasWaiting ? new Promise(resolve => setTimeout(resolve, 700)) : null
+          ]);
           if (sequence !== current) return;
           const latest = rows.find(row => row.id === b.id);
           if (busy) {
             timer = setTimeout(() => check(b), 1000);
             return;
           }
+          el("qr-transit").hidden = true;
+          el("qr-settled").hidden = false;
+          message.textContent = "Last QR top-up received: " + amount + " " + b.name + ".";
           if (latest.version > selected().version) {
             balances[balances.indexOf(selected())] = latest;
             render(b.id, true);
             return;
           }
         }
-        message.textContent = state === "complete" ? "Last QR top-up received: " + amount + " " + b.name + "." :
-          state === "expired" ? "Request expired. If you already paid, check your wallet before trying again." : "";
+        if (state !== "complete") {
+          message.textContent = state === "expired" ?
+            "Request expired. If you already paid, check your wallet before trying again." : "";
+        }
         el("qr-form").hidden = !!(b.pending || b.assignment || b.count >= 100 || b.available >= 1000);
         return;
       }
@@ -83,9 +101,14 @@ window.funding = (() => {
         message.textContent = "Payment needs review. Do not pay again. Reference " + result.reference;
         return;
       } else {
-        message.textContent = state === "ready" ?
-          "Received " + amountLabel + ". Finish pending work or free balance space to complete the deposit." :
-          "Checking " + amountLabel + ". Do not pay again.";
+        if (state === "refreshing" || state === "ready") {
+          el("qr-transit").hidden = false;
+          message.textContent = state === "ready" ?
+            "Received " + amountLabel + ". Finish pending work or free balance space to complete the deposit." :
+            amountLabel + " in transit. Do not pay again.";
+        } else {
+          message.textContent = "Checking for payment. Do not pay again.";
+        }
       }
       timer = setTimeout(() => check(b), 4000);
     } catch {

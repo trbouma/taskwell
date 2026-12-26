@@ -60,14 +60,26 @@
       <!--qr-start-->
       <div id="topup">
         <h3>Top up with OakGate</h3>
+        <div id="qr-feedback">
+          <div id="qr-transit" class="qr-icon" hidden aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 11a9 9 0 0 1 15-5l2 2m0-5v5h-5M21 13a9 9 0 0 1-15 5l-2-2m0 5v-5h5"/>
+            </svg>
+          </div>
+          <div id="qr-settled" class="qr-icon" hidden aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m5 12 4.5 4.5L19 7"/>
+            </svg>
+          </div>
+          <p id="qr-status" role="status" aria-atomic="true"></p>
+          <canvas id="qr-image" hidden aria-label="Clear payment request for OakGate"></canvas>
+        </div>
         <div id="qr-form" hidden>
           <label>Amount in <span id="qr-name"></span>
             <input type="number" inputmode="numeric" min="1" max="1000" step="1" id="qr-amount" value="10">
           </label>
           <button type="button" id="qr-create">Show payment QR</button>
         </div>
-        <p id="qr-status" role="status"></p>
-        <canvas id="qr-image" hidden aria-label="Clear payment request for OakGate"></canvas>
         <button type="button" id="qr-check" class="secondary" hidden>Check payment</button>
       </div>
       <!--qr-end-->
