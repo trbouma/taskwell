@@ -155,6 +155,13 @@ Clear Brazil credits, and Gemma accepts ImagineIF Credits.
 
 [Explore credit acceptance and rates](milestone-004.md){ .md-button }
 
+## What would you spend on a business plan?
+
+See how a proposed 25,000-credit assignment could fund research, financial
+projections and a finished report, with 10,400 credits left over.
+
+[Explore funded assignments](milestone-005.md){ .md-button }
+
 ## Where Taskwell fits
 
 [Mainstay](https://mainstay.safebox.dev/product-family/) brings together independent projects. [Clear](https://trbouma.github.io/clear/) issues credits. Clear402 accepts payment for AI services. [SmartThing](https://smartthing.safebox.dev/) shows how a physical device can buy a briefing from its own allowance. Taskwell applies that idea to software agents.

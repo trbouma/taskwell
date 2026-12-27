@@ -142,6 +142,11 @@ use a neighbourhood association’s credits to plan a repair café.
 introduces read-only rate comparisons. The [visitor overview](website/milestone-004.md) shows what
 eight credits could buy at two different rates.
 
+[005 — Funded Assignments, Metered Intelligence and Subagent Allowances](docs/005-funded-assignments-metered-intelligence-and-subagent-allowances.md)
+proposes spending limits for metered work and individual allowances for
+helpers. The [visitor overview](website/milestone-005.md) follows a coffee
+shop business plan from budget to final receipt.
+
 ### If a hosted provider is unavailable
 
 Under **Your assignments**, retry the saved purchase later or choose

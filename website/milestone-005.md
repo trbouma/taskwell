@@ -1,0 +1,74 @@
+---
+title: Funded Assignments, Metered Intelligence and Subagent Allowances
+description: Follow a proposed coffee shop business plan from a prepaid allowance to an itemized report and the change left over.
+---
+
+# 005 — What would you spend on a business plan?
+
+**“Write a business plan for a coffee shop in Ottawa. Spend up to
+25,000 Inference Credits and show me where they went.”**
+
+You have 100,000 credits saved in Taskwell. You want to put a quarter
+of them toward this decision and keep the rest for future work. How
+many times should the assistant consult a model? You may have no idea.
+You already know what you’re willing to spend.
+
+## A report with a receipt
+
+Here’s what a completed assignment could look like. The figures are an
+example of the proposed design.
+
+| What Taskwell delivered | Credits spent |
+| --- | ---: |
+| A plan for the research | 1,850 |
+| A neighbourhood market assessment | 3,420 |
+| A projection of costs and revenue | 4,230 |
+| A finished business plan | 5,100 |
+| **Total** | **14,600** |
+
+You keep **10,400 credits** from the assignment. Together with the
+75,000 you set aside, that leaves **85,400 credits** for future work.
+
+## Why would each step cost a different amount?
+
+With a fixed price, you know the cost of an answer in advance. With
+metered pricing, the service counts how much text the model reads and
+writes. Those pieces of text are called tokens. The service publishes
+a price for each kind, and you pay in credits.
+
+A short follow-up can still be expensive if the model has to read a
+long report again. You could set a second limit of 10,000 credits for
+any single request. Every request would also have to fit within what
+remains of the 25,000-credit assignment. If the next step won’t fit,
+Taskwell would save the work and ask how you want to proceed.
+
+## Could two helpers work at the same time?
+
+Imagine giving a research helper 8,000 credits to study the neighbourhood
+and a financial helper 10,000 to work through rent, wages and sales.
+That leaves the lead assistant 7,000 to plan the work and write the report.
+All three share the original 25,000-credit budget.
+
+Each helper would receive a separate allowance it could spend without
+your provider API key. When it finishes, it would send back its findings
+and any change. Like cash handed to someone for supplies, a missing
+allowance cannot simply be recalled. Taskwell would have to confirm
+the return before counting those credits as available again.
+
+## What works today?
+
+Taskwell already supports [prepaid assignments](milestone-002.md),
+[comparing offers](milestone-004.md) and recovering interrupted payments
+at fixed prices. Hosted assignments currently have a six-credit limit.
+The larger budgets, metered assignments and independently funded helpers
+on this page are proposed features.
+
+We tested the underlying payment approach with Goose, a coding assistant.
+It built an Inference Cost Calculator in six calls using Qwen3 Coder
+through OpenRouter. It spent 37,388 of its 38,656 credits and displayed
+the balance as it worked. The final **1,268 credits** matched the payment
+records. The next step for Taskwell is to let people compare metered
+prices before committing any funds.
+
+[Read the full design](005-funded-assignments-metered-intelligence-and-subagent-allowances.md){ .md-button .md-button--primary }
+[Explore funded subagents in Clear402](https://trbouma.github.io/clear402/milestone-022/){ .md-button }
