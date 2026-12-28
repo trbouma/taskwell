@@ -154,7 +154,7 @@ class Balances(unittest.TestCase):
     def test_detect_rejects_untrusted_identity_and_invalid_proofs(self):
         for value in (token("x", m="https://unknown.example"), token("x", u=B.unit),
                       token("x", u="sat"), token("x", "x"), token("x", amount=3),
-                      token("x", "y", amount=512), token("x", t=[]), "cashuBbad", None):
+                      token("x", "y", amount=65536), token("x", t=[]), "cashuBbad", None):
             response = self.detect(value)
             self.assertEqual(response.status_code, 400)
             self.assertNotIn("cashuB", response.text)
@@ -178,15 +178,20 @@ class Balances(unittest.TestCase):
             self.assertEqual(self.post("fund",client=other,token=t).status_code,409)
             self.assertEqual(self.post("withdraw",client=other).status_code,409)
 
+    def test_only_inference_can_exceed_1000(self):
+        for credit in credits.CREDITS.values():
+            result = self.detect(token("a", "b", amount=512, credit=credit))
+            self.assertEqual(result.status_code, 200 if credit == A else 400)
+
     def test_invalid_and_overlap_atomic(self):
         for bad in (token("x","x"),token("x",amount=3),token("x",amount=True),
                     token("x",credit=B),token("x",m="https://other"),token("x",u=B.unit),
                     token("x",t=[dict(i=bytes.fromhex(B.keyset),p=[])]),token("x",t=[]),
-                    token("[locked]"),"cashuBbad",token("x")+"AA",token("x","y",amount=512)):
+                    token("[locked]"),"cashuBbad",token("x")+"AA",token("x","y",amount=65536)):
             self.assertEqual(self.post("fund",token=bad).status_code,400)
-        self.assertEqual(self.post("fund",token=token("x",amount=512)).status_code,200)
+        self.assertEqual(self.post("fund",token=token("x",amount=65536)).status_code,200)
         self.assertEqual(self.post("fund",1,token=token("x","y")).status_code,409)
-        self.assertEqual(self.post("fund",1,token=token("y",amount=512)).status_code,409)
+        self.assertEqual(self.post("fund",1,token=token("y",amount=65536)).status_code,409)
         self.assertEqual(self.post("fund",1,token=token("y")).status_code,200)
 
     def test_withdrawal_survives_restart_and_lost_reply(self):

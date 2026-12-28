@@ -152,7 +152,7 @@ test("workspace lists all balances and binds resume and new work independently",
   assert.deepEqual(actions[1],{op:"assign", credit:"b", version:7, route:"gemma",
     title:"Draft a menu", cap:3, price:1, max_tender:1000});
   const qwen = {credit:"a", route:"metered-openrouter-qwen3-coder", model:"openrouter://qwen/qwen3-coder",
-    provider:"openrouter", enabled:true, metered:true, rate_version:"b".repeat(64)};
+    provider:"openrouter", enabled:true, metered:true, max_charge:10000, max_tender:100000, rate_version:"b".repeat(64)};
   context.fetch = async path => {
     assert.equal(path, "/balances/qwen");
     return {ok:true, json:async()=>qwen};
@@ -174,13 +174,29 @@ test("workspace lists all balances and binds resume and new work independently",
   await el("run").onclick();
   assert.deepEqual(actions[2], {op:"meter", credit:"a", version:5, route:qwen.route,
     title:"A short plan", cap:500, rate_version:qwen.rate_version, mode:"pass-through"});
+  Object.assign(balances[0], {largest:100000, available:100000, fixed_available:0, version:6});
+  context.snapshot.offers.push({...row,credit:"a",route:"small"});
+  workspace.choices();
+  assert.equal(el("funding").children.some(o=>o.value==="small"), false);
+  el("funding").value = qwen.route;
+  el("funding").onchange();
+  assert.equal(el("meterCap").max, 10000);
+  assert.equal(el("meterCap").value, 1000);
+  assert.match(el("risk").textContent, /100,000-credit token/);
+  el("task").value = "Plan";
+  el("meterCap").value = "10001";
+  await el("run").onclick();
+  assert.equal(actions.length,3);
+  el("meterCap").value = "10000";
+  await el("run").onclick();
+  assert.equal(actions[3].cap,10000);
 });
 
 test("QR funding follows the selected credit, displays a request and refreshes only on receipt", async () => {
   const js = require("node:fs").readFileSync(__dirname + "/funding.js","utf8");
   const elements = {}, calls = [], timers = new Map();
   const el = id => elements[id] ??= {dataset:{},getContext:()=>({fillRect(){}})};
-  const balance = {name:"Inference Credits",id:"a",available:4,version:3};
+  const balance = {name:"Inference Credits",id:"a",available:4,version:3,balance_limit:100000};
   let state = "idle", updated = false;
   const context = {
     window:{addEventListener(){}}, el, balances:[balance], busy:false, selected:()=>context.balances[0],
@@ -198,6 +214,10 @@ test("QR funding follows the selected credit, displays a request and refreshes o
   vm.runInNewContext(js,context);
   context.window.funding.show(balance);
   await tick();
+  assert.equal(el("qr-amount").max,99996);
+  el("qr-amount").value="99997";
+  await el("qr-create").onclick();
+  assert.match(el("qr-status").textContent,/99,996/);
   el("qr-amount").value="10";
   await el("qr-create").onclick();
   assert.equal(el("qr-image").hidden,false);

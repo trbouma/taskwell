@@ -16,6 +16,7 @@ import gateway
 import httpx
 import server
 import test_balances as fixture
+from test_assignments import envelope
 from credits import CREDITS, inspect_token
 from vault import Conflict, Vault
 
@@ -33,6 +34,7 @@ class Gateway(unittest.TestCase):
         self.calls = []
         self.ref = "b" * 32
         self.status = "UNPAID"
+        self.amount = 2
         self.credit = A
         self.offers = [dict(gateway.terms(c), receiver=gateway.RECEIVERS[c.mint],
                             relay=gateway.RELAY, fee=0, max_amount=1000,
@@ -61,7 +63,7 @@ class Gateway(unittest.TestCase):
             gateway.CLEAR: "nprofile1qqs0el3n65he27q7n9kuzxfztfs46cnkhch2qs49kmerpp6wea6zllcprfmhxue69uhhxur4wfkxjmn99eekzen9vfhhstnyv4mqvlettt",
         }
         profile = profiles[receiver or credit.mint]
-        request = dict(i=self.ref, a=2, u=credit.unit, m=[credit.mint], s=True,
+        request = dict(i=self.ref, a=self.amount, u=credit.unit, m=[credit.mint], s=True,
                        t=[dict(t="nostr", a=profile, g=[["n", "17"]])])
         return "creqA" + base64.urlsafe_b64encode(cbor2.dumps(request)).decode()
 
@@ -96,13 +98,13 @@ class Gateway(unittest.TestCase):
                     quote=self.ref,
                     status="CLAIMED",
                     amount=inspect_token(self.result, self.credit)[0],
-                    funded_amount=2,
+                    funded_amount=self.amount,
                     token=self.result,
                 ),
             )
         data = dict(
             gateway.terms(self.credit),
-            amount=2,
+            amount=self.amount,
             expires=2100000000,
             quote=self.ref,
             status=self.status,
@@ -128,6 +130,38 @@ class Gateway(unittest.TestCase):
         result = self.post("qr-create", version=version, amount=2)
         self.assertEqual(result.json()["state"], "preparing")
         self.assertEqual(self.calls, [])
+
+    def test_top_up_preserves_small_token_above_combined_limit(self):
+        self.offer["max_quote_amount"] = 100000
+        self.assertEqual(self.post("fund", token=envelope(99998, "old")).status_code, 200)
+        self.assertEqual(self.post("qr-create", version=1, amount=3).status_code, 409)
+        self.start(version=1)
+        self.step()
+        self.status = "PAID"
+        self.step()
+        self.step()
+        self.assertEqual(self.calls[-1][3], {"quote": self.ref})
+        row = self.client.get("/balances/data").json()[0]
+        self.assertEqual((row["available"], row["fixed_available"], row["count"]), (100000, 2, 2))
+
+    def test_large_quote_and_claim(self):
+        self.amount = 100000
+        self.qr = self.code(A)
+        self.result = envelope(self.amount, "large")
+        self.assertEqual(self.post("qr-create", amount=self.amount).status_code, 503)
+        self.offer["max_quote_amount"] = self.amount
+        self.assertEqual(self.post("qr-create", amount=100001).status_code, 400)
+        self.assertEqual(self.post("qr-create", amount=self.amount).status_code, 200)
+        self.step()
+        self.status = "PAID"
+        self.step()
+        claim = self.row()
+        self.reload()
+        self.step()
+        asyncio.run(gateway.advance(self.worker, claim))
+        self.assertEqual(self.calls[-1][3], {"quote": self.ref})
+        self.assertEqual(self.balance()["tokens"], [{"amount": self.amount, "token": self.result}])
+        self.assertEqual(self.post("qr-create", version=1, amount=1).status_code, 409)
 
     def test_restart_replay_and_single_deposit(self):
         self.start()

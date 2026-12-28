@@ -10,7 +10,7 @@ import sqlite3
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from credits import CREDITS, inspect_token
+from credits import CREDITS, DEFAULT_LIMIT, balance_limit, inspect_token
 
 
 class Conflict(Exception):
@@ -97,9 +97,11 @@ class Vault:
                         "provider_unavailable", "purchase_cancelled"):
                     visible["failure"] = pending["failure"]
                 visible["charged"] = len(job["answers"]) * job["sdk"]["policy"]["price"]
-        return dict(credit.public(), assignment=visible, funding=state.get("funding", {}).get("amount", 0),
+        fixed = [t["amount"] for t in tokens if t["amount"] <= DEFAULT_LIMIT]
+        return dict(credit.public(), balance_limit=balance_limit(credit),
+                    fixed_available=sum(fixed), fixed_largest=max(fixed, default=0), assignment=visible, funding=state.get("funding", {}).get("amount", 0),
                     reports=state.get("reports", []),
-                    pairs=sum(t["amount"] // 2 for t in tokens),
+                    pairs=sum(amount // 2 for amount in fixed),
                     singles=sum(t["amount"] == 1 for t in tokens),
                     largest=max((t["amount"] for t in tokens), default=0), version=state["version"], spent=state["spent"],
                     available=sum(t["amount"] for t in tokens), count=len(tokens),
@@ -112,7 +114,7 @@ class Vault:
             return [self.summary(c, self.read(db, owner, c)[1]) for c in CREDITS.values()]
 
     def deposit(self, db, credit, items, token, amount, proofs):
-        if len(items) >= 100 or sum(t["amount"] for t in items) + amount > 1000:
+        if len(items) >= 100 or sum(t["amount"] for t in items) + amount > balance_limit(credit):
             raise Conflict
         self.register_proofs(db, credit, proofs)
         items.append(dict(token=token, amount=amount))

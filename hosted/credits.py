@@ -13,7 +13,16 @@ import httpx
 
 import metered
 import service_directory
+from change_refresh import KEYSET, MINT, UNIT, identity
 from cryptography.hazmat.primitives.asymmetric import ec
+
+DEFAULT_LIMIT = 1_000
+INFERENCE_LIMIT = 100_000
+
+
+def balance_limit(credit):
+    return INFERENCE_LIMIT if identity(credit) == (MINT, UNIT, KEYSET) else DEFAULT_LIMIT
+
 
 SERVICE = "https://compute.safebox.dev"
 BRAZIL = "https://brazil-mint.safebox.dev"
@@ -74,7 +83,7 @@ def _decode_token(token):
 def detect_token(token):
     mint, unit, keyset, proofs = _decode_token(token)
     credit, = (c for c in CREDITS.values() if (c.mint, c.unit, c.keyset) == (mint, unit, keyset))
-    amount, _ = _inspect_proofs(proofs)
+    amount, _ = _inspect_proofs(proofs, balance_limit(credit))
     return dict(amount=amount, credit=credit.id)
 
 
@@ -82,15 +91,15 @@ def inspect_token(token, credit):
     mint, unit, keyset, proofs = _decode_token(token)
     if (credit.mint, credit.unit, credit.keyset) != (mint, unit, keyset):
         raise ValueError
-    return _inspect_proofs(proofs)
+    return _inspect_proofs(proofs, balance_limit(credit))
 
 
-def _inspect_proofs(proofs):
+def _inspect_proofs(proofs, limit):
     total, secrets = 0, set()
     for proof in proofs:
         amount, secret, sig = proof["a"], proof["s"], proof["c"]
         if (set(proof) - {"a","s","c","d"} or type(amount) is not int
-                or not 1 <= amount <= 1000 or amount & (amount - 1)
+                or not 1 <= amount <= limit or amount & (amount - 1)
                 or not isinstance(secret, str) or not 1 <= len(secret) <= 512
                 or secret.lstrip().startswith(("[","{")) or secret in secrets
                 or not isinstance(sig, bytes) or len(sig) != 33 or sig[0] not in (2,3)):
@@ -103,7 +112,7 @@ def _inspect_proofs(proofs):
         ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256K1(), sig)
         secrets.add(secret)
         total += amount
-    if total > 1000:
+    if total > limit:
         raise ValueError
     return total, secrets
 

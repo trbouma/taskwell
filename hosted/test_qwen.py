@@ -59,7 +59,7 @@ class Qwen(unittest.TestCase):
                 "discovery_version": 1,
                 "services": {"metered-coding": {"catalogue": "/v1/models?operation=metered-coding"}},
                 "funding_credits": [
-                    dict(self.asset, fee=0, max_amount=1000, recovery_seconds=86400, refresh=q.REFRESH)
+                    dict(self.asset, fee=0, max_amount=1000, recovery_seconds=86400, refresh=q.REFRESH, **getattr(self, "limits", {}))
                 ],
             }
         self.assertEqual(path, "/v1/models?operation=metered-coding")
@@ -99,24 +99,25 @@ class Qwen(unittest.TestCase):
             json.dumps(payload, sort_keys=True),
             cap,
         )
-        i, o = (800, 350) if q.MODE in headers else (90, 70)
+        received = q.inspect_token(self.tender, q.CREDIT)[0]
+        i, o = getattr(self, "usage", (800, 350)) if q.MODE in headers else (90, 70)
         charge = min(i + o, cap)
         pay = {
             "mint": q.MINT,
             "keyset": q.KEYSET,
             "unit": q.UNIT,
-            "received": 1000,
+            "received": received,
             "charged": charge,
-            "change": 1000 - charge,
+            "change": received - charge,
         }
-        if charge < 1000:
-            pay["change_token"] = envelope(1000 - charge, "change")
+        if charge < received:
+            pay["change_token"] = envelope(received - charge, "change")
         if self.fault == "charge":
             pay["charged"] += 1
         if self.fault == "asset":
-            pay["change_token"] = envelope(1000 - charge, "change", fixtures.B)
+            pay["change_token"] = envelope(received - charge, "change", fixtures.B)
         if self.fault == "reused":
-            pay["change_token"] = envelope(1000 - charge, "first")
+            pay["change_token"] = envelope(received - charge, "first")
         return {
             "id": "chatcmpl-" + op[:32],
             "object": "chat.completion",
@@ -193,7 +194,7 @@ class Qwen(unittest.TestCase):
         self.assertEqual(self.client.get("/balances/qwen").json()["route"], q.ROUTE)
         for data in [
             {"cap": True},
-            {"cap": 1001},
+            {"cap": 10001},
             {"mode": "auto"},
             {"credit": fixtures.B},
             {"title": "cashuBsecret"},
@@ -264,6 +265,29 @@ class Qwen(unittest.TestCase):
         self.assertEqual((row["spent"], row["available"]), (1000, 0))
         self.assertEqual(row["reports"][0]["charged"], 1000)
         self.assertFalse(self.refresh)
+
+    def test_large_tender_recovery_and_independent_ceiling(self):
+        for action in ("withdraw", "ack"):
+            self.assertEqual(self.f.post(action, self.row()["version"]).status_code, 200)
+        self.tender = envelope(100000, "large")
+        self.assertEqual(self.f.post("fund", self.row()["version"], token=self.tender).status_code, 200)
+        self.assertEqual(self.row()["fixed_available"], 0)
+        self.assertEqual(self.start(cap=10001).status_code, 400)
+        self.assertEqual(self.start(cap=10000).status_code, 200)
+        self.assertEqual(self.wait()["available"], 100000)
+        self.assertFalse(self.paid)
+        self.limits = {"max_refresh_amount": 100000}
+        self.usage = (12000, 350)
+        self.fault = "refresh"
+        self.assertEqual(self.start(mode=q.PASS, cap=10000).status_code, 200)
+        self.assertEqual(self.wait("pending")["assignment"]["reserved"], 90000)
+        self.restart()
+        self.fault = None
+        self.assertEqual(self.retry().status_code, 200)
+        row = self.wait()
+        self.assertEqual((row["spent"], row["available"]), (10000, 90000))
+        self.assertEqual(self.refresh[0], self.refresh[1])
+        self.assertEqual(len(self.paid), 1)
 
     def test_refresh_only(self):
         self.fault = "refresh"

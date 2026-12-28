@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 import metered
 import service_directory
 from change_refresh import GATEWAY, KEYSET, MINT, REFRESH, UNIT, funding_offer, identity
-from credits import CREDITS, fetch, inspect_token
+from credits import CREDITS, DEFAULT_LIMIT, INFERENCE_LIMIT, fetch, inspect_token
 from vault import Conflict
 from vendor.clear402.protocol import decode, positive, request, require
 
@@ -23,7 +23,7 @@ CANCEL = "/v1/payments/cancel?route=" + ROUTE
 PASS = "pass-through"
 MODE = "X-Clear402-Metering"
 QUOTE = "X-Clear402-Metered"
-LIMIT = 1000
+CALL_LIMIT = 10_000
 OUTPUT = 512
 
 
@@ -42,8 +42,8 @@ def check_rates(offer):
         and row["route_id"] == ROUTE
         and row["provider"] == "openrouter"
         and row["input_per_million"] == row["output_per_million"] == 1_000_000
-        and row["max_tender"] >= LIMIT
-        and row["max_charge_limit"] >= LIMIT
+        and row["max_tender"] >= DEFAULT_LIMIT
+        and row["max_charge_limit"] >= DEFAULT_LIMIT
         and row["output_limit"] >= OUTPUT
         and positive(offer["prompt_overhead"])
     )
@@ -63,6 +63,8 @@ def discover():
         "provider": "openrouter",
         "credit": CREDIT.id,
         "rate_version": check_rates(offer),
+        "max_charge": min(CALL_LIMIT, offer.get("max_charge_limit", offer["max_tender"])),
+        "max_tender": min(INFERENCE_LIMIT, offer["max_tender"]),
         "metered": True,
         "enabled": True,
     }
@@ -80,7 +82,7 @@ def validate(data):
         or len(title) > 320
         or re.search("cashu[AB]", title, re.IGNORECASE)
         or not positive(data["cap"])
-        or data["cap"] > LIMIT
+        or data["cap"] > CALL_LIMIT
         or not re.fullmatch("[a-f0-9]{64}", data["rate_version"])
     ):
         raise ValueError
@@ -152,12 +154,13 @@ def prepare(job):
     m = job["meter"]
     funding = funding_offer(fetch("/info"), CREDIT)
     window = funding["recovery_seconds"]
+    refresh_limit = funding.get("max_refresh_amount", funding["max_amount"])
     require(
         funding["refresh"] == REFRESH
         and positive(window)
         and window <= 86400
-        and positive(funding["max_amount"])
-        and funding["max_amount"] >= job["reserved"] - 1
+        and positive(refresh_limit)
+        and refresh_limit >= job["reserved"] - 1
     )
     header, data = post(m["body"], mode_headers(job), unpaid=True)
     challenge = decode(header, "creqA")
@@ -175,6 +178,8 @@ def prepare(job):
     for key in fields:
         offer.pop(key)
     require(check_rates(offer) == job["rate_version"])
+    require(job["cap"] <= min(CALL_LIMIT, offer.get("max_charge_limit", offer["max_tender"]))
+            and job["reserved"] <= min(INFERENCE_LIMIT, offer["max_tender"]))
     payload = dict(m["body"])
     cap = payload.pop("max_charge")
     expected = dict(offer, request_digest=digest(payload), max_charge=cap, expires_at=expiry)

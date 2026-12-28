@@ -29,7 +29,9 @@ window.funding = (() => {
   }
   function show(balance) {
     const key = balance.id + ":" + balance.version;
-    el("qr-name").textContent = balance.name;
+    const room = Math.max(0, (balance.balance_limit ?? 1000) - balance.available);
+    el("qr-name").textContent = balance.name + " · up to " + room.toLocaleString("en-US");
+    el("qr-amount").max = room;
     el("qr-create").onclick = () => check(balance, true);
     el("qr-check").onclick = () => check(balance);
     if (active === key) return;
@@ -41,9 +43,9 @@ window.funding = (() => {
     const data = {op:create ? "qr-create" : "qr-status", credit:b.id, version:b.version};
     if (create) {
       data.amount = Number(el("qr-amount").value);
-      if (!Number.isInteger(data.amount) || data.amount < 1 || data.amount + b.available > 1000) {
+      if (!Number.isInteger(data.amount) || data.amount < 1 || data.amount + b.available > (b.balance_limit ?? 1000)) {
         el("qr-settled").hidden = true;
-        message.textContent = "Choose a whole amount within the 1,000-credit balance limit.";
+        message.textContent = "Choose a whole amount from 1 to " + ((b.balance_limit ?? 1000) - b.available).toLocaleString("en-US") + ".";
         return;
       }
     }
@@ -107,7 +109,7 @@ window.funding = (() => {
           message.textContent = state === "expired" ?
             "Request expired. If you already paid, check your wallet before trying again." : "";
         }
-        el("qr-form").hidden = !!(b.pending || b.assignment || b.count >= 100 || b.available >= 1000);
+        el("qr-form").hidden = !!(b.pending || b.assignment || b.count >= 100 || b.available >= (b.balance_limit ?? 1000));
         return;
       }
       const amountLabel = amount + " " + b.name;

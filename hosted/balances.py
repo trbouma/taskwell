@@ -12,7 +12,7 @@ from starlette.concurrency import run_in_threadpool
 
 from credits import SERVICE, discover_fixed, metered_catalogue
 from metered import snapshot as metered_snapshot
-from credits import CREDITS, catalogue, comparison, comparison_origins, detect_token
+from credits import CREDITS, balance_limit, catalogue, comparison, comparison_origins, detect_token
 from vault import Conflict, InvalidToken, Vault
 
 ROOT = Path(__file__).parent
@@ -48,7 +48,7 @@ async def command(request, site, user, paid=False, funding=False, metered=False)
             allowed.add(op)
             if op == "qr-create":
                 fields.add("amount")
-                if type(data["amount"]) is not int or not 1 <= data["amount"] <= 1000:
+                if type(data["amount"]) is not int or not 1 <= data["amount"] <= balance_limit(CREDITS[data["credit"]]):
                     raise ValueError
         if paid and metered and op == "meter":
             import qwen
@@ -204,7 +204,7 @@ def install(app, site, session):
             elif qr_enabled and action["op"] in ("qr-status", "qr-create"):
                 credit = CREDITS[action["credit"]]
                 if action["op"] == "qr-create":
-                    await gateway.preflight(credit)
+                    await gateway.preflight(credit, action["amount"])
                     if await run_in_threadpool(session, request) != user:
                         raise HTTPException(401)
                 result = await run_in_threadpool(funding.status, owner, credit,
@@ -217,7 +217,7 @@ def install(app, site, session):
             elif paid and action["op"] in ("assign","meter","continue","cancel"):
                 if action["op"] == "meter":
                     offer = await run_in_threadpool(qwen.discover)
-                    if action["rate_version"] != offer["rate_version"]:
+                    if action["rate_version"] != offer["rate_version"] or action["cap"] > offer["max_charge"]:
                         raise Conflict
                     if await run_in_threadpool(session, request) != user:
                         raise HTTPException(401)

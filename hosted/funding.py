@@ -11,7 +11,7 @@ from contextlib import closing
 import gateway
 import httpx
 import qrcode
-from credits import CREDITS, inspect_token
+from credits import CREDITS, balance_limit, inspect_token
 from change_refresh import GATEWAY, REFRESH
 from vault import Conflict
 
@@ -85,13 +85,13 @@ class Funding:
             ):
                 if (
                     type(amount) is not int
-                    or not 1 <= amount <= 1000
+                    or not 1 <= amount <= balance_limit(credit)
                     or version != state["version"]
                     or state["pending"]
                     or state.get("funding")
                     or state.get("assignment")
                     or len(state["tokens"]) >= 100
-                    or sum(t["amount"] for t in state["tokens"]) + amount > 1000
+                    or sum(t["amount"] for t in state["tokens"]) + amount > balance_limit(credit)
                 ):
                     raise Conflict
                 ref = secrets.token_hex(16)

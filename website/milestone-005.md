@@ -82,8 +82,18 @@ input and generate its answer.
 For example, at one credit per token in both directions, a request with
 1,000 input tokens and a 250-token answer would cost **1,250 credits**.
 Taskwell uses that same example across models so you can compare prices
-without sharing your balance. That example exceeds the pilot’s current
-1,000-credit token limit.
+without sharing your balance.
+
+## Top up once and set a limit for each answer
+
+You can hold up to **100,000 Inference Credits** from Clear Brazil. With
+20,000 already in your balance, you can request up to 80,000 more by QR.
+Other credit types still hold up to 1,000 each.
+
+Qwen can receive one whole token worth up to 100,000 credits. You choose
+how much it can charge, up to **10,000 credits per call**. For example,
+if the answer costs 1,250 credits, a 100,000-credit token returns 98,750
+in change. Fixed-price models still need tokens of 1,000 credits or less.
 
 ## Buy one metered answer
 

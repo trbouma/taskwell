@@ -102,7 +102,13 @@ balance for either model. Taskwell needs no Numes key or bitcoin balance.
 For example, one Satellite Share buys a direct answer from Gemma.
 Gemini allows budgets of 2, 4 or 6 ImagineIF Credits. Each call uses
 one token, so two separate single credits cannot cover one Gemini call.
-Eligible offers accept up to 1,000 credits with mint-refreshed change.
+Fixed-price offers accept tokens up to 1,000 credits with mint-refreshed change.
+
+The hosted Clear Brazil Inference Credit balance holds up to 100,000 credits.
+Scan a QR request or paste a token to fill the remaining space. Other credit
+balances retain their 1,000-credit limit. Qwen3 Coder can take one token up
+to 100,000 credits. Its maximum charge defaults to 1,000 credits or less
+and can be raised to 10,000 per call.
 **Clear402 receives the entire
 selected token** and returns change. The spending limit caps authorized
 charges. It cannot limit the value exposed to the provider if a payment

@@ -1,6 +1,6 @@
 # 005 — Funded Assignments, Metered Intelligence and Subagent Allowances
 
-**Phases 1 and 2 implemented · Hosted Qwen pilot disabled by default**
+**Phases 1, 2 and 3B implemented · Hosted Qwen pilot disabled by default**
 
 Each comparison starts with `GET /info` at each configured Clear402 gateway.
 Taskwell reads version 1 of the directory and follows the same-origin
@@ -43,7 +43,21 @@ The [hosted pilot](../deploy/hosted-auth.md#metered-qwen-assignments) buys one
 answer through the primary gateway’s Qwen3 Coder route. A plain user message
 works on that coding endpoint. No tools run. The cap covers one call and
 the whole assignment. The largest token in the selected Inference Credit
-balance supplies the tender, subject to the existing 1,000-credit limit.
+balance supplies the tender. Phase 2 initially limited this to 1,000 credits.
+
+### Phase 3B — Larger working balances
+
+Hosted Taskwell accepts up to 100,000 Clear Brazil Inference Credits in total.
+QR requests respect both remaining capacity and the gateway’s advertised
+quote limit. A claim above the 1,000-credit combined limit stays separate.
+Other credit identities retain their 1,000-credit balance limit.
+
+A Qwen call can reserve a single 100,000-credit token. The approved charge
+cannot exceed 10,000 credits. Taskwell checks that the gateway can refresh
+the largest possible change before sending payment. A 10,000-credit charge
+on that token leaves 90,000 credits. If refresh fails, resume the saved
+refresh without buying another answer. Fixed-price calls still select only
+tokens within their existing limits.
 
 A synthetic integration check with Clear402 used 100 input and 60 output
 tokens. Both standard and pass-through settled 160 credits and returned

@@ -175,8 +175,8 @@ async function act(op) {
           " is reserved. Check Your assignments to resume or verify cancellation before topping up.");
         return;
       }
-      if (b.count >= 100 || b.available + review.amount > 1000) {
-        el("notice").textContent = b.name + " would exceed the limit of 100 tokens or 1,000 credits.";
+      if (b.count >= 100 || b.available + review.amount > (b.balance_limit ?? 1000)) {
+        el("notice").textContent = b.name + " would exceed the limit of 100 tokens or " + (b.balance_limit ?? 1000).toLocaleString("en-US") + " credits.";
         return;
       }
       if (!confirm("Add " + review.amount + " to " + b.name + "?\nMint: " + b.mint +
@@ -196,13 +196,13 @@ async function act(op) {
     } else el("notice").textContent = op === "ack" ? "Cash-out closed." : "Token stored in " + b.name + ".";
   } catch (status) {
     if (status === 400) {
-      el("notice").textContent = "Use a valid cashuB token for a supported credit. Maximum 1,000 credits.";
+      el("notice").textContent = "Use a valid cashuB token for a supported credit. Maximum 100,000 Inference Credits or 1,000 for other credits.";
     } else {
       clearFields();
       el("wallet").hidden = true;
       window.assignments?.stop();
       el("notice").textContent = status === 401 || status === 403 ? "Sign in again and reload." :
-        status === 409 ? "Duplicate proof, changed balance or limit reached (100 tokens or 1,000 credits). Reload to check." :
+        status === 409 ? "Duplicate proof, changed balance or balance limit reached. Reload to check." :
         "Could not confirm the balance. Reload and check for pending cash-out before retrying.";
     }
   } finally {

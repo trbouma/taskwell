@@ -15,7 +15,7 @@ from bech32 import bech32_encode, convertbits
 from identity import decode_key
 
 from change_refresh import funding_offer
-from credits import BRAZIL, CLEAR, CREDITS, _decode_token, inspect_token
+from credits import BRAZIL, CLEAR, CREDITS, DEFAULT_LIMIT, _decode_token, balance_limit, inspect_token
 from vault import Conflict
 
 # Same Beelink host over its private interface. Never accept an origin from a payment.
@@ -54,7 +54,7 @@ def terms(credit):
     return {"mint": credit.mint, "unit": credit.unit, "keyset_id": credit.keyset}
 
 
-async def preflight(credit):
+async def preflight(credit, amount):
     async with httpx.AsyncClient(
         timeout=8, trust_env=False, follow_redirects=False
     ) as client:
@@ -66,9 +66,11 @@ async def preflight(credit):
         quote=QUOTE,
         status=QUOTE + "/{quote}",
         claim=CLAIM,
-        max_amount=1000,
+        max_amount=DEFAULT_LIMIT,
     )
     check(all(offer.get(k) == v for k, v in expected.items()))
+    limit = offer.get("max_quote_amount", offer["max_amount"])
+    check(type(limit) is int and type(amount) is int and 1 <= amount <= min(limit, balance_limit(credit)))
 
 
 def bundle(items, credit):
@@ -181,7 +183,8 @@ def reserve(vault, db, row, data):
     items = state["tokens"]
     total = sum(i["amount"] for i in items)
     data["claim"] = {"quote": data["quote"]}
-    if items and total + data["amount"] <= 1000:
+    # The QR override does not raise the combined-claim limit.
+    if items and total + data["amount"] <= DEFAULT_LIMIT:
         old = bundle(items, credit)
         if old:
             check(inspect_token(old, credit)[0] == total)
@@ -217,7 +220,7 @@ def deposit(vault, db, row, data, reply):
         state["pending"]
         or state.get("assignment")
         or len(state["tokens"]) >= 100
-        or sum(i["amount"] for i in state["tokens"]) + amount > 1000
+        or sum(i["amount"] for i in state["tokens"]) + amount > balance_limit(credit)
     ):
         # Reuse the existing encrypted queue until the balance has room.
         return "ready", {"credit": credit.id, "amount": amount, "token": reply["token"]}

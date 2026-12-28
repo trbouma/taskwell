@@ -146,8 +146,10 @@ a keyed index of verified issuer, subject and credit identity. Redis holds
 sessions only. A transaction serializes each change and checks the balance
 version. A keyed proof index blocks duplicate deposits across accounts,
 including after a withdrawal. Redeem the original token and issue a fresh
-one before funding again. Limits per identity are 100 tokens and 1,000
-credits. Tokens must be unconditional cashuB envelopes up to 8,192 characters
+one before funding again. Each identity holds up to 100 tokens. Clear Brazil Inference Credits
+allow 100,000 credits in total. All other identities allow 1,000.
+Check the gateway’s max_quote_amount and max_refresh_amount before
+large payments. Combined claims remain limited to 1,000 credits. Tokens must be unconditional cashuB envelopes up to 8,192 characters
 for a pinned identity in hosted/credits.py. Keep existing identities in the
 registry even after offers disappear.
 
@@ -370,7 +372,8 @@ The authenticated `/balances/qwen` endpoint verifies the primary Clear402
 catalogue. Only `metered-openrouter-qwen3-coder` with Clear Brazil Inference
 Credits and a one-credit rate per input and output token is eligible.
 The caller confirms a rate version, a mode and a maximum charge. Taskwell
-reserves the largest single token (up to 1,000 credits) and requests one
+reserves the largest single token (up to 100,000 credits), enforces a
+10,000-credit per-call ceiling and requests one
 answer of at most 512 output tokens. Standard quotes use an input bound
 and may fail before payment. Pass-through requires explicit selection.
 It allows a longer reply while limiting the charge to the approved cap.

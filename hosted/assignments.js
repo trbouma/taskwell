@@ -16,8 +16,9 @@ window.assignments = (() => {
   const providerName = r => ({ollama:"Ollama", openrouter:"OpenRouter", numes:"Numes", "numes-btc":"Numes (BTC)"})[r.provider] || r.provider;
   const balanceFor = row => balances.find(b => b.id === row.credit);
   const capacity = (b, row) => !b || b.pending || b.assignment || !row.enabled ? 0 :
-    row.metered ? (b.funding ? 0 : b.largest) :
-    row.price === 2 ? Math.min(3, b.pairs || 0) : Math.min(6, row.max_tender ? b.available : b.singles);
+    row.metered ? (b.funding || b.largest > row.max_tender ? 0 : Math.min(b.largest, row.max_charge, 10000)) :
+    row.price === 2 ? Math.min(3, b.pairs || 0) :
+      Math.min(6, row.max_tender ? (b.fixed_available ?? b.available) : b.singles);
   let qwen;
   async function loadMetered() {
     if (el("funding").dataset?.metered !== "yes") return;
@@ -48,13 +49,14 @@ window.assignments = (() => {
     if (row.metered) {
       el("meterCap").max = cap;
       if (reset || !el("meterCap").value || Number(el("meterCap").value) > cap) {
-        el("meterCap").value = cap;
+        el("meterCap").value = Math.min(cap, 1000);
         el("meterMode").value = "standard";
       }
       el("risk").textContent = "One answer through Clear402 and OpenRouter. Each input and output token costs 1 credit. " +
         "Standard reserves space for the prompt and may stop before payment if the cap is too small. " +
         "Pass-through allows up to 512 output tokens even if usage exceeds your cap. " +
-        "Clear402 receives the entire " + cap + "-credit token and returns change. Keep secrets out of assignments.";
+        "Clear402 receives the entire " + b.largest.toLocaleString("en-US") + "-credit token and returns change. " +
+        "Maximum charge for this call is " + cap.toLocaleString("en-US") + " credits. Keep secrets out of assignments.";
       return;
     }
     const price = row.price;
@@ -64,7 +66,7 @@ window.assignments = (() => {
     el("cap").value = price * Math.min(cap, reset || !prior ? 3 : prior);
     el("risk").textContent = b.available + " available · " + (price === 1 ? "1 credit" : price + " credits") + " per call via " + providerName(row) +
       ". The model receives your assignment and drafts. " +
-      (row.max_tender ? "Clear402 receives whole tokens of up to " + b.largest +
+      (row.max_tender ? "Clear402 receives whole tokens of up to " + (b.fixed_largest ?? b.largest) +
         " credits and returns change. Taskwell refreshes change through Clear402." : "Each call uses one exact token.") +
       " Work continues after you close the page. Keep secrets out of assignments.";
   }
@@ -90,6 +92,7 @@ window.assignments = (() => {
     if (!row.enabled || !capacity(b, row)) {
       card.append(node("p", !row.enabled ? "Comparison only" :
         b.pending || b.assignment ? "Balance in use" :
+        row.max_tender && b.available && b.fixed_available === 0 ? "Requires a token of up to 1,000 credits" :
         row.price === 2 && b.available ? "Requires a token worth at least two credits" :
         !row.max_tender && b.available ? "Requires separate one-credit tokens" : "Fund this balance to start"));
       return;
@@ -234,8 +237,8 @@ window.assignments = (() => {
         data.cap = Number(el("meterCap").value);
         data.mode = el("meterMode").value;
         data.rate_version = row.rate_version;
-        if (!Number.isSafeInteger(data.cap) || data.cap < 1 || data.cap > b.largest) {
-          message.textContent = "Enter a whole-credit limit up to " + b.largest + ".";
+        if (!Number.isSafeInteger(data.cap) || data.cap < 1 || data.cap > capacity(b, row)) {
+          message.textContent = "Enter a whole-credit limit up to " + capacity(b, row).toLocaleString("en-US") + ".";
           return;
         }
       } else {
