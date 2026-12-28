@@ -276,3 +276,58 @@ test("QR funding follows the selected credit, displays a request and refreshes o
     assert.equal(el("qr-settled").hidden,true);
   }
 });
+
+test("HTML actions are opt-in, local and limited to completed final documents", async () => {
+  const elements = {}, sent = [], copied = [], downloads = [];
+  let blob, revoke;
+  function node(tag, text) {
+    return {tag, text, children:[], dataset:{}, events:{},
+      append(...items){this.children.push(...items)}, replaceChildren(){this.children=[]},
+      setAttribute(k,v){this[k]=v}, addEventListener(k,v){this.events[k]=v},
+      showModal(){this.open=true}, close(){this.events.close()}, remove(){this.removed=true},
+      click(){downloads.push([this.href,this.download])},
+      contentWindow:{postMessage(value){sent.push(value)}}};
+  }
+  const el = id => elements[id] ??= node("div");
+  const html = '<!DOCTYPE html>\n<html lang="en"><body><script>run()</script></body></html>';
+  const reports = [html, "Here you go\n\x60\x60\x60html\n"+html+"\n\x60\x60\x60\nDone",
+    "normal text", "<html>incomplete", html, html].map((answer,i) => ({
+      id:String(i), status:i===4?"cancelled":"complete",title:"Test",model:"test",provider:"test",
+      answers:[{step:i===5?"Draft":"Final",answer}]
+    }));
+  const context = vm.createContext({
+    window:{}, document:{getElementById:el, body:node("body"), createElement:node},
+    el,node,clearTimeout,setTimeout(fn){revoke=fn},
+    navigator:{clipboard:{async writeText(value){copied.push(value)}}},
+    Blob, URL:{createObjectURL(value){blob=value;return "blob:test"},
+      revokeObjectURL(url){assert.equal(url,"blob:test");blob=null}},
+    balances:[{id:"a", name:"Test",reports}]
+  });
+  vm.runInContext(require("node:fs").readFileSync(__dirname+"/assignments.js","utf8"),context);
+  context.window.assignments.render();
+  assert.equal(context.document.body.children.length,0);
+  const rows = el("reports").children;
+  const actions = row => row.children.find(c=>c.className==="html-actions");
+  assert.deepEqual(rows.map(row=>!!actions(row)),[true,true,false,false,false,false]);
+  assert.equal(rows[1].children.at(-1).open,false);
+  assert.equal(rows[2].children.at(-1).open,true);
+  const [preview,download,copy] = actions(rows[1]).children;
+  await copy.onclick();
+  assert.deepEqual(copied,[html]);
+  download.onclick();
+  assert.equal(await blob.text(),html);
+  assert.deepEqual(downloads,[["blob:test","index.html"]]);
+  revoke();
+  assert.equal(blob,null);
+  preview.onclick();
+  const dialog=context.document.body.children[0], frame=dialog.children.at(-1);
+  assert.equal(frame.sandbox,"allow-scripts");
+  assert.equal(frame.src,"/html-preview");
+  frame.events.load();
+  assert.deepEqual(sent,[html]);
+  dialog.children[0].children[1].onclick();
+  assert.equal(dialog.removed,true);
+  delete context.navigator.clipboard;
+  await copy.onclick();
+  assert.match(rows[1].children.find(c=>c.tag==="small").textContent,/manually/);
+});

@@ -1,9 +1,45 @@
 ---
 title: Funded Assignments, Metered Intelligence and Subagent Allowances
-description: Follow a proposed coffee shop business plan from a prepaid allowance to an itemized report and the change left over.
+description: See how Taskwell paid 2,637 Inference Credits for a Bitcoin Savings Calculator and saved the change for the next assignment.
 ---
 
-# 005 — What would you spend on a business plan?
+# 005 — What did it cost to build a Bitcoin Savings Calculator?
+
+**2,637 Inference Credits.** In a live Taskwell assignment, Qwen3 Coder
+wrote the HTML for a calculator that projects the value of monthly Bitcoin
+purchases. The user set a limit of 10,000 credits for one answer.
+
+## The receipt for one answer
+
+Taskwell used Qwen3 Coder through Clear402 and OpenRouter in **Standard
+mode**. The model reads and writes small pieces of text called tokens.
+For this assignment, each token cost one credit.
+
+| What Qwen did | Tokens | Credits charged |
+| --- | ---: | ---: |
+| Read the request | 67 | 67 |
+| Wrote the answer | 2,570 | 2,570 |
+| **Total** | **2,637** | **2,637** |
+
+Standard mode left room for up to 9,287 output tokens within the budget.
+Qwen finished after 2,570. The user paid only for what Qwen read and wrote.
+
+## Why did Taskwell reserve 100,000 credits?
+
+Think of paying with a large banknote. Taskwell handed Clear402 one
+digital payment token worth 100,000 credits. The spending limit was
+10,000 credits. After charging 2,637, Clear402 returned **97,363 credits
+in change**.
+
+Taskwell refreshed the change and saved it alongside the 99,120 credits
+it had left untouched. The working balance went from **199,120 to
+196,483 credits**. Taskwell’s receipt matched Clear402’s, and the whole
+remaining balance was available for another assignment.
+
+## What if an assignment takes several steps?
+
+The calculator took one successful call. The following coffee shop
+example illustrates a proposed way to budget for a longer assignment.
 
 **“Write a business plan for a coffee shop in Ottawa. Spend up to
 25,000 Inference Credits and show me where they went.”**
@@ -60,8 +96,8 @@ the return before counting those credits as available again.
 Taskwell already supports [prepaid assignments](milestone-002.md),
 [comparing offers](milestone-004.md) and recovering interrupted payments
 at fixed prices. Hosted fixed-price work has a six-credit limit.
-An optional Qwen pilot now supports one metered answer. Larger budgets
-and independently funded helpers remain proposals.
+The hosted Qwen pilot supports one metered answer per assignment.
+Multi-step metered budgets and independently funded helpers remain proposals.
 
 We tested the underlying payment approach with Goose, a coding assistant.
 It built an Inference Cost Calculator in six calls using Qwen3 Coder
@@ -72,8 +108,7 @@ records.
 ## Compare the cost before you spend
 
 In the local Taskwell app, open **Rates** and choose **Metered rates**.
-The hosted version adds **Compare metered rates** under **Compare rates**
-once deployed. Taskwell checks each provider’s service directory first.
+In hosted Taskwell, choose **Compare metered rates** under **Compare rates**. Taskwell checks each provider’s service directory first.
 For example, [Clear402’s directory](https://compute.safebox.dev/info)
 can list metered coding even when it offers no metered text models.
 Each offer shows what the provider charges to read your
@@ -115,10 +150,7 @@ choose **Cancel and verify release** before starting a shorter assignment.
 If only the change refresh is pending, resume that refresh to collect
 the change without buying another answer.
 
-In a simulation, Taskwell sent a 1,000-credit token. Qwen read 100 tokens
-and wrote 60, so the answer cost 160 credits. Taskwell refreshed the 840
-credits in change for the next assignment. If the refresh is interrupted,
-resume it without paying for the answer again.
+[See how the working balance was funded with OakGate](milestone-006.md).
 
 [Read the full design](005-funded-assignments-metered-intelligence-and-subagent-allowances.md){ .md-button .md-button--primary }
 [Explore funded subagents in Clear402](https://trbouma.github.io/clear402/milestone-022/){ .md-button }

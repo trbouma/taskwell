@@ -43,6 +43,22 @@ class Assignments(unittest.TestCase):
         self.enterContext(patch("balances.catalogue",side_effect=lambda:dict(offers=[self.row.copy()])))
         self.enterContext(patch.object(protocol,"request",side_effect=self.remote))
 
+    def test_preview_policy_is_limited_to_static_shell(self):
+        shell = self.client.get("/html-preview")
+        self.assertEqual(shell.status_code, 200)
+        policy = shell.headers["Content-Security-Policy"]
+        for rule in ("sandbox allow-scripts", "frame-ancestors 'self'", "default-src 'none'",
+                     "connect-src 'none'", "form-action 'none'", "frame-src 'none'"):
+            self.assertIn(rule, policy)
+        self.assertIn('sandbox="allow-scripts"', shell.text)
+        self.assertNotIn("allow-same-origin", policy + shell.text)
+        self.assertNotIn("taskwell-csrf", shell.text)
+        self.assertNotIn("set-cookie", shell.headers)
+        self.assertIn("clipboard-read=()", shell.headers["Permissions-Policy"])
+        for path in ("/balances", "/assignments.js", "/balances/data"):
+            self.assertEqual(self.client.get(path).headers["Content-Security-Policy"],
+                             server.HEADERS["Content-Security-Policy"])
+
     def configure(self):
         p = assignments.policy_for(self.route,self.credit)
         self.row = dict(route=p.route,model=p.model,price=p.price,provider=assignments.ROUTES[p.route][1],

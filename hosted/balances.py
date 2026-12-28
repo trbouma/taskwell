@@ -132,6 +132,11 @@ def install(app, site, session):
         template = template.replace("Keep credits here for future assignments. The hosted demo still uses simulated funds. No paid requests run from this page.",
                                     "Track work across all your credits. Choose a model and a spending limit for each new assignment.")
 
+        @app.get("/html-preview")
+        def html_preview():
+            # This fixed shell contains no user content, credentials or template data.
+            return FileResponse(ROOT / "html-preview.html", media_type="text/html")
+
         @app.get("/assignments.js")
         def assignment_script():
             return FileResponse(ROOT / "assignments.js", media_type="text/javascript")

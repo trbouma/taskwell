@@ -117,6 +117,81 @@ window.assignments = (() => {
     return info;
   }
 
+  // Only offer a runnable document for a completed final answer. Never parse
+  // generated markup in the signed-in page, even for format detection.
+  function htmlDocument(answer) {
+    const source = answer.trim();
+    const complete = text => /^(?:<!doctype\s+html\s*>\s*)?<html(?:\s|>)/i.test(text)
+      && /<\/html\s*>$/i.test(text);
+    if (complete(source)) return source;
+    const blocks = [...source.matchAll(/^\x60{3}(?:html)?[ \t]*\r?\n([\s\S]*?)^\x60{3}[ \t]*\r?$/gim)]
+      .map(match => match[1].trim()).filter(complete);
+    return blocks.length === 1 ? blocks[0] : null;
+  }
+
+  let preview;
+  function openPreview(source) {
+    preview?.close();
+    const dialog = node("dialog", "");
+    preview = dialog;
+    dialog.className = "html-preview";
+    dialog.setAttribute("aria-label", "HTML preview");
+    const bar = node("div", "");
+    const close = node("button", "Close preview");
+    close.type = "button";
+    close.onclick = () => dialog.close();
+    bar.append(node("strong", "Generated HTML · Preview"), close);
+    const frame = node("iframe", "");
+    frame.title = "Sandboxed HTML preview";
+    frame.setAttribute("sandbox", "allow-scripts");
+    frame.referrerPolicy = "no-referrer";
+    frame.addEventListener("load", () => {
+      // Opaque frames require "*". Address only this newly created frame.
+      frame.contentWindow?.postMessage(source, "*");
+    }, {once:true});
+    frame.src = "/html-preview";
+    dialog.append(bar, node("p", "External resources are blocked. Do not enter passwords or payment details."), frame);
+    dialog.addEventListener("close", () => {
+      dialog.remove();
+      if (preview === dialog) preview = null;
+    }, {once:true});
+    document.body.append(dialog);
+    dialog.showModal();
+  }
+
+  function htmlActions(report, source) {
+    const buttons = node("div", "");
+    buttons.className = "html-actions";
+    const message = node("small", "");
+    message.setAttribute("role", "status");
+    function action(label, handler) {
+      const button = node("button", label);
+      button.type = "button";
+      if (buttons.children.length) button.className = "secondary";
+      button.onclick = handler;
+      buttons.append(button);
+    }
+    action("Preview", () => openPreview(source));
+    action("Download HTML", () => {
+      const url = URL.createObjectURL(new Blob([source], {type:"text/html;charset=utf-8"}));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "index.html";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+    });
+    action("Copy Code", async () => {
+      try {
+        await navigator.clipboard.writeText(source);
+        message.textContent = "HTML copied.";
+      } catch {
+        message.textContent = "Open HTML source and copy the code manually.";
+      }
+    });
+    report.append(buttons, message,
+      node("p", "Downloaded HTML runs outside the preview sandbox. Review the code before opening it."));
+  }
+
   function show() {
     if (stopped) return;
     clearTimeout(timer);
@@ -206,8 +281,10 @@ window.assignments = (() => {
         "Stopped before the next payment. Check rates and remaining credits."));
       for (const a of [...r.answers].reverse()) {
         const details = node("details","");
-        details.open = a.step === "Final";
-        details.append(node("summary",a.step));
+        const source = r.status === "complete" && a.step === "Final" && htmlDocument(a.answer);
+        if (source) htmlActions(report, source);
+        details.open = !source && a.step === "Final";
+        details.append(node("summary", source ? "HTML source" : a.step));
         if (r.mode) details.append(node("p", a.input_tokens + " input tokens · " +
           a.output_tokens + " output tokens · " + a.charged + " credits charged"));
         details.append(node("pre",a.answer));
@@ -233,6 +310,7 @@ window.assignments = (() => {
   }
 
   function stop() {
+    preview?.close();
     stopped = true;
     clearTimeout(timer);
     el("newWork").hidden = true;

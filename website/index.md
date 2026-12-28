@@ -156,12 +156,13 @@ without spending credits.
 
 [Explore credit acceptance and rates](milestone-004.md){ .md-button }
 
-## What would you spend on a business plan?
+## What did it cost to build a Bitcoin Savings Calculator?
 
-See how a proposed 25,000-credit assignment could fund research, financial
-projections and a finished report, with 10,400 credits left over.
+Qwen3 Coder wrote the calculator in one answer for **2,637 Inference
+Credits**. See how Taskwell set a spending limit, paid for actual usage
+and saved the change for the next assignment.
 
-[Explore funded assignments](milestone-005.md){ .md-button }
+[See the calculator receipt](milestone-005.md){ .md-button }
 
 ## What happens when you scan the QR code?
 

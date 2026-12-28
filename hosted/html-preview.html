@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Taskwell preview</title>
+  <style>
+    html, body, iframe { width: 100%; height: 100%; margin: 0; border: 0; display: block; }
+  </style>
+</head>
+<body>
+  <iframe title="Generated HTML" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe>
+  <script>
+    // Only accept the embedding Taskwell page's first message. Never relay messages back.
+    window.addEventListener("message", function receive(event) {
+      if (parent === window || event.source !== parent || event.origin !== location.origin ||
+          typeof event.data !== "string") return;
+      window.removeEventListener("message", receive);
+      document.querySelector("iframe").srcdoc = event.data;
+    });
+  </script>
+</body>
+</html>

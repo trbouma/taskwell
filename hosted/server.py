@@ -105,6 +105,18 @@ def create_app(cache=None, secret=None):
         except RedisError:
             return JSONResponse({"detail": "Sessions unavailable"}, 503, headers=HEADERS)
         response.headers.update(HEADERS)
+        if request.url.path == "/html-preview" and response.status_code == 200:
+            # The opaque sandbox passes this policy to its nested srcdoc document.
+            response.headers["Content-Security-Policy"] = (
+                "sandbox allow-scripts; default-src 'none'; frame-ancestors 'self'; "
+                "base-uri 'none'; form-action 'none'; frame-src 'none'; connect-src 'none'; "
+                "script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:"
+            )
+            response.headers["Permissions-Policy"] = (
+                "camera=(), microphone=(), geolocation=(), payment=(), "
+                "clipboard-read=(), clipboard-write=(), fullscreen=(), display-capture=()"
+            )
+            response.headers["X-DNS-Prefetch-Control"] = "off"
         if request.method == "GET" and request.url.path in ("/", "/account", "/balances"):
             # no-referrer can make browsers send Origin: null on the logout POST.
             # Keep callback URLs private and send no referrer to other origins.

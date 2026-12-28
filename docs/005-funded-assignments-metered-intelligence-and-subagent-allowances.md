@@ -1,6 +1,8 @@
 # 005 — Funded Assignments, Metered Intelligence and Subagent Allowances
 
-**Phases 1, 2 and 3B implemented · Hosted Qwen pilot disabled by default**
+**Live result · Qwen3 Coder generated a Bitcoin Savings Calculator for
+2,637 Inference Credits in Standard mode.** The hosted pilot remains
+disabled by default on new installations.
 
 Each comparison starts with `GET /info` at each configured Clear402 gateway.
 Taskwell reads version 1 of the directory and follows the same-origin
@@ -65,8 +67,47 @@ A synthetic integration check with Clear402 used 100 input and 60 output
 tokens. Both standard and pass-through settled 160 credits and returned
 840 from a 1,000-credit token. Replaying the original purchase returned
 the same receipt. Tests also cover a capped pass-through charge, exact
-payment, verified cancellation and interrupted change refresh. Live paid
-accounting and larger multi-step allowances remain future phases.
+payment, verified cancellation and interrupted change refresh.
+
+## Live Taskwell assignment — Bitcoin Savings Calculator
+
+Hosted Taskwell asked Qwen3 Coder to generate a self-contained HTML
+calculator with savings projections and an interactive chart. Clear402
+routed one successful call to Qwen through OpenRouter. Taskwell returned
+the code as its answer. It did not execute the HTML or run external tools.
+
+An earlier attempt exhausted its 512-token output allowance. Verified
+cancellation released the reservation at zero charge. After the output
+limit increased to 16,384 tokens, the retry succeeded in **Standard mode**.
+Clear402 allowed up to 9,287 output tokens for this prompt after reserving
+room for input within the 10,000-credit ceiling. Pass-through was unnecessary.
+
+| Clear402 receipt | Model tokens | Inference Credits |
+| --- | ---: | ---: |
+| Input | 67 | 67 |
+| Output | 2,570 | 2,570 |
+| **Total** | **2,637** | **2,637** |
+
+The rate was one Inference Credit per input or output token. The quoted
+input allowance determined how long the reply could be. The actual
+counts determined the charge.
+
+### Reconciling the saved balance
+
+- **Before the call** Taskwell held 199,120 credits across three payment
+  tokens worth 120, 99,000 and 100,000.
+- **At payment** Taskwell submitted the 100,000-credit token. The user
+  authorized a maximum charge of 10,000. Clear402 charged 2,637 and
+  returned **97,363 credits in change**.
+- **After refresh** Taskwell stored the replacement token alongside the
+  two untouched tokens. The available balance was
+  **120 + 99,000 + 97,363 = 196,483 credits**.
+
+The Taskwell report and Clear402 receipt agreed on both usage counts and
+the charge. The working balance fell by exactly 2,637 credits, with no
+pending reservation. This verifies live accounting for one metered answer.
+Multi-step metered budgets and independent subagent allowances still need
+separate trials.
 
 ## What Goose demonstrated
 
@@ -195,7 +236,7 @@ The gateway and mint can see tokens during assisted exchanges.
 | 1 | Read-only metered discovery | Compare text and coding offers without opening a balance or changing fixed-price selection |
 | 2 | Metered payment and recovery | Test standard and opt-in pass-through, exact payment, change, interrupted refresh and verified cancellation with synthetic funds |
 | 3 | Larger balances and assignment allowances | Enforce both ceilings across restarts, concurrent attempts and revisions while retaining existing fixed-price limits |
-| 4 | Live accounting | Reconcile each displayed step, pending reservation and final balance against receipts |
+| 4 | Live accounting | Verified for one Standard-mode answer. Reconcile each step and reservation in a multi-step trial |
 | 5 | Optional credit-aware execution | Compare ordinary execution with shorter histories and progress summaries under the same allowance |
 | 6 | Independently funded workers | Recover a split and a lost return acknowledgement without duplicating value |
 

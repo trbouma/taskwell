@@ -149,14 +149,28 @@ introduces read-only rate comparisons. The [visitor overview](website/milestone-
 eight credits could buy at two different rates.
 
 [005 — Funded Assignments, Metered Intelligence and Subagent Allowances](docs/005-funded-assignments-metered-intelligence-and-subagent-allowances.md)
-introduces spending limits for metered work and proposes individual allowances for
-helpers. The [visitor overview](website/milestone-005.md) follows a coffee
-shop business plan from budget to final receipt.
+records a live Standard-mode assignment using Qwen3 Coder through OpenRouter.
+The Bitcoin Savings Calculator cost 2,637 Inference Credits. The
+[visitor overview](website/milestone-005.md) explains the receipt and
+how Taskwell saved 97,363 credits in change.
 
 [006 — QR Funding and Nostr Payment Settlement](docs/006-qr-funding-and-nostr-payment-settlement.md)
 traces a 99,000-credit OakGate payment from the QR request to the stored
 token. [Follow the payment](website/milestone-006.md) through Spurline,
 Clear Brazil and Clear402.
+
+### Use a completed HTML assignment
+
+Expand a completed report under **Work Assignments**. When the final answer
+contains a complete HTML document, either directly or in a single HTML
+code block, Taskwell offers **Preview**, **Download HTML** and **Copy Code**.
+These work on saved answers without another model call or payment.
+Expand **HTML source** to inspect the original response.
+
+Preview runs inline JavaScript in a sandbox. Use self-contained HTML with
+inline styles and scripts. External libraries, remote images and API calls
+are blocked. Close the preview to discard its state. Avoid entering sensitive
+data. Downloaded code runs outside the sandbox when opened, so review it first.
 
 ### If a hosted provider is unavailable
 
