@@ -98,7 +98,8 @@ class Assignments(unittest.TestCase):
         if path == "/info":
             self.assertEqual(origin, p.gateway)
             offers = [dict(mint=c.mint,unit=c.unit,keyset_id=c.keyset,
-                           refresh="/v1/funding/refresh",max_amount=max(1000,p.max_tender),
+                           refresh="/v1/funding/refresh",max_amount=1000,
+                           **({"max_refresh_amount":100000} if p.route==assignments.RESEARCH else {}),
                            fee=1 if self.fault=="fee" else 0,recovery_seconds=86400)
                       for c in fixtures.credits.CREDITS.values()]
             if self.fault == "missing":

@@ -56,11 +56,12 @@ class GatewayChange:
             cap = funding_offer(wire.request(GATEWAY, "/info"), p)
             p.check_asset(cap, "keyset_id")
             window = cap["recovery_seconds"]
+            refresh_limit = cap.get("max_refresh_amount", cap["max_amount"])
             wire.require(
                 cap["refresh"] == REFRESH
                 and wire.positive(window) and window <= 86400
-                and wire.positive(cap["max_amount"])
-                and state["balance"] - p.price <= cap["max_amount"]
+                and wire.positive(refresh_limit)
+                and state["balance"] - p.price <= refresh_limit
             )
             # Skip only the SDK's direct mint discovery. The actual payment
             # retains change="mint" so the SDK checkpoints before refreshing.
