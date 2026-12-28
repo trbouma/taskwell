@@ -160,6 +160,10 @@ def install(app, site, session):
         def finish_drive(request: Request):
             return drive.finish(request, site)
 
+        @app.post("/testdrive/clear")
+        def clear_drive(request: Request):
+            return drive.finish(request, site, clear=True)
+
     if metered:
         import qwen
 

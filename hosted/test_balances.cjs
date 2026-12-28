@@ -650,3 +650,54 @@ test("Continue Taskwell confirms fresh terms and sends only the selected version
   assert.deepEqual(actions,[{op:"meter",credit:"a",version:2,route:offer.route,parent:"original",
     title:"Add dark mode",rate_version:"fresh",cap:400,mode:"standard"}]);
 });
+
+test("Test Drive reset warns about uncollected change and binds confirmation to the reviewed visit", async () => {
+  const elements = {}, calls = [], destinations = [];
+  const element = () => ({value:"",dataset:{},focus(){},setAttribute(){},append(){},prepend(){},replaceChildren(){}});
+  const el = id => elements[id] ??= element();
+  const balance = {id:"a",name:"Inference Credits",version:4,available:0,pending:1250,reports:[],spent:50};
+  el("credit").value="a";
+  el("rateDetails").hidden=true;
+  let status=409;
+  vm.runInNewContext(script, {
+    window:{addEventListener(){}},Option:function(){},setTimeout(){},
+    document:{body:{dataset:{drive:String(Date.now()/1000+3600)}},getElementById:el,createElement:element,
+      querySelector:()=>({content:"csrf"}),querySelectorAll:()=>[]},
+    location:{replace(url){destinations.push(url)}},
+    async fetch(url,options) {
+      if (url.endsWith("/rates")) return {ok:false};
+      if (url==="/testdrive/data") return {ok:true,json:()=>[balance]};
+      calls.push([url,options]);return {status};
+    }
+  });
+  await tick();
+  assert.equal(el("driveReset").hidden,false);
+  el("driveClear").onclick();
+  assert.match(el("clearAmount").textContent,/1,250 Inference Credits/);
+  assert.equal(el("discardDrive").disabled,true);
+  await el("discardDrive").onclick();
+  el("clearConsent").checked=true;
+  el("clearConsent").onchange();
+  el("keepDrive").onclick();
+  assert.equal(el("clearConsent").checked,false);
+  assert.equal(calls.length,0);
+  async function discard() {
+    el("driveClear").onclick();
+    el("clearConsent").checked=true;
+    el("clearConsent").onchange();
+    await el("discardDrive").onclick();
+  }
+  await discard();
+  assert.equal(calls[0][0],"/testdrive/clear");
+  assert.equal(calls[0][1].headers["X-Taskwell-Versions"],'{"a":4}');
+  assert.equal(calls[0][1].headers["X-Taskwell-Confirm"],"discard-credit-keys");
+  assert.match(el("clearStatus").textContent,/Nothing was cleared/);
+  assert.equal(destinations.length,0);
+  status=204;
+  el("output").value="saved-token";
+  el("task").value="private task";
+  await discard();
+  assert.equal(el("output").value,"");
+  assert.equal(el("task").value,"");
+  assert.deepEqual(destinations,["/testdrive"]);
+});

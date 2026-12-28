@@ -338,7 +338,20 @@ async function act(op) {
     compare();
   }
 }
+let reviewedVersions = null;
+function resetClearPanel() {
+  reviewedVersions = null;
+  el("clearPanel").hidden = true;
+  el("driveClear").hidden = false;
+  el("driveClear").setAttribute("aria-expanded", "false");
+  el("clearConsent").checked = false;
+  el("discardDrive").disabled = true;
+  el("clearStatus").textContent = "";
+}
+
 function showDrive(b) {
+  resetClearPanel();
+  el("driveReset").hidden = false;
   const done = b.reports.length > 0;
   const closed = done || b.returned || b.pending;
   const ready = !!b.available && !b.assignment && !closed;
@@ -368,12 +381,69 @@ function showDrive(b) {
 }
 
 if (driveDeadline) {
+  // Notify other open tabs for this visit only. No keys or results are sent.
+  const visits = window.BroadcastChannel ? new BroadcastChannel("taskwell-drive-" + csrf) : null;
+  function leaveDrive(destination) {
+    busy = true;
+    clearFields();
+    el("task").value = "";
+    window.assignments?.stop();
+    balances = [];
+    document.querySelector("main").hidden = true;
+    location.replace(destination);
+  }
+  if (visits) visits.onmessage = () => leaveDrive("/");
+  el("driveClear").onclick = () => {
+    if (busy || !balances.length) return;
+    if (balances.some(b => b.assignment || b.deposit || b.funding)) {
+      el("clearStatus").textContent = "Finish or recover the pending payment or deposit before clearing this Test Drive.";
+      return;
+    }
+    reviewedVersions = JSON.stringify(Object.fromEntries(balances.map(b => [b.id, b.version])));
+    const held = balances.find(b => b.pending || b.available);
+    el("clearAmount").textContent = held ?
+      (held.pending || held.available).toLocaleString("en-US") + " " + held.name +
+      (held.pending ? " awaiting collection. Use Copy change first." : " available. Choose “Return my credits without starting” to collect them first.") : "";
+    el("driveClear").hidden = true;
+    el("driveClear").setAttribute("aria-expanded", "true");
+    el("clearPanel").hidden = false;
+    el("keepDrive").focus();
+  };
+  el("keepDrive").onclick = () => {
+    if (busy) return;
+    resetClearPanel();
+    el("driveClear").focus();
+  };
+  el("clearConsent").onchange = () => {
+    el("discardDrive").disabled = busy || !el("clearConsent").checked;
+  };
+  el("discardDrive").onclick = async () => {
+    if (busy || !reviewedVersions || !el("clearConsent").checked) return;
+    busy = true;
+    el("discardDrive").disabled = el("clearConsent").disabled = true;
+    el("clearStatus").textContent = "Clearing this Test Drive…";
+    try {
+      const response = await fetch("/testdrive/clear", {method:"POST", headers:{
+        "X-Taskwell-CSRF":csrf, "X-Taskwell-Confirm":"discard-credit-keys", "X-Taskwell-Versions":reviewedVersions
+      }});
+      if (response.status !== 204) throw response.status;
+      visits?.postMessage("closed");
+      leaveDrive("/testdrive");
+    } catch (status) {
+      busy = false;
+      el("clearConsent").disabled = false;
+      resetClearPanel();
+      el("clearStatus").textContent = status === 409 ?
+        "The visit changed or a payment is pending. Nothing was cleared. Reload to check your credits." :
+        "Could not confirm clearing. Reload to check this Test Drive before starting again.";
+    }
+  };
   const expiry = driveDeadline * 1000 - Date.now();
   if (expiry > 0 && expiry <= 86400000) {
     setTimeout(() => {
       clearFields();
       window.assignments?.stop();
-      el("wallet").hidden = true;
+      el("wallet").hidden = el("driveReset").hidden = true;
       el("notice").textContent = "This visit has ended. Reload for a new Test Drive.";
     }, expiry);
   }
@@ -385,8 +455,8 @@ if (driveDeadline) {
     try {
       const r = await fetch("/testdrive/finish", {method:"POST", headers:{"X-Taskwell-CSRF":csrf}});
       if (!r.ok) throw Error();
-      clearFields();
-      location.replace("/testdrive");
+      visits?.postMessage("closed");
+      leaveDrive("/testdrive");
     } catch {
       busy = false;
       el("notice").textContent = "Reload to check your return token before starting again.";

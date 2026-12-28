@@ -192,6 +192,13 @@ header nav { min-width: 0 }
 .drive #reports { max-height: none }
 .drive #wallet #output { font: .85rem monospace; overflow-wrap: anywhere }
 
+#driveReset { order: 5 }
+#driveReset #driveClear { background: transparent; border: 1px solid #b43a40; color: #98202b; margin: 0 }
+#driveReset #discardDrive { background: #a52532; color: white }
+#driveReset #clearConsent { display: inline; width: auto; margin-right: .4rem }
+#driveReset .drive-warning p { color: inherit; font-weight: 600 }
+#clearStatus:empty { display: none }
+
 /* Signed-in workspace and per-credit spending history */
 .workspace-links { margin: 1.15rem 0; gap: .5rem 1.2rem }
 .workspace-links a { font-weight: 600 }

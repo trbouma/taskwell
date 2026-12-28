@@ -98,6 +98,17 @@ on a private device to return before the deadline. Clearing cookies, ending
 a private browsing session or missing the deadline loses access. If payment
 is interrupted, resume it here instead of submitting another request.
 
+### Clear a Test Drive
+
+Choose **Clear Test Drive history and settings** at the bottom of the page.
+Save your result and redeem any remaining credits in your wallet first.
+Review the amount shown, check the acknowledgment and choose **Clear everything
+permanently** to start fresh. **You lose access to every Credit Key and any
+uncollected change in this visit.** You cannot undo this action.
+
+Recover any interrupted payment or exchange before clearing. Your signed-in
+account, downloaded files and clipboard are separate.
+
 ### Read and save your report
 
 In **Taskwell History**, open a completed text answer to see formatted

@@ -1,4 +1,5 @@
 """Run the real guest handlers and SDK against disposable payment fixtures."""
+import json
 import os
 import re
 import time
@@ -51,6 +52,59 @@ class Guest(unittest.TestCase):
         self.assertEqual(self.do("fund", token=value).json()["deposit_status"],"complete")
         self.assertEqual(self.do("assign", title="Research", route=assignments.RESEARCH,
                                  price=1,max_tender=100000,cap=1).status_code,200)
+
+    def clear_headers(self):
+        rows = self.client.get("/testdrive/data").json()
+        return {**self.headers, "x-taskwell-confirm":"discard-credit-keys",
+                "x-taskwell-versions":json.dumps({r["id"]: r["version"] for r in rows})}
+
+    def clear(self):
+        return self.client.post("/testdrive/clear", headers=self.clear_headers())
+
+    def test_clear_requires_explicit_confirmation_and_current_visit(self):
+        path = "/testdrive/clear"
+        self.assertIn("including uncollected change", self.page.text)
+        self.assertNotIn("discardDrive", self.f.client.get("/balances").text)
+        headers = self.clear_headers()
+        self.assertEqual(self.client.post(path, headers=self.headers).status_code,400)
+        for key in ("x-taskwell-csrf","origin"):
+            self.assertEqual(self.client.post(path,headers={**headers,key:"wrong"}).status_code,403)
+        self.assertEqual(self.do("fund",token=jobs.envelope(25,"unused")).status_code,200)
+        self.assertEqual(self.client.post(path,headers=headers).status_code,409)
+        self.assertEqual(self.row()["available"],25)
+        self.assertEqual(self.finish().status_code,409)
+        self.assertEqual(self.clear().status_code,204)
+        self.assertEqual(self.client.get("/testdrive/data").status_code,401)
+        self.assertNotIn(self.csrf,self.client.get("/testdrive").text)
+        self.assertEqual(self.row()["available"],0)
+
+    def test_clear_discards_guest_report_and_change_only(self):
+        self.purchase()
+        saved = self.wait()
+        self.assertEqual(saved["pending"],9)
+        self.assertEqual(self.f.post("fund",token=jobs.envelope(50,"signed-in")).status_code,200)
+        account = self.f.client.get("/balances/data").json()
+        old = self.f.login(None)
+        old.cookies.update(self.client.cookies)
+        response = self.clear()
+        self.assertEqual(response.status_code,204)
+        self.assertIn("Max-Age=0",response.headers["set-cookie"])
+        path = f'/testdrive/reports/{A.id}/{saved["reports"][0]["id"]}/pdf'
+        self.assertEqual(old.get(path).status_code,404)
+        self.client = old
+        row = self.row()
+        self.assertEqual((row["reports"],row["spent"],row["pending"],row["available"]),([],0,0,0))
+        self.assertEqual(self.do("resume").status_code,409)
+        self.assertEqual(self.do("fund",token=jobs.envelope(3,"late")).status_code,409)
+        self.assertEqual(self.f.client.get("/balances/data").json(),account)
+        self.assertEqual(len(self.fixture.calls),1)
+
+    def test_clear_empty_visit_blocks_late_deposit(self):
+        old = self.f.login(None)
+        old.cookies.update(self.client.cookies)
+        self.assertEqual(self.clear().status_code,204)
+        self.client = old
+        self.assertEqual(self.do("fund",token=jobs.envelope(5,"late")).status_code,409)
 
     def test_access(self):
         self.assertIn('href="/testdrive"',self.client.get("/").text)
@@ -111,6 +165,7 @@ class Guest(unittest.TestCase):
         self.assertEqual(b["pending"],0)
         self.assertEqual(self.do("withdraw").status_code,409)
         self.assertEqual(self.finish().status_code,409)
+        self.assertEqual(self.clear().status_code,409)
         self.fixture.fault=None
         self.assertEqual(self.do("continue",id=b["assignment"]["id"]).status_code,200)
         self.assertEqual(self.wait()["pending"],9)

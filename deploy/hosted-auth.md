@@ -502,3 +502,16 @@ Never acknowledge until the receiving wallet confirms redemption. Finishing
 removes the report from the active ledger only after remaining credits are
 accounted for. Cookie expiry ends access, not encrypted record retention.
 Unfinished records and proof reuse protections remain in the ledger.
+
+### Clearing a guest visit
+
+The separate `POST /testdrive/clear` action can discard unused credits and
+uncollected change after an explicit loss acknowledgment. It verifies the
+guest cookie, origin, CSRF token and reviewed balance versions. A changed
+balance, active assignment, deposit or funding operation blocks the reset.
+The normal finish action still requires the credits to be accounted for.
+
+The reset replaces the encrypted guest data with a closed marker to reject
+late deposits and expires the guest cookie. Proof reuse protection remains.
+The reset does not erase backups, downloaded files, the system clipboard,
+browser navigation history or signed-in account data.

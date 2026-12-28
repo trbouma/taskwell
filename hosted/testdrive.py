@@ -2,6 +2,7 @@
 from collections import OrderedDict
 from contextlib import closing
 from datetime import datetime, timezone
+import json
 import re
 import secrets
 from threading import Lock
@@ -45,6 +46,25 @@ class DriveVault(Vault):
             state.pop("returned", None)
             state["closed"] = True
             self.write(db, key, state)
+
+    def clear_visit(self, owner, versions):
+        # Compare every credit in the same transaction as the erasure. A second
+        # tab might have deposited or received change since the warning appeared.
+        with closing(self.connect()) as db, db:
+            db.execute("PRAGMA secure_delete=ON")
+            db.execute("BEGIN IMMEDIATE")
+            rows = {c.id: self.read(db, owner, c) for c in CREDITS.values()}
+            if versions != {cid: state["version"] for cid, (_, state) in rows.items()}:
+                raise HTTPException(409)
+            if any(state.get(k) for _, state in rows.values()
+                   for k in ("assignment", "deposit", "funding", "closed")):
+                raise HTTPException(409)
+            # Keep only a closed marker to block late deposits, even for an
+            # empty visit. Never remove proof reuse protection from the vault.
+            saved = [(key, state) for key, state in rows.values() if state["version"]]
+            for key, state in saved or [next(iter(rows.values()))]:
+                self.write(db, key, dict(version=state["version"], tokens=[], pending=None,
+                                         spent=0, closed=True))
 
     def write(self, db, key, state):
         # Only release after the assignment has reached a terminal state. An
@@ -116,13 +136,25 @@ class Drive:
                                 httponly=True, samesite="lax", path="/")
         return response
 
-    def finish(self, request, site):
+    def finish(self, request, site, *, clear=False):
         self.limit(request)
         user = self.user(request)
         if not user or request.headers.get("origin") != site or not secrets.compare_digest(
                 request.headers.get("x-taskwell-csrf", "").encode(), user["csrf"].encode()):
             raise HTTPException(403)
-        self.vault.close_visit((ISSUER, user["sub"]))
+        owner = (ISSUER, user["sub"])
+        if clear:
+            if request.headers.get("x-taskwell-confirm") != "discard-credit-keys":
+                raise HTTPException(400)
+            try:
+                versions = json.loads(request.headers.get("x-taskwell-versions", ""))
+            except (ValueError, RecursionError):
+                raise HTTPException(400) from None
+            if not isinstance(versions, dict) or any(type(v) is not int for v in versions.values()):
+                raise HTTPException(400)
+            self.vault.clear_visit(owner, versions)
+        else:
+            self.vault.close_visit(owner)
         response = Response(status_code=204)
         response.delete_cookie(COOKIE, secure=True, httponly=True, samesite="lax", path="/")
         return response
@@ -164,4 +196,21 @@ def guest_page(template):
         '<div id="handoff"', '''<p id="driveResult" role="status" hidden></p>
       <button id="driveFinish" hidden>Finish and start another Test Drive</button>
       <div id="handoff"''')
-    return template
+    return template.replace("</main>", """
+  <section id="driveReset" hidden>
+    <button type="button" id="driveClear" aria-controls="clearPanel" aria-expanded="false">Clear Test Drive history and settings</button>
+    <div id="clearPanel" hidden>
+      <h2>Clear everything in this Test Drive?</h2>
+      <div class="drive-warning" role="alert">
+        <strong>You will lose all Test Drive history, settings, results and Credit Keys, including uncollected change.</strong>
+        <p id="clearAmount"></p>
+        Save your result and redeem your credits in your wallet first. This cannot be undone.
+      </div>
+      <p>This affects only this Test Drive in this browser. Your signed-in account, downloads and clipboard are separate.</p>
+      <label><input type="checkbox" id="clearConsent"> I understand that any remaining credits may be lost permanently.</label>
+      <button type="button" id="keepDrive" class="secondary">Keep my Test Drive</button>
+      <button type="button" id="discardDrive" disabled>Clear everything permanently</button>
+    </div>
+    <p id="clearStatus" role="status"></p>
+  </section>
+</main>""")
