@@ -371,12 +371,21 @@ for recovery. Resolve pending purchases before rolling back to older code.
 
 The authenticated `/balances/qwen` endpoint verifies the primary Clear402
 catalogue. Only `metered-openrouter-qwen3-coder` with Clear Brazil Inference
-Credits and a one-credit rate per input and output token is eligible.
+Credits is eligible. The hosted UI requests three-rate support with
+`X-Taskwell-Pricing: metered-v2`. Reload older tabs after upgrading.
+Taskwell accepts the original one-credit-per-token offer and verifies
+`metered-v2` rates for uncached input, cached input and output. The
+cached rate can range from zero through the uncached rate. The output
+rate must be positive. The catalogue, confirmation and unpaid quote must
+agree on the rate version. A settled receipt must include the cached
+subset of total input for v2. Taskwell applies the saved rates, rounds
+the combined cost up once and checks the charge and returned change.
+Missing or inconsistent usage after payment keeps the token reserved.
 The caller confirms a rate version, a mode and a maximum charge. Taskwell
 reserves the largest single token (up to 100,000 credits), enforces a
 10,000-credit per-call ceiling and requests up to 16,384 output tokens
-or the lower published route limit. Standard subtracts a conservative
-input bound from the budget before allocating output and may stop before
+or the lower published route limit. Standard subtracts the cost of a conservative
+input estimate at the uncached rate from the budget before allocating output and may stop before
 payment. Opt-in pass-through keeps the same charge cap while allowing
 the full output limit. Recovery keeps the exact saved body and quote,
 including older 512-token requests.

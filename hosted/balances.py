@@ -120,9 +120,13 @@ def install(app, site, session):
             if not session(request):
                 raise HTTPException(401)
             try:
-                return qwen.discover()
+                offer = qwen.discover()
             except Exception:
                 raise HTTPException(503, "Qwen rate unavailable") from None
+            # Older tabs label every offer as 1:1. Do not show them a different price.
+            if offer["pricing"] == "metered-v2" and request.headers.get("X-Taskwell-Pricing") != "metered-v2":
+                raise HTTPException(409, "Reload Taskwell to see current Qwen pricing.")
+            return offer
 
     if not paid:
         template = template.split("<!--work-start-->")[0] + template.split("<!--work-end-->")[1]

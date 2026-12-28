@@ -111,13 +111,18 @@ In the local Taskwell app, open **Rates** and choose **Metered rates**.
 In hosted Taskwell, choose **Compare metered rates** under **Compare rates**. Taskwell checks each provider’s service directory first.
 For example, [Clear402’s directory](https://compute.safebox.dev/info)
 can list metered coding even when it offers no metered text models.
-Each offer shows what the provider charges to read your
-input and generate its answer.
+Providers can set different prices for new input, input they reuse from
+their cache and the answer they generate. Taskwell compares offers using
+uncached input so the estimate assumes no discount. For a completed
+assignment, the receipt shows how much input the provider reused when
+it reports separate rates.
 
 For example, at one credit per token in both directions, a request with
 1,000 input tokens and a 250-token answer would cost **1,250 credits**.
 Taskwell uses that same example across models so you can compare prices
-without sharing your balance.
+without sharing your balance. With free input and four credits per output
+token, the same example costs **1,000 credits**. A 10,000-credit limit
+then allows up to 2,500 output tokens in Standard mode.
 
 ## Top up once and set a limit for each answer
 

@@ -204,8 +204,8 @@ Taskwell follows the advertised fixed, metered text or metered coding
 catalogue on that gateway. An absent service has no offers. An unavailable
 directory or invalid link is reported without guessing another endpoint.
 
-Taskwell reads the public Clear402 model catalogues and shows separate input
-and output prices, spending limits and the sample cost for 1,000 input and
+Taskwell reads the public Clear402 model catalogues and shows uncached input,
+cached input (when offered) and output rates, spending limits and sample costs for 1,000 uncached input and
 250 output tokens. This comparison never submits a token or reserves funds.
 The hosted [Qwen pilot](deploy/hosted-auth.md#metered-qwen-assignments)
 can separately enable one metered answer from the primary gateway.

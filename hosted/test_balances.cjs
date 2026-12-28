@@ -152,9 +152,11 @@ test("workspace lists all balances and binds resume and new work independently",
   assert.deepEqual(actions[1],{op:"assign", credit:"b", version:7, route:"gemma",
     title:"Draft a menu", cap:3, price:1, max_tender:1000});
   const qwen = {credit:"a", route:"metered-openrouter-qwen3-coder", model:"openrouter://qwen/qwen3-coder",
+    pricing:"metered-v2", input_per_million:0, cached_input_per_million:0, output_per_million:4000000,
     provider:"openrouter", enabled:true, metered:true, output_limit:16384, max_charge:10000, max_tender:100000, rate_version:"b".repeat(64)};
-  context.fetch = async path => {
+  context.fetch = async (path, options) => {
     assert.equal(path, "/balances/qwen");
+    assert.equal(options.headers["X-Taskwell-Pricing"], "metered-v2");
     return {ok:true, json:async()=>qwen};
   };
   el("funding").dataset.metered = "yes";
@@ -164,6 +166,7 @@ test("workspace lists all balances and binds resume and new work independently",
   el("funding").onchange();
   assert.equal(el("meterMode").value, "standard");
   assert.equal(el("meterCap").max, 700);
+  assert.match(el("risk").textContent, /Free input · 4 credits per output token/);
   assert.equal(el("fixedCap").hidden, true);
   el("task").value = "A short plan";
   el("meterCap").value = "701";

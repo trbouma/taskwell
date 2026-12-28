@@ -61,13 +61,20 @@ def check_rates(offer):
         row["model"] == MODEL
         and row["route_id"] == ROUTE
         and row["provider"] == "openrouter"
-        and row["input_per_million"] == row["output_per_million"] == 1_000_000
+        and (offer["pricing"] == "metered-v2"
+             or row["input_per_million"] == row["output_per_million"] == metered.SCALE)
         and row["max_tender"] >= DEFAULT_LIMIT
         and row["max_charge_limit"] >= DEFAULT_LIMIT
         and row["output_limit"] >= MIN_OUTPUT
         and positive(offer["prompt_overhead"])
     )
     return row["rate_version"]
+
+
+def rate_fields(offer):
+    return {k: offer[k] for k in (
+        "pricing", "input_per_million", "cached_input_per_million", "output_per_million"
+    ) if k in offer}
 
 
 def discover():
@@ -83,6 +90,7 @@ def discover():
         "provider": "openrouter",
         "credit": CREDIT.id,
         "rate_version": check_rates(offer),
+        **rate_fields(offer),
         "max_charge": min(CALL_LIMIT, offer.get("max_charge_limit", offer["max_tender"])),
         "max_tender": min(INFERENCE_LIMIT, offer["max_tender"]),
         "output_limit": min(OUTPUT, offer["output_limit"]),
@@ -216,8 +224,11 @@ def prepare(job):
         bound = offer["prompt_overhead"] + len(
             json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
         )
-        require(bound < cap)
-        expected.update(input_bound=bound, max_tokens=min(output, cap - bound))
+        # Budget for a cache miss. Actual cache reads are known only at settlement.
+        remaining = cap * metered.SCALE - bound * offer["input_per_million"]
+        available = remaining // offer["output_per_million"]
+        require(available > 0)
+        expected.update(input_bound=bound, max_tokens=min(output, available))
     require(digest(expected) == digest(terms))
     return {
         "phase": "pay",
@@ -275,7 +286,11 @@ def receipt(job, result):
         and positive(usage["total_tokens"])
         and usage["total_tokens"] == i + o
     )
-    charge = min(i + o, cap) if job["mode"] == PASS else i + o
+    cached = (usage["prompt_tokens_details"]["cached_tokens"]
+              if terms["pricing"] == "metered-v2" else 0)
+    charge = metered.charge(terms, i, o, cached)
+    if job["mode"] == PASS:
+        charge = min(charge, cap)
     change = job["reserved"] - charge
     pay = result["payment"]
     expected = {
@@ -293,6 +308,8 @@ def receipt(job, result):
         "step": "Final",
         "answer": text,
         "input_tokens": i,
+        "rates": rate_fields(terms),
+        **({"cached_tokens": cached} if terms["pricing"] == "metered-v2" else {}),
         "output_tokens": o,
         "charged": charge,
     }, change

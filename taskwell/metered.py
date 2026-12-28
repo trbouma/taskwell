@@ -1,10 +1,10 @@
-"""Display-only Clear402 metered catalogues shared by the local and hosted UIs."""
+"""Clear402 metered catalogue validation and whole-credit pricing."""
 import hashlib
 import json
 import re
 from datetime import datetime, timezone
 
-NOTICE = ("Comparison only · No metered purchases. Sample cost uses 1,000 input "
+NOTICE = ("Comparison only · No metered purchases. Sample cost uses 1,000 uncached input "
           "and 250 output tokens, rounded up once. Compare like credits only.")
 SCALE = 1_000_000
 
@@ -21,17 +21,47 @@ def label(value):
     return value
 
 
+def rates(fields):
+    """Validate the pricing version before using offer or saved receipt rates."""
+    inputs = fields["input_per_million"]
+    output = positive(fields["output_per_million"])
+    usage = ["prompt_tokens", "completion_tokens"]
+    if fields["pricing"] == "metered-v1":
+        positive(inputs)
+        if "cached_input_per_million" in fields:
+            raise ValueError
+        cached = None
+    elif fields["pricing"] == "metered-v2":
+        cached = fields["cached_input_per_million"]
+        if (type(inputs) is not int or type(cached) is not int
+                or not 0 <= cached <= inputs <= 999_999_999 or output > 999_999_999):
+            raise ValueError
+        usage.append("prompt_tokens_details.cached_tokens")
+    else:
+        raise ValueError
+    if (fields["usage_fields"] != usage or positive(fields["denominator"]) != SCALE
+            or fields["rounding"] != "ceil_total"):
+        raise ValueError
+    return inputs, cached, output
+
+
+def charge(fields, inputs, outputs, cached):
+    incoming, reuse, outgoing = rates(fields)
+    if type(cached) is not int or not 0 <= cached <= inputs or (reuse is None and cached):
+        raise ValueError
+    weighted = (inputs - cached) * incoming + cached * (reuse or 0) + outputs * outgoing
+    return (weighted + SCALE - 1) // SCALE
+
+
 def describe(operation, offer, names):
     if not isinstance(offer, dict):
         raise ValueError
     fields = offer.copy()
     version = fields.pop("rate_version")
     expected = hashlib.sha256(json.dumps([fields], sort_keys=True).encode()).hexdigest()
-    if (version != expected or fields["pricing"] != "metered-v1"
-            or positive(fields["denominator"]) != SCALE or fields["rounding"] != "ceil_total"
-            or fields["usage_fields"] != ["prompt_tokens", "completion_tokens"]
-            or fields.get("paid_stub", False) is not False):
+    if version != expected or fields.get("paid_stub", False) is not False:
         raise ValueError
+    incoming, cached, outgoing = rates(fields)
     output = positive(fields["output_limit"])
     if operation == "Coding":
         coding = fields["coding"]
@@ -49,20 +79,21 @@ def describe(operation, offer, names):
     if names is not None:
         name = names[mint, unit, keyset]
     route = label(fields["route_id"])
-    incoming, outgoing = (positive(fields[k]) for k in ("input_per_million", "output_per_million"))
+    reading = (f"{incoming:,} input" if cached is None else
+               f"{incoming:,} uncached input / {cached:,} cached input")
     tender = positive(fields["max_tender"])
     cap = positive(fields.get("max_charge_limit", tender))
     if cap > tender:
         raise ValueError
-    sample = (1000 * incoming + 250 * outgoing + SCALE - 1) // SCALE
+    sample = charge(fields, 1000, 250, 0)
     example = f"Sample cost · {sample:,} " + ("credit" if sample == 1 else "credits")
     if output < 250 or sample > cap:
         example = "Sample exceeds published limits"
     return dict(operation=operation, model=label(fields["model"]), provider=label(fields["provider"]),
                 mint=mint, unit=unit, keyset=keyset, route_id=route, rate_version=version,
-                input_per_million=incoming, output_per_million=outgoing,
+                input_per_million=incoming, cached_input_per_million=cached, output_per_million=outgoing,
                 max_tender=tender, max_charge_limit=cap, output_limit=output,
-                rate=f"{operation} · {name} · {incoming:,} input / {outgoing:,} output credits per million tokens",
+                rate=f"{operation} · {name} · {reading} / {outgoing:,} output credits per million tokens",
                 reason=example, current=False,
                 payment=f"Maximum per call {cap:,} credits · Maximum tender {tender:,} credits · Output limit {output:,} tokens",
                 identity=f"{route} · {mint} · {unit} · {keyset} · Rate version {version}")

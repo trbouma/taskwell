@@ -37,6 +37,22 @@ def doc(*rows):
 
 
 class Metered(unittest.TestCase):
+    def test_cached_pricing_and_sample(self):
+        fields = dict(pricing="metered-v2", input_per_million=1000000,
+                      cached_input_per_million=100000, output_per_million=1000000,
+                      usage_fields=["prompt_tokens", "completion_tokens", "prompt_tokens_details.cached_tokens"])
+        good = offer(**fields)
+        bad = [offer(**dict(fields, **change)) for change in (
+            dict(input_per_million=True), dict(output_per_million=0), dict(output_per_million=10**9),
+            dict(cached_input_per_million=-1), dict(cached_input_per_million=1000001),
+            dict(cached_input_per_million=False), dict(cached_input_per_million=0.1),
+            dict(usage_fields=["prompt_tokens", "completion_tokens"]), dict(pricing="metered-v1"))]
+        result = metered.catalogue("https://example.test", {"Text": doc(good, *bad)})
+        row, = result["rows"]
+        self.assertIn("100,000 cached input", row["rate"])
+        self.assertIn("1,250 credits", row["reason"])
+        self.assertEqual(metered.charge(good, 6267, 300, 6208), 980)
+
     def test_mixed_catalogues(self):
         coding = offer(coding=dict(version=1, tools=True, max_tokens=16384),
                        input_per_million=1000000, output_per_million=1000000)

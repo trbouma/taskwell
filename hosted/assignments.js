@@ -19,11 +19,19 @@ window.assignments = (() => {
     row.metered ? (b.funding || b.largest > row.max_tender ? 0 : Math.min(b.largest, row.max_charge, 10000)) :
     row.price === 2 ? Math.min(3, b.pairs || 0) :
       Math.min(6, row.max_tender ? (b.fixed_available ?? b.available) : b.singles);
+  function pricing(row) {
+    const format = n => n.toLocaleString("en-US", {maximumFractionDigits:6});
+    if (row.pricing === "metered-v1") return "1 credit per input or output token";
+    const input = row.input_per_million, output = row.output_per_million;
+    if (input === 0) return "Free input · " + format(output / 1000000) + (output === 1000000 ? " credit" : " credits") + " per output token";
+    return format(input) + " uncached input / " + format(row.cached_input_per_million) +
+      " cached input / " + format(output) + " output credits per million tokens";
+  }
   let qwen;
   async function loadMetered() {
     if (el("funding").dataset?.metered !== "yes") return;
     try {
-      const response = await fetch("/balances/qwen", {cache:"no-store"});
+      const response = await fetch("/balances/qwen", {cache:"no-store", headers:{"X-Taskwell-Pricing":"metered-v2"}});
       if (!response.ok) throw Error();
       qwen = await response.json();
       el("meterStatus").textContent = "";
@@ -52,8 +60,8 @@ window.assignments = (() => {
         el("meterCap").value = Math.min(cap, 1000);
         el("meterMode").value = "standard";
       }
-      el("risk").textContent = "One answer through Clear402 and OpenRouter. Each input and output token costs 1 credit. " +
-        "Standard reserves space for the prompt and may stop before payment if the cap is too small. " +
+      el("risk").textContent = "One answer through Clear402 and OpenRouter. " + pricing(row) + ". " +
+        "Standard budgets for uncached input and may shorten the answer to fit your cap. " +
         "Pass-through allows up to " + row.output_limit.toLocaleString("en-US") +
         " output tokens. Your charge stays within your selected limit in either mode. " +
         "Clear402 receives the entire " + b.largest.toLocaleString("en-US") + "-credit token and returns change. " +
@@ -84,7 +92,7 @@ window.assignments = (() => {
     picker.replaceChildren(new Option(rows.length ? "Choose a funded model" :
       snapshot ? "No eligible balance · check rates below" : "Rates unavailable", ""),
       ...rows.map(r => new Option(modelName(r) + " · " + providerName(r) + " · " + balanceFor(r).name +
-        " (" + balanceFor(r).available + ") · " + (r.metered ? "Metered · 1 credit per token" : r.price + " per call"), r.route)));
+        " (" + balanceFor(r).available + ") · " + (r.metered ? "Metered · " + pricing(r) : r.price + " per call"), r.route)));
     if (rows.some(r => r.route === prior)) picker.value = prior;
     budget(false);
   }
@@ -274,7 +282,7 @@ window.assignments = (() => {
       badge.className = r.status === "complete" ? "state complete" : "state";
       title.append(badge, describe(r,b));
       report.append(title, node("p", "Model ID · " + r.model));
-      if (r.mode) report.append(node("p","Metered · " + r.mode + " · 1 credit per input or output token"));
+      if (r.mode) report.append(node("p","Metered · " + r.mode));
       if (r.status === "cancelled") report.append(node("p","Unused credits released. Completed steps remain charged. Choose a model to start a new assignment."));
       if (r.status === "stopped") report.append(node("p", r.mode ?
         "No payment submitted. Check the rate and available budget. Try a shorter prompt or a larger cap." :
@@ -285,7 +293,9 @@ window.assignments = (() => {
         if (source) htmlActions(report, source);
         details.open = !source && a.step === "Final";
         details.append(node("summary", source ? "HTML source" : a.step));
-        if (r.mode) details.append(node("p", a.input_tokens + " input tokens · " +
+        if (r.mode) details.append(node("p", (a.rates ? pricing(a.rates) : "1 credit per input or output token") +
+          " · " + a.input_tokens + " input tokens" +
+          (a.cached_tokens == null ? "" : " (including " + a.cached_tokens + " cached)") + " · " +
           a.output_tokens + " output tokens · " + a.charged + " credits charged"));
         details.append(node("pre",a.answer));
         report.append(details);

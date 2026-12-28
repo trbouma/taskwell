@@ -99,7 +99,8 @@ class Qwen(unittest.TestCase):
                 self.terms.update(metering_mode=q.PASS, max_tokens=payload["max_tokens"])
             else:
                 bound = 256 + len(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode())
-                self.terms.update(input_bound=bound, max_tokens=min(payload["max_tokens"], cap - bound))
+                available = (cap * 1000000 - bound * self.rate["input_per_million"]) // self.rate["output_per_million"]
+                self.terms.update(input_bound=bound, max_tokens=min(payload["max_tokens"], available))
             if self.fault == "quote":
                 self.terms["max_charge"] += 1
             h = cbor2.dumps({"a": cap, "u": q.UNIT, "m": [q.MINT]})
@@ -129,7 +130,10 @@ class Qwen(unittest.TestCase):
         )
         received = q.inspect_token(self.tender, q.CREDIT)[0]
         i, o = getattr(self, "usage", (800, 350)) if q.MODE in headers else (90, 70)
-        charge = min(i + o, cap)
+        charge = getattr(self, "expected_charge", min(i + o, cap))
+        usage = {"prompt_tokens": i, "completion_tokens": o, "total_tokens": i + o}
+        if hasattr(self, "cache"):
+            usage["prompt_tokens_details"] = {"cached_tokens": self.cache}
         pay = {
             "mint": q.MINT,
             "keyset": q.KEYSET,
@@ -150,7 +154,7 @@ class Qwen(unittest.TestCase):
             "id": "chatcmpl-" + op[:32],
             "object": "chat.completion",
             "model": q.MODEL,
-            "usage": {"prompt_tokens": i, "completion_tokens": o, "total_tokens": i + o},
+            "usage": usage,
             "choices": [
                 {
                     "index": 0,
@@ -399,3 +403,55 @@ class Qwen(unittest.TestCase):
             self.fault = fault
             self.assertEqual(self.retry().status_code, 200)
         self.assertEqual(self.wait()["available"], 840)
+
+    def set_v2(self, incoming=0, cached=0, output=4000000):
+        self.rate.pop("rate_version")
+        self.rate.update(pricing="metered-v2", input_per_million=incoming,
+                         cached_input_per_million=cached, output_per_million=output,
+                         usage_fields=["prompt_tokens", "completion_tokens", "prompt_tokens_details.cached_tokens"])
+        self.rate["rate_version"] = q.digest(self.rate)
+
+    def test_output_only_standard_and_stale_version(self):
+        old = self.rate["rate_version"]
+        self.set_v2()
+        self.assertEqual(self.start(rate_version=old).status_code, 409)
+        self.assertFalse(self.paid)
+        self.assertEqual(self.client.get("/balances/qwen").status_code, 409)
+        current = self.client.get("/balances/qwen", headers={"X-Taskwell-Pricing": "metered-v2"})
+        self.assertEqual(current.json()["input_per_million"], 0)
+        self.cache, self.expected_charge = 60, 280
+        self.assertEqual(self.start().status_code, 200)
+        row = self.wait()
+        self.assertEqual(self.terms["max_tokens"], 200)
+        self.assertEqual((row["spent"], row["available"]), (280, 720))
+        answer = row["reports"][0]["answers"][0]
+        self.assertEqual(answer["cached_tokens"], 60)
+        self.assertEqual(answer["rates"]["output_per_million"], 4000000)
+
+    def test_cache_discount_recovery_after_repricing(self):
+        self.set_v2(1000000, 100000, 1000000)
+        self.cache, self.usage, self.expected_charge = 6208, (6267, 300), 980
+        self.fault = "lost"
+        self.assertEqual(self.start(mode=q.PASS, cap=1000).status_code, 200)
+        self.wait("pending")
+        self.restart()
+        self.set_v2()
+        self.fault = None
+        self.assertEqual(self.retry().status_code, 200)
+        row = self.wait()
+        self.assertEqual(self.paid[0], self.paid[1])
+        self.assertEqual((row["spent"], row["available"]), (980, 20))
+        self.assertEqual(row["reports"][0]["answers"][0]["rates"]["cached_input_per_million"], 100000)
+
+    def test_missing_or_invalid_cache_counts_stay_reserved(self):
+        self.set_v2()
+        self.expected_charge = 800
+        self.assertEqual(self.start(mode=q.PASS).status_code, 200)
+        for cached in (-1, True, 801, "42", 0):
+            row = self.wait("pending")
+            self.assertEqual((row["available"], row["spent"]), (0, 0))
+            self.assertFalse(self.refresh)
+            self.cache = cached
+            self.assertEqual(self.retry().status_code, 200)
+        row = self.wait()
+        self.assertEqual((row["spent"], row["available"]), (800, 200))
