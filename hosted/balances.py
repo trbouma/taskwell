@@ -303,7 +303,7 @@ def install(app, site, session):
         action = await command(request, site, user, paid, qr_enabled and not guest, metered) if request.method == "POST" else None
         if await run_in_threadpool(access, request) != user:
             raise HTTPException(401)
-        if guest and action and (action["op"] == "delete-report" or "parent" in action):
+        if guest and action and action["op"] == "delete-report":
             # Test Drive uses its report to protect the outstanding change handoff.
             raise HTTPException(403)
         if guest and action and action["op"] in ("fund","assign","meter"):

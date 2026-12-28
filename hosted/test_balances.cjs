@@ -701,3 +701,69 @@ test("Test Drive reset warns about uncollected change and binds confirmation to 
   assert.equal(el("task").value,"");
   assert.deepEqual(destinations,["/testdrive"]);
 });
+
+test("guest can revise a completed version until collecting change or running out", async () => {
+  const elements={}, calls=[];
+  const node = (tag,text) => ({tag,text,value:"",dataset:{},children:[],focus(){},scrollIntoView(){},
+    setAttribute(){},prepend(){},append(...items){this.children.push(...items)},replaceChildren(...items){this.children=items}});
+  const get = id => elements[id] ??= node("div","");
+  const model="openrouter://qwen/qwen3-coder";
+  const offer={credit:"a",model,route:"metered-openrouter-qwen3-coder",provider:"openrouter",
+    rate_version:"fresh",enabled:true,metered:true,max_charge:10000,max_tender:100000,
+    pricing:"metered-v2",input_per_million:0,output_per_million:1000000,output_limit:16384};
+  const original={id:"first",title:"App",status:"complete",model,mode:"standard",
+    charged:300,cap:1000,answers:[{step:"Final",answer:"Result"}]};
+  const b={id:"a",name:"Inference Credits",version:2,available:700,largest:700,count:1,
+    pending:0,spent:300,reports:[original]};
+  get("credit").value="a";
+  get("funding").dataset.metered="yes";
+  get("rateDetails").hidden=true;
+  const context=vm.createContext({window:{addEventListener(){}},clearTimeout,setTimeout(){},Option:function(){},
+    document:{body:{dataset:{drive:String(Date.now()/1000+3600)}},getElementById:get,createElement:node,
+      querySelector:()=>({content:"csrf"}),querySelectorAll:()=>[]},
+    confirm:text=>text.includes("700 Inference Credits"),
+    async fetch(url,opts){
+      if(url==="/testdrive/qwen")return {ok:true,json:()=>offer};
+      if(url==="/testdrive/mistral")return {ok:false};
+      assert.equal(url,"/testdrive/data");
+      if(!opts.body)return {ok:true,json:()=>[b]};
+      const action=JSON.parse(opts.body);
+      calls.push(action);
+      if(action.op==="withdraw"){
+        Object.assign(b,{pending:600,available:0,largest:0,count:0,returned:true});
+        return {ok:true,json:()=>({token:"synthetic",balance:b})};
+      }
+      Object.assign(b,{version:3,available:600,largest:600,spent:400,
+        reports:[{...original,id:"next",parent:"first",title:action.title},original]});
+      return {ok:true,json:()=>({id:"next"})};
+    }});
+  vm.runInContext(require("node:fs").readFileSync(__dirname+"/assignments.js","utf8"),context);
+  vm.runInContext(script,context);
+  await tick();
+  const latest=()=>get("reports").children[0];
+  const revision=()=>latest().children.find(n=>n.className==="revision");
+  assert.equal(get("newWork").hidden,true);
+  assert.equal(get("driveFinish").hidden,true);
+  assert.equal(get("withdraw").textContent,"Collect change");
+  assert.equal(latest().children.some(n=>n.className==="delete-taskwell"),false);
+  const [start,panel]=revision().children;
+  start.onclick();
+  panel.children[0].children[0].value="Add colour";
+  await panel.children[2].onclick();
+  assert.equal(calls[0].parent,"first");
+  assert.equal(calls[0].cap,700);
+  assert.equal(get("reports").children.length,2);
+  assert.equal(latest().open,true);
+  assert.ok(revision());
+  await get("withdraw").onclick();
+  assert.equal(calls[1].op,"withdraw");
+  assert.equal(revision(),undefined);
+  assert.equal(get("output").value,"synthetic");
+  assert.equal(get("driveFinish").hidden,true);
+  Object.assign(b,{pending:0,returned:false,spent:1000});
+  vm.runInContext('render("a")',context);
+  assert.equal(get("driveFinish").hidden,false);
+  assert.equal(get("withdraw").hidden,true);
+  assert.match(get("driveResult").textContent,/All credits spent/);
+  assert.equal(revision(),undefined);
+});

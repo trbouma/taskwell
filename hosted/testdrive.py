@@ -67,12 +67,19 @@ class DriveVault(Vault):
                                          spent=0, closed=True))
 
     def write(self, db, key, state):
-        # Only release after the assignment has reached a terminal state. An
-        # intermediate draft or an uncertain swap must retain its checkpoint.
-        if state.get("reports") and not state.get("assignment") and state["tokens"]:
-            if state["pending"] or len(state["tokens"]) != 1:
+        reports = state.get("reports", [])
+        job = state.get("assignment")
+        # Journal.start writes the reservation under BEGIN IMMEDIATE before
+        # dispatch. Reject a second independent purchase in this same transaction.
+        if reports and job and not job.get("parent"):
+            raise Conflict
+        if reports and not job and state["tokens"]:
+            if state["pending"] or state.get("returned") or len(state["tokens"]) != 1:
                 raise Conflict
-            state["pending"] = state["tokens"].pop()
+            # Only completed metered work can be refined. A failed revision
+            # leaves its earlier result available. Never reclaim pending change.
+            if not any(r.get("mode") and r["status"] == "complete" for r in reports):
+                state["pending"] = state["tokens"].pop()
         if state.get("pending"):
             state["returned"] = True
         # Guest visits do not keep an account spending history.
@@ -173,7 +180,7 @@ def guest_page(template):
   <div class="intro">
     <small>Test Drive · No account required</small>
     <h1>Do a <span>Taskwell.</span></h1>
-    <p>Bring one Credit Key. Choose a wizard, get your result and take the change.</p>
+    <p>Bring one Credit Key. Choose a wizard, refine your result and collect the change.</p>
     <p class="drive-warning">Real credits · Only this browser can recover your result and change.
     Your 24-hour visit ends <strong class="drive-time">{{expiry}}</strong>.
     Keep cookies enabled and use a private device. Clearing browser data loses access.</p>

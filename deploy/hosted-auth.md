@@ -496,8 +496,14 @@ that overwrites X-Forwarded-For. The per-process throttle allows 30 writes
 and 120 reads per address per minute. Apply public traffic controls at the
 proxy as well. Avoid logging request bodies, cookies or responses.
 
-One successful deposit funds one Taskwell. QR funding and account transfers
-are unavailable. The final token is reserved for collection once work ends.
+One successful deposit funds one Taskwell and its metered revisions.
+The guest vault rejects a second independent purchase. QR funding and
+account transfers are unavailable. A completed metered result keeps one
+refreshed token available to revise any completed version in this visit.
+Collect change uses the existing withdrawal transaction. Once pending, the
+token can only be retrieved or acknowledged through the handoff flow.
+An earlier pending return never becomes spendable again. Fixed-price work
+and unsuccessful first attempts retain automatic handoff.
 Never acknowledge until the receiving wallet confirms redemption. Finishing
 removes the report from the active ledger only after remaining credits are
 accounted for. Cookie expiry ends access, not encrypted record retention.

@@ -54,7 +54,7 @@ earlier answer. Deleting one version leaves the others intact.
 Each credit balance keeps the ten most recently used Taskwells with their versions.
 Download work you want to keep longer. If a payment was interrupted, choose
 **Resume saved purchase** instead of buying another revision.
-Test Drive remains a single purchase.
+Test Drive also supports revisions before you collect your change.
 
 ### Delete a completed Taskwell
 
@@ -89,9 +89,16 @@ then confirm the exchange. The original token becomes unusable. Choose a
 funded wizard and approve the cost. You can also return the credits before
 starting.
 
-Use **Copy change** to collect any remaining credits. Redeem them in your
-wallet before confirming the handoff. Save the result before ending the visit.
-A fully spent token leaves no change.
+After a metered answer, choose **Continue Taskwell** on the version you want
+to refine. Describe your changes and review the maximum charge. Each approved
+revision uses the remaining credits from the same Credit Key. Earlier versions
+stay available during this visit.
+
+**Collect change** ends revisions. Copy the return token and redeem it in
+your wallet before confirming the handoff. If you leave during collection,
+return in the same browser and choose **Copy change**. A fully spent Credit Key
+leaves no change. Save the results you want to keep before ending the visit.
+The final ten minutes are reserved for recovery and collection.
 
 The 24-hour window starts when you open Test Drive. Use the same browser
 on a private device to return before the deadline. Clearing cookies, ending

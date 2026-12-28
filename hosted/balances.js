@@ -353,17 +353,23 @@ function showDrive(b) {
   resetClearPanel();
   el("driveReset").hidden = false;
   const done = b.reports.length > 0;
-  const closed = done || b.returned || b.pending;
-  const ready = !!b.available && !b.assignment && !closed;
+  const revisable = done && !!b.available && !b.assignment && !b.returned && !b.pending;
+  const revisionsEnabled = el("funding").dataset?.metered === "yes";
+  const closed = (done || b.returned || b.pending) && !b.assignment && !revisable;
+  const ready = !!b.available && !b.assignment && !done && !closed;
   const empty = !closed && !b.available && !b.assignment && !b.deposit;
   el("driveHeading").textContent = b.pending ? b.pending.toLocaleString("en-US") + " " + b.name + " to collect" :
     closed ? "Test Drive complete" : empty ? "Bring a Credit Key" : b.name;
   el("work").hidden = !done && !b.assignment;
   el("newWork").hidden = !ready;
-  el("rates").hidden = !ready;
+  el("rates").hidden = !ready && !(revisable && revisionsEnabled);
   el("totals").hidden = el("driveIdentity").hidden = empty;
   el("deposit").hidden = !empty && !b.deposit;
-  el("withdraw").textContent = "Return my credits without starting";
+  el("withdraw").textContent = revisable ? "Collect change" : "Return my credits without starting";
+  if (revisable) {
+    el("notice").textContent = !revisionsEnabled ? "Collect your remaining credits below." :
+      "Choose Continue Taskwell above to refine your result. Choosing Collect change ends revisions for this visit.";
+  }
   el("resume").textContent = "Copy change";
   el("driveFinish").hidden = !closed || !!b.pending;
   el("driveResult").hidden = !closed || !!b.pending;
@@ -372,10 +378,13 @@ function showDrive(b) {
     el("notice").textContent = "Your token is ready. Copy it and redeem it in your wallet.";
     el("resume").hidden = !el("reveal").hidden;
   }
-  if (b.assignment) el("reserved").textContent = b.assignment.reserved + " credits reserved. Your unused credits will be returned after settlement.";
+  if (b.assignment) {
+    el("notice").textContent = "";
+    el("reserved").textContent = b.assignment.reserved + " credits reserved. Your unused credits will be returned after settlement.";
+  }
   if (b.deposit) el("deposit-message").textContent = "Exchange pending. Resume before your visit ends. Do not paste the original again.";
   if (Date.now()/1000 >= driveDeadline - 600 && !closed) {
-    el("newWork").hidden = el("deposit-entry").hidden = true;
+    el("rates").hidden = el("newWork").hidden = el("deposit-entry").hidden = true;
     el("notice").textContent = "This visit ends soon. Recover pending work and collect any remaining credits now.";
   }
 }
@@ -403,7 +412,7 @@ if (driveDeadline) {
     const held = balances.find(b => b.pending || b.available);
     el("clearAmount").textContent = held ?
       (held.pending || held.available).toLocaleString("en-US") + " " + held.name +
-      (held.pending ? " awaiting collection. Use Copy change first." : " available. Choose “Return my credits without starting” to collect them first.") : "";
+      (held.pending ? " awaiting collection. Use Copy change first." : held.reports.length ? " available. Choose “Collect change” first." : " available. Choose “Return my credits without starting” to collect them first.") : "";
     el("driveClear").hidden = true;
     el("driveClear").setAttribute("aria-expanded", "true");
     el("clearPanel").hidden = false;
@@ -439,6 +448,11 @@ if (driveDeadline) {
     }
   };
   const expiry = driveDeadline * 1000 - Date.now();
+  if (expiry > 600000 && expiry <= 86400000) {
+    setTimeout(() => {
+      if (selected()?.available && !busy) render(selected().id, true);
+    }, expiry - 600000 + 100);
+  }
   if (expiry > 0 && expiry <= 86400000) {
     setTimeout(() => {
       clearFields();

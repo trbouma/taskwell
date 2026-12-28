@@ -115,7 +115,9 @@ In the signed-in **Taskwell History**, open a completed metered result and
 choose **Continue Taskwell**. Describe your change, choose **Review changes**
 and approve one new answer at the current rate. Each version has its own
 receipt. **View previous version** opens the result you worked from.
-Test Drive and legacy fixed-price reports do not offer this action.
+Test Drive also supports revisions of the same metered Taskwell until
+you select **Collect change** or enter the last ten minutes of the visit.
+Legacy fixed-price reports remain read-only.
 
 Hosted Taskwell sets no credit ceiling on the sum of your tokens. Each
 credit identity can hold up to 100 tokens. A single QR request or pasted

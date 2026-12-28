@@ -194,7 +194,7 @@ class Guest(unittest.TestCase):
     def test_recipe_returns_guest_change(self):
         self.check_guest_meter("mistral", 70)
 
-    def check_guest_meter(self, model, charge):
+    def start_meter(self, model, charge):
         import test_qwen
         q = test_qwen.Qwen()
         q.setUp()
@@ -212,10 +212,72 @@ class Guest(unittest.TestCase):
         self.assertEqual(self.do("meter",title="A short plan",mode="standard",cap=800,
                                  rate_version=offer["rate_version"],route=offer["route"]).status_code,200)
         b=self.wait()
-        self.assertEqual((b["spent"],b["pending"],b["available"]),(charge,1000-charge,0))
-        self.assertEqual(self.do("meter",title="Another",mode="standard",cap=800,parent=b["reports"][0]["id"],
-                                 rate_version=offer["rate_version"],route=offer["route"]).status_code,403)
+        self.assertEqual((b["spent"],b["pending"],b["available"]),(charge,0,1000-charge))
         self.assertNotIn("Credit Key History", page.text)
         self.assertEqual(b["charges"], [])
-        self.assertEqual(jobs.inspect_token(self.do("resume").json()["token"],A)[0],1000-charge)
+        q.tender=jobs.envelope(1000-charge,"safe"+str(1000-charge))
+        return q, b, dict(title="Make it simpler", mode="standard", cap=800,
+                          parent=b["reports"][0]["id"], rate_version=offer["rate_version"], route=offer["route"])
+
+    def check_guest_meter(self, model, charge):
+        q,b,revision=self.start_meter(model,charge)
+        self.assertEqual(self.finish().status_code,409)
+        self.assertEqual(self.do("resume").status_code,409)
+        self.assertEqual(self.do("meter", **{k:v for k,v in revision.items() if k!="parent"}).status_code,409)
+        self.assertEqual(self.do("meter", **dict(revision,parent="0"*32)).status_code,409)
+        self.assertEqual(self.do("meter", **revision).status_code,200)
+        updated=self.wait()
+        self.assertEqual(updated["reports"][1], b["reports"][0])
+        self.assertEqual(updated["reports"][0]["parent"], revision["parent"])
+        left=1000-2*charge
+        self.assertEqual((updated["available"],updated["spent"],updated["pending"]),(left,2*charge,0))
+        self.assertEqual(q.paid[-1][0]["messages"][1]["content"],"Done")
+        self.assertEqual(self.do("delete-report", id=revision["parent"]).status_code,403)
+        revision["cap"]=left
+        revision["parent"]=updated["reports"][0]["id"]
+        result=self.do("withdraw").json()
+        self.assertEqual(jobs.inspect_token(result["token"],A)[0],left)
+        self.assertEqual(self.do("meter",**revision).status_code,409)
+        self.assertEqual(self.do("resume").json()["token"],result["token"])
+        self.assertEqual(self.finish().status_code,409)
+        self.assertEqual(self.do("ack").status_code,200)
+        self.assertEqual(self.do("meter",**revision).status_code,409)
+        self.assertEqual(self.finish().status_code,204)
         self.assertEqual(q.row()["available"],1000)
+        self.assertEqual(len(q.paid),2)
+
+    def test_guest_revision_return_after_cancel_and_stale_tab(self):
+        q,b,revision=self.start_meter("mistral",70)
+        q.fault="lost"
+        self.assertEqual(self.do("meter",**revision).status_code,200)
+        pending=self.wait(True)
+        self.assertEqual(self.do("withdraw").status_code,409)
+        self.assertEqual(self.clear().status_code,409)
+        q.fault=None
+        self.assertEqual(self.do("cancel",id=pending["assignment"]["id"]).status_code,200)
+        self.assertEqual(self.row()["available"],930)
+        stale=dict(op="withdraw",credit=A.id,version=b["version"])
+        self.assertEqual(self.client.post("/testdrive/data",headers=self.headers,json=stale).status_code,409)
+        self.assertEqual(self.do("meter",**revision).status_code,200)
+        self.assertEqual(self.wait()["available"],860)
+        self.assertEqual(self.do("withdraw").json()["balance"]["pending"],860)
+
+    def test_guest_revision_refresh_recovery(self):
+        q,b,revision=self.start_meter("mistral",70)
+        q.fault="refresh"
+        self.assertEqual(self.do("meter",**revision).status_code,200)
+        job=self.wait(True)["assignment"]
+        self.assertEqual(job["phase"],"refresh")
+        self.assertEqual(self.do("withdraw").status_code,409)
+        q.fault=None
+        self.assertEqual(self.do("continue",id=job["id"]).status_code,200)
+        self.assertEqual(self.wait()["available"],860)
+        self.assertEqual(len(q.paid),2)
+        self.assertEqual(q.refresh[-1],q.refresh[-2])
+
+    def test_guest_revision_cutoff_allows_collection(self):
+        q,b,revision=self.start_meter("mistral",70)
+        with patch("testdrive.time.time",return_value=time.time()+86000):
+            self.assertEqual(self.do("meter",**revision).status_code,409)
+            self.assertEqual(self.do("withdraw").json()["balance"]["pending"],930)
+        self.assertEqual(len(q.paid),1)

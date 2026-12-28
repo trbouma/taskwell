@@ -595,7 +595,10 @@ window.assignments = (() => {
     // Stable sort leaves undated legacy reports in their saved order.
     const reports = balances.flatMap(b => b.reports.map(r => [b, r]))
       .sort(([,a],[,b]) => (b.finished_at || 0) - (a.finished_at || 0));
-    const key = JSON.stringify(reports.map(([b,r]) => [b.id,r.id]));
+    const guest = api === "/testdrive";
+    const canRevise = b => !guest || (b.available > 0 && !b.assignment && !b.pending && !b.returned &&
+      Date.now()/1000 < Number(document.body.dataset.drive) - 600);
+    const key = JSON.stringify(reports.map(([b,r]) => [b.id,r.id,canRevise(b)]));
     if (key === previousReports) return;
     previousReports = key;
     const list = el("reports");
@@ -605,7 +608,7 @@ window.assignments = (() => {
     if (!reports.length) list.append(node("p","Completed Taskwells will appear here."));
     for (const [b, r] of reports) {
       const id = b.id + "/" + r.id;
-      if (existing.has(id) && (!r.parent || b.reports.some(item => item.id === r.parent))) {
+      if (!guest && existing.has(id) && (!r.parent || b.reports.some(item => item.id === r.parent))) {
         list.append(existing.get(id));
         continue;
       }
@@ -632,7 +635,9 @@ window.assignments = (() => {
           report.append(earlier);
         } else report.append(node("p", "Previous version deleted."));
       }
-      if (r.status === "cancelled") report.append(node("p","Unused credits released. Completed steps remain charged. Choose a wizard to start a new Taskwell."));
+      if (r.status === "cancelled") report.append(node("p", guest ?
+        "Unused credits released. Completed steps remain charged." :
+        "Unused credits released. Completed steps remain charged. Choose a wizard to start a new Taskwell."));
       if (r.status === "stopped") report.append(node("p", r.mode ?
         "No payment submitted. Check your available credits and try a shorter request." :
         "Stopped before the next payment. Check rates and remaining credits."));
@@ -653,12 +658,12 @@ window.assignments = (() => {
         }
         report.append(details);
       }
-      if (api !== "/testdrive" && r.status === "complete") {
-        if (r.mode && meteredOnly()) revisionAction(report, b.id, r);
-        deleteAction(report, b.id, r.id);
+      if (r.status === "complete") {
+        if (r.mode && meteredOnly() && canRevise(b)) revisionAction(report, b.id, r);
+        if (!guest) deleteAction(report, b.id, r.id);
       }
       list.append(report);
-      if (api === "/testdrive") report.open = true;
+      if (guest) report.open = list.children.length === 1;
     }
   }
 
