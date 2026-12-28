@@ -457,3 +457,19 @@ class Balances(unittest.TestCase):
             self.assertEqual(self.post("resume-deposit", 1).status_code, 409)
             self.assertTrue(self.client.get("/balances/data").json()[0]["deposit"]["expired"])
         self.assertEqual(self.exchange.await_count, 4)
+
+
+class CreditKeyHistory(unittest.TestCase):
+    def test_month_boundaries_legacy_spend_and_detail_retention(self):
+        from vault import record_charge
+        state = {"spent": 19}
+        job = {"id":"saved", "model":"model", "title":"private", "meter":{"token":"secret"}}
+        with patch("vault.time.time_ns", return_value=1735689599000000000):
+            record_charge(state, job, 7)
+        with patch("vault.time.time_ns", return_value=1735689600000000000):
+            for _ in range(100):
+                record_charge(state, job, 2)
+        self.assertEqual(state["monthly"], {"2024-12":7, "2025-01":200})
+        self.assertEqual(state["spent"], 226)
+        self.assertEqual(len(state["charges"]), 100)
+        self.assertEqual(set(state["charges"][0]), {"task", "model", "at", "amount"})

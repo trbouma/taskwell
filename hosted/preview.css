@@ -191,3 +191,25 @@ header nav { min-width: 0 }
 .drive .drive-warning { background: #fff5dc; border-radius: .6rem; padding: .9rem 1rem; font-size: .92rem; color: #683c00 }
 .drive #reports { max-height: none }
 .drive #wallet #output { font: .85rem monospace; overflow-wrap: anywhere }
+
+/* Signed-in workspace and per-credit spending history */
+.workspace-links { margin: 1.15rem 0; gap: .5rem 1.2rem }
+.workspace-links a { font-weight: 600 }
+.funds:has(#work):not(.drive) #rates { grid-column: 1 / -1 }
+#historyTotals { display: flex; flex-wrap: wrap; gap: 1rem 2rem; margin: 1rem 0; color: #495e78 }
+#historyTotals strong { display: block; color: #102848; font-size: 1.6rem }
+#months > div { display: flex; justify-content: space-between; gap: 1rem; padding: .45rem 0 }
+#months, #charges { max-height: 25rem; overflow: auto; font-variant-numeric: tabular-nums }
+#charges > div { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: .3rem 1rem; padding: .85rem 0; border-top: 1px solid #d9e1ee }
+#charges > div > div { grid-column: 1 / -1; font-size: .85rem; color: #495e78 }
+#charges strong { color: #18479e }
+@media (max-width: 480px) {
+  #charges > div { grid-template-columns: 1fr }
+  .workspace-links { display: grid; grid-template-columns: 1fr 1fr }
+}
+
+#work .delete-taskwell { margin-top: .75rem }
+#work .delete-taskwell button { background: #a52532; color: white }
+#work .delete-taskwell > button { background: transparent; color: #a52532; border: 1px solid #e5bbc1 }
+#work .delete-taskwell .secondary { background: #eef3ff; color: #18479e }
+#work .delete-taskwell p:empty { display: none }

@@ -335,8 +335,8 @@ test("HTML actions are opt-in, local and limited to completed final documents", 
   const rows = el("reports").children;
   const actions = row => row.children.find(c=>c.className==="html-actions");
   assert.deepEqual(rows.map(row=>!!actions(row)),[true,true,false,false,false,false]);
-  assert.equal(rows[1].children.at(-1).open,false);
-  assert.equal(rows[2].children.at(-1).open,true);
+  assert.equal(rows[1].children.find(c=>c.tag==="details").open,false);
+  assert.equal(rows[2].children.find(c=>c.tag==="details").open,true);
   const [preview,download,copy] = actions(rows[1]).children;
   await copy.onclick();
   assert.deepEqual(copied,[html]);
@@ -482,7 +482,7 @@ test("wizards share verified routes without sharing prompts or bypassing eligibi
   context.URL=URL;
   context.clearTimeout=clearTimeout;
   workspace.render();
-  const sourceBox=el("reports").children[0].children.at(-1).children[1];
+  const sourceBox=el("reports").children[0].children.find(c=>c.open).children[1];
   assert.equal(sourceBox.children.length,3);
   const link=sourceBox.children[2].children[0];
   assert.equal(link.href,"https://example.org/price");
@@ -562,4 +562,58 @@ test("cash-out defaults to Bech32m and switches locally without another withdraw
   events.pagehide();
   format.onchange();
   assert.equal(elements.output.value, "");
+});
+
+test("workspace orders dated results across balances and separates credit history", () => {
+  const elements = {};
+  const node = (tag,text) => ({tag,text,children:[],dataset:{},
+    append(...items){this.children.push(...items)},replaceChildren(...items){this.children=items}});
+  const el = id => elements[id] ??= node("div","");
+  const report = (title,finished_at) => ({id:title,title,finished_at,status:"complete",
+    model:"test",answers:[],charged:5,cap:10});
+  const balances = [
+    {id:"a",name:"First",spent:5,reports:[report("Legacy")]},
+    {id:"b",name:"Second",spent:12,monthly:{"2025-01":12},
+     charges:[{at:1735689600000,task:"Latest",amount:12,model:"test"}],
+     reports:[report("Latest",1735689600000),report("Earlier",1735689500000)]}
+  ];
+  const context = vm.createContext({el,node,clearTimeout,window:{},document:{getElementById:el},balances});
+  vm.runInContext(require("node:fs").readFileSync(__dirname+"/assignments.js","utf8"),context);
+  context.window.assignments.render();
+  assert.deepEqual(el("reports").children.map(r=>r.children[0].text.trim()),["Latest","Earlier","Legacy"]);
+  assert.equal(el("historyCredit").value,"b");
+  assert.equal(el("charges").children[0].children[1].text,"12 credits");
+  el("historyCredit").value="a";
+  el("historyCredit").onchange();
+  assert.equal(el("historyTotals").children[1].children[0].text,"5");
+  assert.match(el("months").children[0].text,/dates unavailable/);
+  assert.equal(el("charges").children[1].children[0].text,"Legacy");
+});
+
+test("completed work requires inline confirmation before deletion", async () => {
+  const elements = {}, calls = [];
+  const node = (tag,text) => ({tag,text,children:[],dataset:{},focus(){},
+    append(...items){this.children.push(...items)},replaceChildren(...items){this.children=items}});
+  const el = id => elements[id] ??= node("div","");
+  const saved = {id:"done",status:"complete",title:"Meal",model:"test",answers:[]};
+  const balance = {id:"a",version:3,name:"Credits",reports:[saved,{...saved,id:"stop",status:"stopped"}]};
+  const context = vm.createContext({el,node,clearTimeout,window:{},document:{getElementById:el},
+    balances:[balance],busy:false,render(){context.window.assignments.render()},
+    async request(data){calls.push({...data});return {balance:{...balance,version:4,reports:balance.reports.slice(1)}}}});
+  vm.runInContext(require("node:fs").readFileSync(__dirname+"/assignments.js","utf8"),context);
+  context.window.assignments.render();
+  const [done,stopped] = el("reports").children;
+  const actions = row => row.children.find(c=>c.className==="delete-taskwell");
+  assert.equal(actions(stopped),undefined);
+  const [start,panel] = actions(done).children;
+  start.onclick();
+  assert.equal(panel.hidden,false);
+  panel.children[1].onclick();
+  assert.equal(panel.hidden,true);
+  assert.equal(calls.length,0);
+  start.onclick();
+  await panel.children[2].onclick();
+  assert.deepEqual(calls,[{op:"delete-report",credit:"a",version:3,id:"done"}]);
+  assert.equal(el("reports").children.length,1);
+  assert.equal(el("reports").children[0],stopped);
 });

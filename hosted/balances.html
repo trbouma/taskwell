@@ -19,19 +19,11 @@
   <div class="intro">
     <small>Hosted pilot</small>
     <h1>{{title}}</h1>
+    <!--workspace-links-->
     <p>Keep credits here for future Taskwells. The hosted demo still uses simulated funds. No paid requests run from this page.</p>
     <noscript>Enable JavaScript to manage credits.</noscript>
   </div>
   <!--work-start-->
-  <section id="work" hidden>
-    <div class="work-head">
-      <h2>Taskwell History</h2>
-      <a href="#newWork">New Taskwell</a>
-    </div>
-    <p id="workStatus" role="status"></p>
-    <div id="active"></div>
-    <div id="reports"></div>
-  </section>
   <section id="newWork" hidden>
     <small>Clear402</small>
     <h2>New Taskwell</h2>
@@ -57,6 +49,27 @@
     <button id="run" disabled>Do a Taskwell</button>
     <nav><a href="#funds">Manage credits</a><a href="#rates">Refresh rates</a></nav>
   </section>
+  <section id="work" hidden>
+    <div class="work-head">
+      <h2>Taskwell History</h2>
+      <a href="#newWork">New Taskwell</a>
+    </div>
+    <p id="workStatus" role="status"></p>
+    <div id="active"></div>
+    <div id="reports"></div>
+  </section>
+  <!--account-history-->
+  <section id="spending" hidden>
+    <small>Confirmed spending</small>
+    <h2>Credit Key History</h2>
+    <label>Credit type<select id="historyCredit"></select></label>
+    <div id="historyTotals"></div>
+    <details id="monthHistory"><summary>Monthly totals · UTC</summary><div id="months"></div></details>
+    <h3>Recent charges</h3>
+    <div id="charges"></div>
+    <p class="note">Up to 100 recent charges per credit type. Reservations and cash-outs are excluded.</p>
+  </section>
+  <!--account-history-end-->
   <!--work-end-->
   <section id="funds">
     <h2>Available Credits</h2>

@@ -4,6 +4,7 @@ from contextlib import closing
 import html
 import json
 import os
+import re
 from pathlib import Path
 import secrets
 
@@ -76,6 +77,11 @@ async def command(request, site, user, paid=False, funding=False, metered=False)
                     raise ValueError
             validate(data)
             allowed.add(op)
+        elif paid and op == "delete-report":
+            fields.add("id")
+            if not re.fullmatch("[a-f0-9]{32}", data["id"]):
+                raise ValueError
+            allowed.add(op)
         elif paid and op in ("continue", "cancel"):
             fields.add("id")
             if not isinstance(data["id"], str):
@@ -132,14 +138,15 @@ def install(app, site, session):
     metered = paid and os.getenv("TASKWELL_METERED_ASSIGNMENTS", "false").lower() == "true"
     if metered:
         notice = '<p>New Taskwells use Clear Brazil Inference Credits. Set a maximum budget and pay for actual usage.</p>'
-        template = template.replace('<!--work-start-->', '<!--work-start-->' + notice)
-        guest_template = guest_template.replace('<!--work-start-->', '<!--work-start-->' + notice)
+        template = template.replace('<h2>New Taskwell</h2>', '<h2>New Taskwell</h2>' + notice)
+        guest_template = guest_template.replace('<h2>New Taskwell</h2>', '<h2>New Taskwell</h2>' + notice)
     template = template.replace("{{metered}}", "yes" if metered else "no")
     if os.getenv("TASKWELL_TESTDRIVE", "false").lower() == "true":
         if not paid:
             raise RuntimeError("Test Drive requires hosted assignments")
         from testdrive import Drive, guest_page
         guest_template = guest_template.replace("{{compare}}","no").replace("{{metered}}","yes" if metered else "no")
+        guest_template = guest_template.split("<!--account-history-->")[0] + guest_template.split("<!--account-history-end-->")[1]
         drive = Drive(guest_page(guest_template))
         app.state.testdrive = drive
 
@@ -178,6 +185,11 @@ def install(app, site, session):
         template = template.split("<!--work-start-->")[0] + template.split("<!--work-end-->")[1]
     if paid:
         from assignments import approved, recoverable, submit
+        template = template.replace("<!--workspace-links-->", """
+          <nav aria-label="My Taskwells" class="workspace-links">
+            <a href="#newWork">New Taskwell</a><a href="#work">Taskwell History</a>
+            <a href="#spending">Credit Key History</a><a href="#funds">Available Credits</a>
+          </nav>""")
         template = template.replace('id="rateDetails"', 'id="rateDetails" hidden')
         template = template.replace("<!--paid-script-->", '<script defer src="/assignments.js"></script>')
         template = template.replace("Keep credits here for future Taskwells. The hosted demo still uses simulated funds. No paid requests run from this page.",
@@ -284,6 +296,9 @@ def install(app, site, session):
         action = await command(request, site, user, paid, qr_enabled and not guest, metered) if request.method == "POST" else None
         if await run_in_threadpool(access, request) != user:
             raise HTTPException(401)
+        if guest and action and action["op"] == "delete-report":
+            # Test Drive uses its report to protect the outstanding change handoff.
+            raise HTTPException(403)
         if guest and action and action["op"] in ("fund","assign","meter"):
             import time
             if user["until"] - time.time() < 600:

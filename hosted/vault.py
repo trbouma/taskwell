@@ -22,6 +22,23 @@ class InvalidToken(Exception):
     pass
 
 
+def record_charge(state, job, amount):
+    """Record verified spend in the same encrypted checkpoint as the payment."""
+    now = time.time_ns() // 1_000_000
+    month = time.strftime("%Y-%m", time.gmtime(now // 1000))
+    state["spent"] += amount
+    monthly = state.setdefault("monthly", {})
+    monthly[month] = monthly.get(month, 0) + amount
+    # No duplicate prompts, keys, payment proofs or recovery material.
+    entry = dict(at=now, task=job["id"], model=job["model"], amount=amount)
+    state["charges"] = [entry, *state.get("charges", [])][:100]
+
+
+def save_report(state, report):
+    report["finished_at"] = time.time_ns() // 1_000_000
+    state["reports"] = [report, *state.get("reports", [])][:10]
+
+
 def can_cancel(job):
     if not job or job["status"] != "pending":
         return False
@@ -107,6 +124,7 @@ class Vault:
                     deposit=(dict(amount=swap["amount"], expired=time.time() >= swap["deadline"])
                              if swap else None),
                     reports=state.get("reports", []),
+                    monthly=state.get("monthly", {}), charges=state.get("charges", []),
                     pairs=sum(amount // 2 for amount in fixed),
                     singles=sum(t["amount"] == 1 for t in tokens),
                     largest=max((t["amount"] for t in tokens), default=0), version=state["version"], spent=state["spent"],
@@ -142,13 +160,27 @@ class Vault:
                 raise InvalidToken from None
             return dict(amount=amount, credit=credit.id)
         with closing(self.connect()) as db, db:
+            if op == "delete-report":
+                db.execute("PRAGMA secure_delete=ON")
             db.execute("BEGIN IMMEDIATE")
             key, state = self.read(db, owner, credit)
             if command["version"] != state["version"] or state.get("assignment") or state.get("funding"):
                 raise Conflict
             items = state["tokens"]
             pending = state["pending"]
-            if op == "withdraw" and items and not pending:
+            if op == "delete-report":
+                if pending or state.get("deposit"):
+                    raise Conflict
+                reports = state.get("reports", [])
+                matches = [r for r in reports if r["id"] == command["id"]]
+                if len(matches) != 1 or matches[0]["status"] != "complete":
+                    raise Conflict
+                reports.remove(matches[0])
+                # Keep the financial record without a pointer to the deleted work.
+                for entry in state.get("charges", []):
+                    if entry.get("task") == command["id"]:
+                        entry.pop("task")
+            elif op == "withdraw" and items and not pending:
                 state["pending"] = items.pop(0)
             elif op == "resume" and pending:
                 return dict(balance=self.summary(credit, state), token=pending["token"])

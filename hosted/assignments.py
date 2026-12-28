@@ -12,7 +12,7 @@ from threading import BoundedSemaphore
 
 import qwen
 from credits import CREDITS, SERVICE, INFERENCE_LIMIT, inspect_token
-from vault import Conflict, can_cancel
+from vault import Conflict, record_charge, save_report, can_cancel
 from vendor.clear402 import protocol
 from change_refresh import GatewayChange, identity
 from vendor.clear402.client import FundedClient as SDKClient, PaymentPending, ReviewRequired
@@ -225,7 +225,7 @@ class Journal:
         job = state.pop("assignment")
         report = {k: job[k] for k in ("id", "title", "provider", "model", "answers", "cap")}
         report.update(status=status, charged=len(job["answers"]) * job["sdk"]["policy"]["price"])
-        state["reports"] = [report, *state.get("reports", [])][:10]
+        save_report(state, report)
 
     def settle(self, result, policy):
         with self.edit() as (_, state):
@@ -238,7 +238,7 @@ class Journal:
                 raise ReviewRequired
             if sdk["balance"]:
                 state["tokens"].append(dict(amount=sdk["balance"], token=sdk["token"]))
-            state["spent"] += policy.price
+            record_charge(state, job, policy.price)
             step = job["queue"].pop(0)
             answer = result.choices[0].message.content
             job["answers"].append(dict(step=step, answer=answer[:12000]))

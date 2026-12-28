@@ -55,6 +55,9 @@ class DriveVault(Vault):
             state["pending"] = state["tokens"].pop()
         if state.get("pending"):
             state["returned"] = True
+        # Guest visits do not keep an account spending history.
+        state.pop("monthly", None)
+        state.pop("charges", None)
         super().write(db, key, state)
 
     @staticmethod

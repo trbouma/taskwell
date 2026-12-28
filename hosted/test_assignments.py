@@ -174,6 +174,9 @@ class Assignments(unittest.TestCase):
         page = self.client.get("/balances").text
         self.assertIn("<h1>My Taskwells</h1>", page)
         self.assertIn("<h2>Taskwell History</h2>", page)
+        self.assertIn("<h2>Credit Key History</h2>", page)
+        self.assertLess(page.index('id="newWork"'), page.index('id="work"'))
+        self.assertLess(page.index('id="work"'), page.index('id="spending"'))
         self.assertIn("<h2>New Taskwell</h2>", page)
         self.assertIn('id="run" disabled>Do a Taskwell</button>', page)
         self.assertIn("<h2>Available Credits</h2>", page)
@@ -196,6 +199,7 @@ class Assignments(unittest.TestCase):
         row=self.wait()
         self.assertEqual((row["available"],row["spent"],len(self.calls),len(self.refreshes)),(97,3,3,3))
         self.assertEqual(row["reports"][0]["answers"][-1]["answer"],"Answer")
+        self.assertEqual([c["amount"] for c in row["charges"]], [1, 1, 1])
         self.assertNotIn("cashuB",json.dumps(row))
         self.assertNotIn(self.calls[0][0],json.dumps(row))
         self.assertNotIn(b"garden party",self.f.vault.path.read_bytes())
@@ -226,6 +230,50 @@ class Assignments(unittest.TestCase):
         self.assertNotIn(b"cashuB",result.content)
         self.assertEqual(self.get(),row)
         self.assertEqual(len(self.calls),1)
+
+    def test_delete_completed_work_from_vault(self):
+        from contextlib import closing
+        self.fund()
+        self.assertEqual(self.start(3, title="Private dinner plan").status_code, 200)
+        row = self.wait()
+        saved = row["reports"][0]
+        rid = saved["id"]
+        path = f"/balances/reports/{self.credit.id}/{rid}/"
+        self.assertEqual(self.client.get(path + "pdf").status_code, 200)
+        self.assertEqual(self.post("delete-report", 0, id=rid, client=self.f.login("other")).status_code, 409)
+        self.assertEqual(self.post("delete-report", row["version"]-1, id=rid).status_code, 409)
+        self.assertEqual(self.post("delete-report", row["version"], id=rid, extra=True).status_code, 400)
+        self.assertEqual(self.get(), row)
+        self.assertEqual(self.post("delete-report", row["version"], id=rid).status_code, 200)
+        self.f.app = server.create_app(self.f.cache, "test")
+        self.client = self.f.client = self.f.login()
+        after = self.get()
+        self.assertEqual(after["reports"], [])
+        for field in ("spent", "available", "monthly", "count"):
+            self.assertEqual(after[field], row[field])
+        self.assertEqual(after["charges"], [{k:v for k,v in e.items() if k != "task"} for e in row["charges"]])
+        for kind in ("pdf", "formatted"):
+            self.assertEqual(self.client.get(path + kind).status_code, 404)
+        with closing(self.f.vault.connect()) as db:
+            _, state = self.f.vault.read(db, (server.ISSUER, "private-test-user"), self.credit)
+        self.assertEqual(state["spent"], row["spent"])
+        self.assertNotIn("Private dinner plan", json.dumps(state))
+        self.assertNotIn(rid, json.dumps(state))
+        self.assertEqual(self.post("delete-report", after["version"], id=rid).status_code, 409)
+
+    def test_delete_blocks_pending_and_cancelled_work(self):
+        self.fund()
+        self.fault = "pay"
+        self.start()
+        row = self.wait("pending")
+        rid = row["assignment"]["id"]
+        self.assertEqual(self.post("delete-report", row["version"], id=rid).status_code, 409)
+        self.assertEqual(self.get(), row)
+        self.fault = None
+        self.assertEqual(self.post("cancel", row["version"], id=rid).status_code, 200)
+        row = self.get()
+        self.assertEqual(self.post("delete-report", row["version"], id=rid).status_code, 409)
+        self.assertEqual(self.get(), row)
 
     def test_lost_payment_and_restart(self):
         self.fund()

@@ -511,11 +511,18 @@ class Qwen(unittest.TestCase):
         self.restart()
         self.fault = "refresh"
         self.assertEqual(self.retry().status_code, 200)
-        self.assertEqual(self.wait("pending")["spent"], 70)
+        pending = self.wait("pending")
+        self.assertEqual(pending["spent"], 70)
+        self.assertEqual([c["amount"] for c in pending["charges"]], [70])
         self.assertEqual(self.paid[0], self.paid[1])
         self.fault = None
         self.assertEqual(self.retry().status_code, 200)
-        self.assertEqual(self.wait()["available"], 930)
+        final = self.wait()
+        self.assertEqual(final["available"], 930)
+        self.assertEqual(final["charges"], pending["charges"])
+        self.assertEqual(sum(final["monthly"].values()), 70)
+        self.assertEqual(final["charges"][0]["task"], final["reports"][0]["id"])
+        self.assertGreaterEqual(final["reports"][0]["finished_at"], final["charges"][0]["at"])
         self.assertEqual(len(self.paid), 2)
         self.assertEqual(self.refresh[0], self.refresh[1])
 
@@ -529,6 +536,7 @@ class Qwen(unittest.TestCase):
         self.fault = None
         self.assertEqual(self.retry("cancel").status_code, 200)
         self.assertEqual(self.row()["available"], 1000)
+        self.assertEqual(self.row()["charges"], [])
 
     def test_metered_workspace_rejects_fixed_price_tabs(self):
         self.recipe()

@@ -12,7 +12,7 @@ import metered
 import service_directory
 from change_refresh import GATEWAY, KEYSET, MINT, REFRESH, UNIT, funding_offer, identity
 from credits import CREDITS, DEFAULT_LIMIT, INFERENCE_LIMIT, fetch, inspect_token
-from vault import Conflict
+from vault import Conflict, record_charge, save_report
 from vendor.clear402.protocol import decode, positive, request, require
 
 MODEL = "openrouter://qwen/qwen3-coder"
@@ -362,7 +362,7 @@ def finish(state, job, status):
         )
     }
     report["status"] = status
-    state["reports"] = [report, *state.get("reports", [])][:10]
+    save_report(state, report)
     state.pop("assignment")
 
 
@@ -408,7 +408,7 @@ def run(journal):
                 live = state["assignment"]
                 live["answers"].append(answer)
                 live["charged"] = answer["charged"]
-                state["spent"] += answer["charged"]
+                record_charge(state, live, answer["charged"])
                 if not amount:
                     finish(state, live, "complete")
                     return

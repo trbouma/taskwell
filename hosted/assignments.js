@@ -225,6 +225,57 @@ window.assignments = (() => {
     return part;
   }
 
+  function deleteAction(report, credit, id) {
+    const box = node("div", "");
+    box.className = "delete-taskwell";
+    const start = node("button", "Delete Taskwell");
+    const panel = node("div", "");
+    const cancel = node("button", "Keep Taskwell");
+    const remove = node("button", "Delete permanently");
+    const feedback = node("p", "");
+    for (const button of [start, cancel, remove]) button.type = "button";
+    cancel.className = "secondary";
+    panel.hidden = true;
+    panel.append(node("p", "Delete this Taskwell, including its instructions, drafts and result? This cannot be undone. Credit charges will remain in your history."), cancel, remove);
+    box.append(start, panel, feedback);
+    report.append(box);
+    start.onclick = () => {
+      if (busy || stopped) return;
+      start.hidden = true;
+      panel.hidden = false;
+      cancel.focus();
+    };
+    cancel.onclick = () => {
+      panel.hidden = true;
+      feedback.textContent = "";
+      start.hidden = false;
+      start.focus();
+    };
+    remove.onclick = async () => {
+      if (busy || stopped || panel.hidden) return;
+      const b = balances.find(row => row.id === credit);
+      if (!b?.reports.some(r => r.id === id && r.status === "complete")) return;
+      if (b.assignment || b.funding || b.pending || b.deposit) {
+        feedback.textContent = "Finish the pending activity for this balance before deleting.";
+        return;
+      }
+      busy = cancel.disabled = remove.disabled = true;
+      feedback.textContent = "Deleting…";
+      try {
+        const result = await request({op:"delete-report", credit, version:b.version, id});
+        if (result.balance.id !== credit || result.balance.reports.some(r => r.id === id)) throw Error();
+        balances = balances.map(row => row.id === credit ? result.balance : row);
+        busy = false;
+        render(el("credit").value, true);
+        el("workStatus").textContent = "Taskwell deleted. Spending history retained.";
+      } catch {
+        feedback.textContent = "Deletion could not be confirmed. Reload to check your saved Taskwells.";
+      } finally {
+        busy = cancel.disabled = remove.disabled = false;
+      }
+    };
+  }
+
   function reportActions(report, credit, id, details, original) {
     const path = api + "/reports/" + encodeURIComponent(credit) + "/" + encodeURIComponent(id) + "/";
     const buttons = node("div", "");
@@ -269,8 +320,78 @@ window.assignments = (() => {
     };
   }
 
+  const number = value => value.toLocaleString("en-US");
+  const timestamp = ms => new Date(ms).toLocaleString(undefined, {
+    dateStyle:"medium", timeStyle:"short", timeZone:"UTC"
+  }) + " UTC";
+
+  function shortTitle(job) {
+    const preset = wizards.find(w => w.model === job.model && job.title.endsWith(guidance(w)));
+    return preset ? job.title.slice(0, -guidance(preset).length) : job.title;
+  }
+
+  function spendingHistory() {
+    const section = el("spending");
+    if (!section || api === "/testdrive" || !balances.length) return;
+    const picker = el("historyCredit");
+    const current = balances.find(b => b.id === picker.value) ||
+      balances.find(b => b.charges?.length) || balances.find(b => b.spent) || balances.find(b => b.available) || balances[0];
+    const key = JSON.stringify([current.id, balances.map(b => [b.id, b.version])]);
+    if (section.dataset?.historyKey === key) return;
+    if (section.dataset) section.dataset.historyKey = key;
+    picker.replaceChildren(...balances.map(b => {
+      const option = node("option", b.name + " · " + number(b.spent || 0) + " spent");
+      option.value = b.id;
+      return option;
+    }));
+    picker.value = current.id;
+    picker.onchange = spendingHistory;
+    section.hidden = false;
+    const monthly = current.monthly || {};
+    const month = new Date().toISOString().slice(0, 7);
+    const prior = (current.spent || 0) - Object.values(monthly).reduce((a,b) => a+b, 0);
+    function total(label, amount) {
+      const item = node("div", label);
+      item.append(node("strong", number(amount)));
+      return item;
+    }
+    el("historyTotals").replaceChildren(total("This month · UTC", monthly[month] || 0),
+      total("All time", current.spent || 0));
+    const months = el("months");
+    months.replaceChildren();
+    const entries = Object.entries(monthly).sort(([a],[b]) => b.localeCompare(a));
+    for (const [date, amount] of entries) {
+      const label = new Date(date + "-01T00:00:00Z").toLocaleString(undefined,
+        {month:"long", year:"numeric", timeZone:"UTC"});
+      months.append(total(label, amount));
+    }
+    if (prior > 0) months.append(total("Earlier spending · dates unavailable", prior));
+    el("monthHistory").hidden = !current.spent;
+    const list = el("charges");
+    list.replaceChildren();
+    const reports = new Map((current.reports || []).map(r => [r.id, r]));
+    if (current.assignment) reports.set(current.assignment.id, current.assignment);
+    function line(task, amount, date) {
+      const item = node("div", "");
+      const title = task.title ? shortTitle(task) : modelName(task);
+      item.append(node("b", title), node("strong", number(amount) + (amount === 1 ? " credit" : " credits")),
+        node("div", date + (task.title ? " · " + modelName(task) : "")));
+      list.append(item);
+    }
+    for (const charge of current.charges || []) {
+      line(reports.get(charge.task) || charge, charge.amount, timestamp(charge.at));
+    }
+    if (prior > 0) {
+      list.append(node("p", number(prior) + " spent before dated history. Older saved results show totals per Taskwell."));
+      for (const report of current.reports || []) {
+        if (!report.finished_at && report.charged) line(report, report.charged, "Date unavailable");
+      }
+    }
+    if (!current.spent) list.append(node("p", "No confirmed charges for this credit type."));
+  }
+
   function describe(job, b) {
-    const info = node("span", modelName(job) + " · " + providerName(job) + " · " + b.name +
+    const info = node("span", (job.finished_at ? timestamp(job.finished_at) + " · " : "") + modelName(job) + " · " + providerName(job) + " · " + b.name +
       (job.mode && job.phase === "pay" ? " · Charge unconfirmed" :
         " · " + job.charged + " of " + job.cap + (job.cap === 1 ? " credit spent" : " credits spent")));
     info.className = "meta";
@@ -366,7 +487,7 @@ window.assignments = (() => {
       const article = node("article", "");
       const badge = node("span", status[job.status] || job.status);
       badge.className = "state";
-      article.append(badge, node("h3", job.title), describe(job,b),
+      article.append(badge, node("h3", shortTitle(job)), describe(job,b),
         node("p", job.mode && job.phase === "pay" ?
           job.reserved.toLocaleString("en-US") + "-credit token reserved · maximum charge " +
           job.cap.toLocaleString("en-US") + " credits · " + job.mode :
@@ -411,12 +532,15 @@ window.assignments = (() => {
     if (balances.some(b => b.assignment?.status === "running"))
       timer = setTimeout(() => update(current), 3000);
 
-    // Old reports have no timestamp. Preserve the stored order within each balance.
-    const reports = balances.flatMap(b => b.reports.map(r => [b, r]));
+    spendingHistory();
+    // Stable sort leaves undated legacy reports in their saved order.
+    const reports = balances.flatMap(b => b.reports.map(r => [b, r]))
+      .sort(([,a],[,b]) => (b.finished_at || 0) - (a.finished_at || 0));
     const key = JSON.stringify(reports.map(([b,r]) => [b.id,r.id]));
     if (key === previousReports) return;
     previousReports = key;
     const list = el("reports");
+    list.scrollTop = 0;
     const existing = new Map(Array.from(list.children, d => [d.dataset.id, d]));
     list.replaceChildren();
     if (!reports.length) list.append(node("p","Completed Taskwells will appear here."));
@@ -429,7 +553,7 @@ window.assignments = (() => {
       const report = node("details", "");
       report.className = "report";
       report.dataset.id = id;
-      const title = node("summary", r.title + " ");
+      const title = node("summary", shortTitle(r) + " ");
       const badge = node("span", status[r.status] || r.status);
       badge.className = r.status === "complete" ? "state complete" : "state";
       title.append(badge, describe(r,b));
@@ -456,6 +580,7 @@ window.assignments = (() => {
         }
         report.append(details);
       }
+      if (api !== "/testdrive" && r.status === "complete") deleteAction(report, b.id, r.id);
       list.append(report);
       if (api === "/testdrive") report.open = true;
     }

@@ -39,6 +39,31 @@ Try the garden example here for free or [open Taskwell](https://taskwell.safebox
 3. Select **Do a Taskwell**. Review the wizard, credit type and maximum charge before confirming.
 4. Open **Taskwell History** to check progress, read the result or resume a pending purchase.
 
+### Delete a completed Taskwell
+
+Open a completed result in **Taskwell History**. Choose **Delete Taskwell**
+and confirm with **Delete permanently**. This removes its instructions,
+drafts and result from your hosted Taskwell account. Save a copy first
+if you want to keep one. You cannot undo the deletion.
+
+Your balance and spending totals stay the same. Dated charges retain the
+model and amount without the task title. Downloaded files, backups and
+records held by other services are outside this action.
+
+### See what you spent
+
+In **My Taskwells**, jump to **Credit Key History** and choose a credit
+type. See this month’s spending, your all-time total and the 100 most
+recent confirmed charges for that balance. Each entry shows when Taskwell
+verified the charge and how much it cost. Monthly totals use UTC and
+remain available after older entries leave the list. Reservations,
+top-ups and cash-outs do not count as spending.
+
+Earlier purchases have no recorded date. They count toward the all-time
+total and appear separately where the original results are still saved.
+**Taskwell History** shows active work first, then newly dated results
+from newest to oldest, followed by older undated results.
+
 ## Test Drive without an account
 
 When **Test Drive** is available on the homepage, you can try one real Taskwell
