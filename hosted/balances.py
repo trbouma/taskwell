@@ -134,7 +134,7 @@ def install(app, site, session):
         from assignments import approved, recoverable, submit
         template = template.replace("<!--paid-script-->", '<script defer src="/assignments.js"></script>')
         template = template.replace("Keep credits here for future Taskwells. The hosted demo still uses simulated funds. No paid requests run from this page.",
-                                    "Choose a model and a budget for each Taskwell. Review the cost before you confirm.")
+                                    "Choose a wizard or pick a model directly. Set your budget for this Taskwell. Review the cost before you confirm.")
 
         @app.get("/html-preview")
         def html_preview():

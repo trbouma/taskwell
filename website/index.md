@@ -35,9 +35,20 @@ Try the garden example here for free or [open Taskwell](https://taskwell.safebox
 ## Do a Taskwell
 
 1. Open **My Taskwells** and choose **New Taskwell**.
-2. Describe what you want done. Choose a funded model and set your **Taskwell Budget**.
+2. Choose a wizard or a funded model. Describe the result and set your **Taskwell Budget**.
 3. Select **Do a Taskwell**. Review the model, credit type and maximum charge before confirming.
 4. Open **Taskwell History** to check progress, read the result or resume a pending purchase.
+
+## Start with a wizard
+
+Choose **Web App Wizard** for a calculator or **Game Wizard** for a playable
+game. Both use Qwen3 Coder and draw from the same Inference Credits.
+**Planning Wizard** uses Mistral Small to turn an idea into a timeline and
+checklist. **Ideas Wizard** uses Gemma to suggest three ways to get started.
+
+Taskwell shows the wizards your available credits can fund. Review the
+instructions each adds, the model, the credit type and the rate before
+you confirm. Pick a model directly to send just your own instructions.
 
 ## One token can fund several answers
 

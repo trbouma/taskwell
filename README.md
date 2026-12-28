@@ -85,7 +85,9 @@ confirming removal. Reopen a pending cash-out after an interruption.
 
 When [hosted assignments](deploy/hosted-auth.md#hosted-funded-assignments-phase-5b)
 are enabled, open **My Taskwells**. Under **New Taskwell**, choose
-a funded model and credit balance. You can also choose **New Taskwell**
+a wizard or select a funded model and credit balance directly. Each wizard
+adds visible instructions to the task and uses the selected route’s normal
+budget and recovery rules. You can also choose **New Taskwell**
 from the rate comparison.
 Describe the work and set your **Taskwell Budget**. Choose **Do a Taskwell**
 to review the payment before confirming. One call buys a direct answer. Two buy a draft and answer.

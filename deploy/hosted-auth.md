@@ -414,3 +414,18 @@ the charge, stores change encrypted and retries only the saved gateway
 refresh within its recovery window. Keep the vault intact for review
 if the window expires. Never resubmit the assignment to clear a pending
 payment. No direct mint access or OpenRouter key is needed.
+
+### Configuring hosted wizards
+
+Edit the `wizards` list in `hosted/assignments.js` and rebuild the hosted app.
+Give each entry a unique stable `id`, a friendly `name`, an exact `model` ID,
+a list of approved `routes`, a short printable single-line `instruction`
+and an `example` for the empty text field. The instruction and the user's
+text share the 320-character limit. The example is never submitted automatically.
+
+Web App Wizard and Game Wizard demonstrate reuse of a single Qwen route.
+Planning Wizard demonstrates two credit options for Mistral. The picker
+derives eligibility, balances and prices from the existing funded offers.
+A preset cannot enable a new payment route. Approve and test new models in
+the assignment backend before adding presets. Direct model selection and
+existing saved work remain independent of this list.

@@ -388,3 +388,63 @@ test("redemption locks the workspace until recovery or a definitive rejection", 
   assert.equal(rejected.workspace.inert, false);
   assert.match(rejected.elements["deposit-status"].textContent, /No credits were added/);
 });
+
+test("wizards share verified routes without sharing prompts or bypassing eligibility", async () => {
+  const elements = {}, actions = [], confirmations = [];
+  const el = id => elements[id] ??= {value:"", dataset:{}, children:[], scrollIntoView(){},
+    replaceChildren(...items){this.children=items}, append(...items){this.children.push(...items)}};
+  const b = {id:"inference", name:"Inference Credits", version:1, available:20000, largest:20000, fixed_available:20};
+  const planning = {route:"inference-mistral", credit:b.id, price:1, max_tender:1000,
+    model:"openrouter://mistralai/mistral-small-3.2-24b-instruct", provider:"openrouter", enabled:true};
+  const coding = {route:"metered-openrouter-qwen3-coder", credit:b.id, metered:true, enabled:true,
+    model:"openrouter://qwen/qwen3-coder", provider:"openrouter", max_tender:100000, max_charge:10000,
+    output_limit:16384, pricing:"metered-v1", rate_version:"verified"};
+  const context = vm.createContext({balances:[b], snapshot:{offers:[planning]}, window:{}, busy:false,
+    el, document:{getElementById:el,querySelectorAll:()=>[]}, label:r=>r.model,
+    node:(tag,text)=>({text}), Option:function(text,value){this.text=text;this.value=value},
+    confirm:text=>confirmations.push(text), render(){}, compare(){},
+    async request(data){if(data) actions.push(data);return [b]},
+    async fetch(){return {ok:true,json:async()=>coding}}});
+  vm.runInContext(require("node:fs").readFileSync(__dirname + "/assignments.js","utf8"),context);
+  const workspace = context.window.assignments, picker = el("funding");
+  const find = name => picker.children.find(o=>o.text.startsWith(name));
+  function choose(name) {picker.value=find(name).value; picker.onchange()}
+  workspace.choices();
+  assert.equal(find("Web App Wizard"),undefined);
+  picker.dataset.metered="yes";
+  await workspace.loadMetered();
+  el("task").value="My project";
+  choose("Web App Wizard");
+  assert.match(el("wizardGuide").children[0].text,/Qwen3 Coder/);
+  assert.equal(el("meterCap").max,10000);
+  choose("Game Wizard");
+  assert.equal(el("task").value,"My project");
+  assert.match(el("task").placeholder,/matching game/);
+  await el("run").onclick();
+  choose("Web App Wizard");
+  el("task").value="x".repeat(320);
+  await el("run").onclick();
+  assert.equal(actions.length,1);
+  el("task").value="My project";
+  await el("run").onclick();
+  assert.match(actions[0].title,/playable game/);
+  assert.match(actions[1].title,/responsive web app/);
+  for (const a of actions) {
+    assert.equal(a.route,coding.route);
+    assert.equal(a.credit,b.id);
+    assert.equal(a.rate_version,"verified");
+    assert.equal(a.mode,"standard");
+    assert.equal(a.cap,1000);
+  }
+  choose("Planning Wizard");
+  el("task").value="Organize a picnic";
+  await el("run").onclick();
+  assert.equal(actions[2].op,"assign");
+  assert.equal(actions[2].route,planning.route);
+  assert.match(confirmations[2],/Planning Wizard.*timeline/s);
+  b.assignment={};
+  workspace.choices();
+  assert.equal(picker.value,"");
+  assert.equal(el("run").disabled,true);
+  assert.equal(el("wizardGuide").hidden,true);
+});

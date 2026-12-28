@@ -43,10 +43,51 @@ window.assignments = (() => {
   }
   const eligible = () => [...(snapshot?.offers || []), ...(qwen ? [qwen] : [])]
     .filter(r => capacity(balanceFor(r), r));
-  const chosen = () => eligible().find(r => r.route === el("funding").value);
+  // Presentation presets only. Routes, credit identities and prices stay server-verified.
+  const wizards = [
+    {id:"web", name:"Web App Wizard", model:"openrouter://qwen/qwen3-coder",
+      routes:["metered-openrouter-qwen3-coder"],
+      instruction:"Build a responsive web app. Return one complete, self-contained HTML file with inline CSS and JavaScript.",
+      example:"Create a savings calculator with a monthly contribution slider."},
+    {id:"game", name:"Game Wizard", model:"openrouter://qwen/qwen3-coder",
+      routes:["metered-openrouter-qwen3-coder"],
+      instruction:"Build a playable game with clear controls and a restart button. Return one self-contained HTML file with inline CSS and JavaScript.",
+      example:"Make a colourful matching game with a timer and a score."},
+    {id:"plan", name:"Planning Wizard", model:"openrouter://mistralai/mistral-small-3.2-24b-instruct",
+      routes:["inference-mistral","cmu-0021d2d6267eec95"],
+      instruction:"Create a practical plan with a timeline, responsibilities and a checklist. State any assumptions.",
+      example:"Plan a community barbecue for 50 people."},
+    {id:"ideas", name:"Ideas Wizard", model:"gemma3:1b",
+      routes:["imagineif-gemma","cmu-00e2540cd47e5c91","cmu-000051c14ceac8ee","cmu-0026af866936b7f9"],
+      instruction:"Suggest three distinct ideas and a practical first step for each.",
+      example:"How could a neighbourhood library attract more visitors?"}
+  ];
+  function presets(rows) {
+    return wizards.flatMap(w => rows.filter(r => w.model === r.model && w.routes.includes(r.route))
+      .map(row => ({row, wizard:w, value:["wizard",w.id,row.route,row.credit].join("/")})));
+  }
+  function selection() {
+    const rows = eligible(), value = el("funding").value;
+    return presets(rows).find(p => p.value === value) || {row:rows.find(r => r.route === value)};
+  }
+  const guidance = wizard => wizard ? " " + wizard.instruction : "";
 
   function budget(reset) {
-    const row = chosen();
+    const {row, wizard} = selection();
+    const task = el("task");
+    task.placeholder = wizard?.example || "Describe the result you want.";
+    const guide = el("wizardGuide");
+    guide.hidden = !wizard;
+    guide.replaceChildren();
+    if (wizard) {
+      const b = balanceFor(row);
+      guide.append(node("strong", modelName(row) + " · " + providerName(row)),
+        node("p", b.name + " · " + b.available.toLocaleString("en-US") + " available"),
+        node("p", row.metered ? pricing(row) : row.price + (row.price === 1 ? " credit per call" : " credits per call")),
+        node("p", "Included in your request — " + wizard.instruction));
+    }
+    const limit = 320 - guidance(wizard).length;
+    el("taskLimit").textContent = limit + " character limit for your instructions";
     el("budget").hidden = !row;
     el("run").disabled = busy || !row || stopped;
     if (!row) return;
@@ -85,15 +126,17 @@ window.assignments = (() => {
     const key = JSON.stringify([rows.map(r => [r, balanceFor(r).version]), !!snapshot]);
     const picker = el("funding");
     picker.disabled = busy || !rows.length;
-    el("run").disabled = busy || stopped || !chosen();
+    el("run").disabled = busy || stopped || !selection().row;
     if (key === previousOptions) return;
     previousOptions = key;
     const prior = picker.value;
-    picker.replaceChildren(new Option(rows.length ? "Choose a funded model" :
+    const profiles = presets(rows);
+    picker.replaceChildren(new Option(rows.length ? "Choose a wizard or model" :
       snapshot ? "No eligible balance · check rates below" : "Rates unavailable", ""),
+      ...profiles.map(({row, wizard, value}) => new Option(wizard.name + " · " + balanceFor(row).name, value)),
       ...rows.map(r => new Option(modelName(r) + " · " + providerName(r) + " · " + balanceFor(r).name +
         " (" + balanceFor(r).available + ") · " + (r.metered ? "Metered · " + pricing(r) : r.price + " per call"), r.route)));
-    if (rows.some(r => r.route === prior)) picker.value = prior;
+    picker.value = rows.some(r => r.route === prior) || profiles.some(p => p.value === prior) ? prior : "";
     budget(false);
   }
 
@@ -331,7 +374,7 @@ window.assignments = (() => {
 
   async function submitPaid(op, b) {
     if (busy || stopped) return;
-    const row = chosen();
+    const {row, wizard} = selection();
     if (op === "assign") b = row && balanceFor(row);
     if (!b || !balances.includes(b)) return;
     const data = {op,credit:b.id,version:b.version};
@@ -357,7 +400,12 @@ window.assignments = (() => {
         message.textContent = "Describe your Taskwell without including a token.";
         return;
       }
-      if (!confirm(data.title + "\n\n" + label(row) + " · " + b.name +
+      data.title += guidance(wizard);
+      if (data.title.length > 320) {
+        message.textContent = "Shorten your instructions to " + (320 - guidance(wizard).length) + " characters.";
+        return;
+      }
+      if (!confirm((wizard ? wizard.name + "\n" : "") + data.title + "\n\n" + label(row) + " · " + b.name +
         (row.metered ? " · " + data.mode : "") + "\nSpend up to " + data.cap + " credits?\n" + el("risk").textContent)) return;
     } else if (op === "cancel") {
       if (!b.assignment?.can_cancel || !confirm("Cancel “" + b.assignment.title +

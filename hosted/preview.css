@@ -80,6 +80,9 @@ header nav { min-width: 0 }
 .funds section { scroll-margin-top: 1rem; padding: clamp(1rem, 2.4vw, 1.75rem) }
 .funds .work-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .5rem }
 .funds #newWork textarea { font: inherit; resize: vertical }
+#wizardGuide { background: #eef3ff; border-radius: .65rem; padding: .85rem 1rem }
+#wizardGuide p { margin: .3rem 0 0 }
+#newWork #taskLimit { margin-top: -.3rem; font-size: .8rem }
 #newWork nav { justify-content: center; margin-top: 1rem }
 #newWork p, #work p { font-size: .93rem; max-width: none }
 .funds #active article { border-left: 4px solid #ffbe4e }
