@@ -300,8 +300,17 @@ The worker never holds a SQLite write transaction during a network call.
 
 Each fresh step checks terms and the unpaid 402 challenge. A balance with
 an assignment blocks new deposits and cash-outs until resolution. Settlement
-records the charge, change and next step together. The last ten reports
-per credit include prompts and answers. They are visible to the signed-in
+records the charge, change and next step together. The ten most recently active Taskwells
+per credit retain their completed versions and latest unsuccessful revision.
+A revision references a completed metered report in the same locked balance.
+Only the original instructions (or the selected request if the original was
+deleted), selected answer and follow-up are sent to the same model. The
+gateway receives no previous receipts as context. The current rate version
+and Standard limit are verified for a new purchase. Revision history uses
+the existing encrypted record format with optional parent and root IDs.
+Text history is limited to 6,000 characters and coding payloads to 65,536
+canonical characters. Oversized revisions fail before reservation.
+Saved requests and answers are visible to the signed-in
 holder and readable by the server operator with the key. Taskwell stores reports in the same encrypted vault.
 
 ### Interrupted purchases and rollback

@@ -44,6 +44,10 @@ FAILURES = {
 }
 
 
+class RevisionTooLong(Exception):
+    """The full prior result cannot fit the gateway conversation."""
+
+
 class CodingFailure(Exception):
     """Only expose known gateway codes and bounded token counts."""
 
@@ -123,6 +127,8 @@ def validate(data):
         or data["route"] not in (ROUTE, MISTRAL_ROUTE)
         or (data["route"] == MISTRAL_ROUTE and data["mode"] != "standard")
         or data["mode"] not in ("standard", PASS)
+        or ("parent" in data and (data["mode"] != "standard"
+                                 or not re.fullmatch("[a-f0-9]{32}", data["parent"])))
         or not isinstance(title, str)
         or not title.strip()
         or not title.isprintable()
@@ -133,6 +139,30 @@ def validate(data):
         or not re.fullmatch("[a-f0-9]{64}", data["rate_version"])
     ):
         raise ValueError
+
+
+def revision(state, data, model):
+    # Resolve only inside this owner's locked credit balance. Never accept
+    # client-supplied history, prices from the old purchase or recovery data.
+    reports = {r["id"]: r for r in state.get("reports", [])}
+    parent = reports.get(data["parent"])
+    if (state.get("deposit") or not parent or parent["status"] != "complete" or not parent.get("mode")
+            or parent["model"] != model or parent["provider"] != "openrouter"
+            or len(parent["answers"]) != 1 or parent["answers"][0]["step"] != "Final"):
+        raise Conflict
+    root = parent.get("root", parent["id"])
+    original = reports.get(root, parent)
+    question = original["title"]
+    answer = parent["answers"][0]["answer"]
+    if not answer.strip() or (model == MISTRAL_MODEL and len(question) + len(answer) > 6000):
+        raise RevisionTooLong
+    messages = [
+        {"role": "user", "content": question},
+        {"role": "assistant", "content": answer},
+        {"role": "user", "content": "Revise the previous result. Return the complete updated result in the same format. "
+         "No external actions. Requested change: " + data["title"].strip()},
+    ]
+    return {"parent": parent["id"], "root": root}, messages
 
 
 def reserve(state, data):
@@ -147,18 +177,21 @@ def reserve(state, data):
     amount, _ = inspect_token(item["token"], CREDIT)
     if amount != item["amount"] or data["cap"] > amount:
         raise Conflict
-    state["tokens"].remove(item)
+    link = {}
+    if "parent" in data:
+        link, messages = revision(state, data, model)
+    else:
+        messages = [{"role": "user", "content": data["title"] + "\nGive one concise answer. No external actions."}]
     payload = {
         "model": model,
         **({"max_tokens": output} if model == MODEL else {}),
-        "messages": [
-            {
-                "role": "user",
-                "content": data["title"] + "\nGive one concise answer. No external actions.",
-            }
-        ],
+        "messages": messages,
     }
+    if link and model == MODEL and len(json.dumps(payload, ensure_ascii=False, separators=(",", ":"))) > 65536:
+        raise RevisionTooLong
+    state["tokens"].remove(item)
     return {
+        **link,
         "id": secrets.token_hex(16),
         "title": data["title"],
         "model": model,
@@ -361,6 +394,8 @@ def finish(state, job, status):
             "charged",
         )
     }
+    if "parent" in job:
+        report.update(parent=job["parent"], root=job["root"])
     report["status"] = status
     save_report(state, report)
     state.pop("assignment")

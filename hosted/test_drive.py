@@ -158,6 +158,8 @@ class Guest(unittest.TestCase):
                                  rate_version=offer["rate_version"],route=offer["route"]).status_code,200)
         b=self.wait()
         self.assertEqual((b["spent"],b["pending"],b["available"]),(charge,1000-charge,0))
+        self.assertEqual(self.do("meter",title="Another",mode="standard",cap=800,parent=b["reports"][0]["id"],
+                                 rate_version=offer["rate_version"],route=offer["route"]).status_code,403)
         self.assertNotIn("Credit Key History", page.text)
         self.assertEqual(b["charges"], [])
         self.assertEqual(jobs.inspect_token(self.do("resume").json()["token"],A)[0],1000-charge)

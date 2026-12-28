@@ -160,7 +160,7 @@ class Qwen(unittest.TestCase):
             "change": received - charge,
         }
         if charge < received:
-            pay["change_token"] = envelope(received - charge, "change")
+            pay["change_token"] = envelope(received - charge, "change-" + str(received))
         if self.fault == "charge":
             pay["charged"] += 1
         if self.fault == "asset":
@@ -204,7 +204,7 @@ class Qwen(unittest.TestCase):
         if self.fault == "refresh":
             raise TimeoutError
         n = q.inspect_token(body["token"], q.CREDIT)[0]
-        return dict(self.asset, amount=n, token=envelope(n, "safe"))
+        return dict(self.asset, amount=n, token=envelope(n, "safe" + str(n)))
 
     def row(self):
         return next(b for b in self.client.get("/balances/data").json() if b["id"] == q.CREDIT.id)
@@ -237,6 +237,112 @@ class Qwen(unittest.TestCase):
             self.f.app = server.create_app(self.f.cache, "test")
             self.client = self.f.login()
         self.assertEqual(self.client.get("/balances/qwen").status_code, 404)
+
+    def test_revise_recipe_preserves_versions_and_recovers_refresh(self):
+        self.recipe()
+        self.assertEqual(self.start(route=q.MISTRAL_ROUTE, title="Make soup for two").status_code, 200)
+        original = self.wait()["reports"][0]
+        self.tender = envelope(930, "safe930")
+        self.fault = "refresh"
+        self.assertEqual(self.start(parent=original["id"], route=q.MISTRAL_ROUTE, title="Serve six").status_code, 200)
+        row = self.wait("pending")
+        self.assertEqual(row["assignment"]["phase"], "refresh")
+        self.assertEqual(row["reports"], [original])
+        self.assertEqual(row["spent"], 140)
+        messages = self.paid[-1][0]["messages"]
+        self.assertEqual(messages[:2], [{"role":"user","content":"Make soup for two"},
+                                        {"role":"assistant","content":"Done"}])
+        self.assertIn("Serve six", messages[2]["content"])
+        self.fault = None
+        self.assertEqual(self.retry().status_code, 200)
+        row = self.wait()
+        self.assertEqual((len(self.paid), row["available"], len(row["charges"])), (2, 860, 2))
+        revised, saved = row["reports"]
+        self.assertEqual(saved, original)
+        self.assertEqual(revised["parent"], original["id"])
+        self.assertNotEqual(revised["id"], saved["id"])
+        self.tender = envelope(860, "safe860")
+        self.assertEqual(self.start(parent=revised["id"], route=q.MISTRAL_ROUTE, title="Make it vegan").status_code, 200)
+        row = self.wait()
+        self.assertEqual(self.paid[-1][0]["messages"][0]["content"], original["title"])
+        self.assertEqual(row["reports"][1:], [revised, original])
+        self.assertEqual(row["available"], 790)
+        self.assertEqual(row["reports"][0]["root"], original["id"])
+        latest = row["reports"][0]
+        self.assertEqual(self.f.post("delete-report", row["version"], id=revised["id"]).status_code, 200)
+        self.assertEqual(self.row()["reports"], [latest, original])
+        self.assertEqual(self.start(parent=revised["id"],route=q.MISTRAL_ROUTE,cap=700).status_code,409)
+        self.assertEqual(self.row()["available"],790)
+
+    def test_revision_uses_same_coding_purchase_on_retry(self):
+        self.set_v2(output=1000000)
+        self.cache, self.expected_charge = 60, 70
+        self.assertEqual(self.start().status_code, 200)
+        original = self.wait()["reports"][0]
+        self.tender = envelope(930, "safe930")
+        self.fault = "lost"
+        self.assertEqual(self.start(parent=original["id"], title="Change colours").status_code, 200)
+        self.assertEqual(self.wait("pending")["available"], 0)
+        self.assertEqual(self.start(parent=original["id"]).status_code, 409)
+        self.fault = None
+        self.restart()
+        self.assertEqual(self.retry().status_code, 200)
+        row = self.wait()
+        self.assertEqual(self.paid[1], self.paid[2])
+        self.assertEqual(self.paid[1][0]["messages"][1]["content"], "Done")
+        self.assertEqual((row["available"],row["spent"]), (860,140))
+        self.assertEqual(row["reports"][1], original)
+
+    def test_revision_checks_owner_parent_mode_route_and_version(self):
+        self.assertEqual(self.start().status_code, 200)
+        row = self.wait()
+        parent = row["reports"][0]["id"]
+        self.assertEqual(self.start(parent="bad").status_code, 400)
+        self.assertEqual(self.start(parent=parent, mode=q.PASS).status_code, 400)
+        self.assertEqual(self.start(parent=parent, messages=[]).status_code, 400)
+        self.assertEqual(self.start(parent="0"*32).status_code, 409)
+        self.assertEqual(self.f.post("meter",0,cap=800,mode="standard",title="Stale",
+                                     parent=parent,route=q.ROUTE,rate_version=self.rate["rate_version"]).status_code, 409)
+        other = self.f.login("second")
+        self.assertEqual(self.f.post("fund",client=other,token=envelope(1000,"other")).status_code,200)
+        self.assertEqual(self.f.post("meter",1,client=other,cap=800,mode="standard",title="Leak",
+                         parent=parent,route=q.ROUTE,rate_version=self.rate["rate_version"]).status_code,409)
+        self.recipe()
+        self.assertEqual(self.start(parent=parent, route=q.MISTRAL_ROUTE).status_code,409)
+        self.assertEqual(self.row(), row)
+        self.assertEqual(len(self.paid),1)
+
+    def test_cancel_revision_keeps_prior_result_and_releases_only_its_reservation(self):
+        self.recipe()
+        self.assertEqual(self.start(route=q.MISTRAL_ROUTE).status_code,200)
+        original = self.wait()["reports"][0]
+        self.tender = envelope(930, "safe930")
+        self.fault = "lost"
+        self.assertEqual(self.start(parent=original["id"], route=q.MISTRAL_ROUTE).status_code,200)
+        self.wait("pending")
+        self.fault = "binding"
+        self.assertEqual(self.retry("cancel").status_code,409)
+        self.assertEqual(self.row()["available"],0)
+        self.fault = None
+        self.assertEqual(self.retry("cancel").status_code,200)
+        row = self.row()
+        self.assertEqual((row["spent"],row["available"]), (70,930))
+        self.assertEqual(row["reports"][1], original)
+        self.assertEqual(self.start(parent=row["reports"][0]["id"],route=q.MISTRAL_ROUTE).status_code,409)
+        self.assertEqual(len(self.paid),2)
+
+    def test_revision_retention_and_long_result(self):
+        import vault
+        original = dict(id="a"*32, title="Dinner", model=q.MISTRAL_MODEL, provider="openrouter",
+                        mode="standard", status="complete", answers=[dict(step="Final",answer="a"*6000)])
+        state = {"reports":[{"id":str(i)} for i in range(9)] + [original]}
+        with self.assertRaises(q.RevisionTooLong):
+            q.revision(state, dict(parent=original["id"],title="Soup"), q.MISTRAL_MODEL)
+        vault.save_report(state,dict(id="new",root=original["id"]))
+        self.assertEqual(len(state["reports"]),11)
+        vault.save_report(state,dict(id="other"))
+        self.assertIn(original,state["reports"])
+        self.assertNotIn({"id":"8"},state["reports"])
 
     def test_gates_and_quote(self):
         self.assertEqual(self.f.login(None).get("/balances/qwen").status_code, 401)

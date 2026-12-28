@@ -63,6 +63,8 @@ async def command(request, site, user, paid=False, funding=False, metered=False)
         if paid and metered and op == "meter":
             import qwen
             fields.update(("title", "cap", "route", "mode", "rate_version"))
+            if "parent" in data:
+                fields.add("parent")
             qwen.validate(data)
             allowed.add(op)
         elif paid and not metered and op == "assign":
@@ -137,7 +139,7 @@ def install(app, site, session):
     template = template.replace("{{title}}", "My Taskwells" if paid else "Available Credits")
     metered = paid and os.getenv("TASKWELL_METERED_ASSIGNMENTS", "false").lower() == "true"
     if metered:
-        notice = '<p>New Taskwells use Clear Brazil Inference Credits. Set a maximum budget and pay for actual usage.</p>'
+        notice = '<p>New Taskwells use Clear Brazil Inference Credits. Review the maximum charge and pay for actual usage.</p>'
         template = template.replace('<h2>New Taskwell</h2>', '<h2>New Taskwell</h2>' + notice)
         guest_template = guest_template.replace('<h2>New Taskwell</h2>', '<h2>New Taskwell</h2>' + notice)
     template = template.replace("{{metered}}", "yes" if metered else "no")
@@ -196,6 +198,7 @@ def install(app, site, session):
                                     "Choose a wizard and describe what you need. Review the cost before you confirm.")
 
         import reports
+        from qwen import RevisionTooLong
         from assignments import SONAR
 
         @app.get("/balances/reports/{credit}/{report_id}/{kind}")
@@ -296,7 +299,7 @@ def install(app, site, session):
         action = await command(request, site, user, paid, qr_enabled and not guest, metered) if request.method == "POST" else None
         if await run_in_threadpool(access, request) != user:
             raise HTTPException(401)
-        if guest and action and action["op"] == "delete-report":
+        if guest and action and (action["op"] == "delete-report" or "parent" in action):
             # Test Drive uses its report to protect the outstanding change handoff.
             raise HTTPException(403)
         if guest and action and action["op"] in ("fund","assign","meter"):
@@ -339,7 +342,10 @@ def install(app, site, session):
                         raise Conflict
                     if await run_in_threadpool(access, request) != user:
                         raise HTTPException(401)
-                result = await run_in_threadpool(submit, ledger, owner, action)
+                try:
+                    result = await run_in_threadpool(submit, ledger, owner, action)
+                except RevisionTooLong:
+                    raise HTTPException(422, "Result too long for a revision.") from None
             else:
                 result = await run_in_threadpool(ledger.apply, owner, action)
         except HTTPException:

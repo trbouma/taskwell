@@ -215,6 +215,76 @@ window.assignments = (() => {
     return part;
   }
 
+  function revisionAction(report, credit, saved) {
+    const box = node("div", "");
+    box.className = "revision";
+    const start = node("button", "Continue Taskwell");
+    const panel = node("div", "");
+    const label = node("label", "What would you like to change?");
+    const input = node("textarea", "");
+    input.rows = 3;
+    input.maxLength = 320;
+    input.placeholder = "Describe your changes in up to 320 characters.";
+    label.append(input);
+    const send = node("button", "Review changes");
+    const cancel = node("button", "Cancel");
+    cancel.className = "secondary";
+    const feedback = node("p", "");
+    feedback.role = "status";
+    panel.hidden = true;
+    panel.append(label, node("p", "The model will receive this version and the original instructions if still saved. The new version will be saved separately."), send, cancel);
+    box.append(start, panel, feedback);
+    report.append(box);
+    start.onclick = () => {
+      if (busy || stopped) return;
+      start.hidden = true;
+      panel.hidden = false;
+      input.focus();
+    };
+    cancel.onclick = () => {
+      panel.hidden = true;
+      input.value = feedback.textContent = "";
+      start.hidden = false;
+      start.focus();
+    };
+    send.onclick = async () => {
+      if (busy || stopped) return;
+      const b = balances.find(item => item.id === credit);
+      const row = meteredOffers.find(o => o.credit === credit && o.model === saved.model);
+      const title = input.value.trim().replace(/\s+/g, " ");
+      if (!title || title.length > 320 || /cashu[ab]/i.test(title)) {
+        feedback.textContent = "Describe your change without including a Credit Key.";
+        return;
+      }
+      if (!b?.reports.some(r => r.id === saved.id) || !row) {
+        feedback.textContent = "Check that this version and its model are available. Refresh rates and retry.";
+        return;
+      }
+      if (b.deposit || !capacity(b, row)) {
+        feedback.textContent = "Finish pending activity or add credits before continuing.";
+        return;
+      }
+      const data = {op:"meter", credit, version:b.version, route:row.route, parent:saved.id,
+        title, rate_version:row.rate_version, ...wizardTerms(b, row)};
+      const terms = modelName(row) + " · " + pricing(row) + "\nClear402 receives your " +
+        b.largest.toLocaleString("en-US") + "-credit token and returns change.";
+      if (!confirm("Continue “" + shortTitle(saved) + "”\n" + title + "\n\n" + terms +
+          "\nSpend up to " + data.cap.toLocaleString("en-US") + " " + b.name + " on this revision?")) return;
+      feedback.textContent = "Submitting revision…";
+      send.disabled = cancel.disabled = input.disabled = true;
+      try {
+        await submitPurchase(data, b, feedback);
+        if (!stopped && !feedback.textContent) {
+          panel.hidden = true;
+          input.value = "";
+          start.hidden = false;
+        }
+      } finally {
+        send.disabled = cancel.disabled = input.disabled = false;
+      }
+    };
+  }
+
   function deleteAction(report, credit, id) {
     const box = node("div", "");
     box.className = "delete-taskwell";
@@ -226,7 +296,7 @@ window.assignments = (() => {
     for (const button of [start, cancel, remove]) button.type = "button";
     cancel.className = "secondary";
     panel.hidden = true;
-    panel.append(node("p", "Delete this Taskwell, including its instructions, drafts and result? This cannot be undone. Credit charges will remain in your history."), cancel, remove);
+    panel.append(node("p", "Delete this Taskwell, including its instructions, drafts and result? Other saved versions and credit charges will remain. This cannot be undone."), cancel, remove);
     box.append(start, panel, feedback);
     report.append(box);
     start.onclick = () => {
@@ -535,18 +605,33 @@ window.assignments = (() => {
     if (!reports.length) list.append(node("p","Completed Taskwells will appear here."));
     for (const [b, r] of reports) {
       const id = b.id + "/" + r.id;
-      if (existing.has(id)) {
+      if (existing.has(id) && (!r.parent || b.reports.some(item => item.id === r.parent))) {
         list.append(existing.get(id));
         continue;
       }
       const report = node("details", "");
       report.className = "report";
       report.dataset.id = id;
-      const title = node("summary", shortTitle(r) + " ");
+      const title = node("summary", (r.parent ? "Revision · " : "") + shortTitle(r) + " ");
       const badge = node("span", status[r.status] || r.status);
       badge.className = r.status === "complete" ? "state complete" : "state";
       title.append(badge, describe(r,b));
       report.append(title, node("p", "Model ID · " + r.model));
+      if (r.parent) {
+        const prior = b.reports.find(item => item.id === r.parent);
+        if (prior) {
+          const earlier = node("button", "View previous version · " + shortTitle(prior));
+          earlier.className = "secondary";
+          earlier.onclick = () => {
+            const target = Array.from(list.children).find(d => d.dataset.id === b.id + "/" + prior.id);
+            if (!target) return;
+            target.open = true;
+            target.children[0].focus();
+            target.scrollIntoView({block:"start"});
+          };
+          report.append(earlier);
+        } else report.append(node("p", "Previous version deleted."));
+      }
       if (r.status === "cancelled") report.append(node("p","Unused credits released. Completed steps remain charged. Choose a wizard to start a new Taskwell."));
       if (r.status === "stopped") report.append(node("p", r.mode ?
         "No payment submitted. Check your available credits and try a shorter request." :
@@ -568,7 +653,10 @@ window.assignments = (() => {
         }
         report.append(details);
       }
-      if (api !== "/testdrive" && r.status === "complete") deleteAction(report, b.id, r.id);
+      if (api !== "/testdrive" && r.status === "complete") {
+        if (r.mode && meteredOnly()) revisionAction(report, b.id, r);
+        deleteAction(report, b.id, r.id);
+      }
       list.append(report);
       if (api === "/testdrive") report.open = true;
     }
@@ -643,6 +731,10 @@ window.assignments = (() => {
         " within its original spending limit?")) return;
       data.id = b.assignment.id;
     }
+    return submitPurchase(data, b, message, op);
+  }
+
+  async function submitPurchase(data, b, message, op = "revision") {
     busy = true;
     const controls = document.querySelectorAll("#newWork select, #newWork input, #newWork textarea, #active button, #credit, #run");
     controls.forEach(c => c.disabled = true);
@@ -654,7 +746,12 @@ window.assignments = (() => {
       message.textContent = "";
       render(b.id);
       el("work").scrollIntoView({block:"nearest"});
-    } catch {
+    } catch (error) {
+      if (op === "revision" && [400, 409, 422].includes(error)) {
+        message.textContent = error === 422 ? "This result is too long to revise in full. No credits were reserved." :
+          "Could not start the revision. Check the saved version, balance and current rates.";
+        return;
+      }
       stop();
       el("work").hidden = false;
       el("workStatus").textContent = op === "cancel"

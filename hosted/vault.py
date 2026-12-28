@@ -36,7 +36,25 @@ def record_charge(state, job, amount):
 
 def save_report(state, report):
     report["finished_at"] = time.time_ns() // 1_000_000
-    state["reports"] = [report, *state.get("reports", [])][:10]
+    # A new version counts toward the same history slot as its original.
+    # Store each answer once. Deletion and downloads still use the version ID.
+    reports = [report, *state.get("reports", [])]
+    recent = set()
+    kept = []
+    failed = set()
+    for row in reports:
+        root = row.get("root", row["id"])
+        if root not in recent and len(recent) >= 10:
+            continue
+        # Unpaid retries must not grow the encrypted record indefinitely.
+        # Pending payments live separately and never enter this list.
+        if "parent" in row and row["status"] != "complete":
+            if root in failed:
+                continue
+            failed.add(root)
+        recent.add(root)
+        kept.append(row)
+    state["reports"] = kept
 
 
 def can_cancel(job):

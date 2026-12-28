@@ -111,6 +111,12 @@ token with free input, a 350-token recipe costs 350 credits.
 The budget is the maximum charge. Fixed-price wizards are hidden in this
 mode. Saved work, recovery and withdrawals remain available.
 
+In the signed-in **Taskwell History**, open a completed metered result and
+choose **Continue Taskwell**. Describe your change, choose **Review changes**
+and approve one new answer at the current rate. Each version has its own
+receipt. **View previous version** opens the result you worked from.
+Test Drive and legacy fixed-price reports do not offer this action.
+
 Hosted Taskwell sets no credit ceiling on the sum of your tokens. Each
 credit identity can hold up to 100 tokens. A single QR request or pasted
 token can add up to 100,000 Clear Brazil Inference Credits or 1,000 units

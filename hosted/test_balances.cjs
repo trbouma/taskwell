@@ -608,3 +608,45 @@ test("completed work requires inline confirmation before deletion", async () => 
   assert.equal(el("reports").children.length,1);
   assert.equal(el("reports").children[0],stopped);
 });
+
+test("Continue Taskwell confirms fresh terms and sends only the selected version ID and change", async () => {
+  const elements = {}, actions = [], confirmations = [];
+  const node = (tag,text) => ({tag,text,value:"",dataset:{},children:[],focus(){},scrollIntoView(){},
+    append(...items){this.children.push(...items)},replaceChildren(...items){this.children=items}});
+  const el = id => elements[id] ??= node("div","");
+  const offer = {credit:"a",model:"openrouter://qwen/qwen3-coder",route:"metered-openrouter-qwen3-coder",
+    provider:"openrouter",rate_version:"fresh",enabled:true,metered:true,max_charge:10000,max_tender:100000,
+    pricing:"metered-v2",input_per_million:0,output_per_million:1000000,output_limit:16384};
+  const saved = {id:"original",title:"Build app",status:"complete",model:offer.model,mode:"standard",
+    rate_version:"old",charged:300,cap:1000,answers:[{step:"Final",answer:"Private prior answer"}]};
+  const b = {id:"a",name:"Inference Credits",version:1,available:700,largest:700,reports:[saved]};
+  const context = vm.createContext({el,node,clearTimeout,window:{},document:{getElementById:el,querySelectorAll:()=>[]},
+    balances:[b],busy:false,snapshot:null,render(){},compare(){},Option:function(text,value){this.value=value},
+    confirm(text){confirmations.push(text);return confirmations.length>1},
+    async request(data){if(data) actions.push({...data}); return [b]},
+    async fetch(path){return {ok:path==="/balances/qwen",json:async()=>offer}}});
+  el("funding").dataset.metered="yes";
+  vm.runInContext(require("node:fs").readFileSync(__dirname+"/assignments.js","utf8"),context);
+  const workspace = context.window.assignments;
+  workspace.render();
+  await workspace.loadMetered();
+  const panel = el("reports").children[0].children.find(n=>n.className==="revision");
+  const [start,form,status]=panel.children;
+  assert.equal(start.text,"Continue Taskwell");
+  start.onclick();
+  const input=form.children[0].children[0], review=form.children[2];
+  input.value="Add dark mode";
+  b.pending=700;
+  await review.onclick();
+  assert.match(status.textContent,/pending/);
+  b.pending=0;
+  await review.onclick();
+  assert.equal(actions.length,0);
+  assert.match(confirmations[0],/700 Inference Credits/);
+  b.version=2;
+  b.largest=400;
+  await review.onclick();
+  assert.match(confirmations[1],/400 Inference Credits/);
+  assert.deepEqual(actions,[{op:"meter",credit:"a",version:2,route:offer.route,parent:"original",
+    title:"Add dark mode",rate_version:"fresh",cap:400,mode:"standard"}]);
+});

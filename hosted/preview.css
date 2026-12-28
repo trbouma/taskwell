@@ -213,3 +213,7 @@ header nav { min-width: 0 }
 #work .delete-taskwell > button { background: transparent; color: #a52532; border: 1px solid #e5bbc1 }
 #work .delete-taskwell .secondary { background: #eef3ff; color: #18479e }
 #work .delete-taskwell p:empty { display: none }
+
+#work .revision { margin-top: 1rem }
+#work .revision textarea { font: inherit; resize: vertical }
+#work .revision p:empty { display: none }
