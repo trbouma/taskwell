@@ -1,5 +1,6 @@
 """Hosted balance boundary. Identity is exclusively the current Taskwell session."""
 import asyncio
+from contextlib import closing
 import html
 import json
 import os
@@ -7,7 +8,7 @@ from pathlib import Path
 import secrets
 
 from fastapi import HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.responses import Response, FileResponse, HTMLResponse, RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
 from credits import SERVICE, discover_fixed, metered_catalogue
@@ -137,6 +138,34 @@ def install(app, site, session):
         template = template.replace("<!--paid-script-->", '<script defer src="/assignments.js"></script>')
         template = template.replace("Keep credits here for future Taskwells. The hosted demo still uses simulated funds. No paid requests run from this page.",
                                     "Choose a wizard and describe what you need. Review the cost before you confirm.")
+
+        import reports
+        from assignments import SONAR
+
+        @app.get("/balances/reports/{credit}/{report_id}/{kind}")
+        def saved_report(request: Request, credit: str, report_id: str, kind: str):
+            user = session(request)
+            if not user:
+                raise HTTPException(401)
+            if credit not in CREDITS or kind not in ("formatted", "pdf"):
+                raise HTTPException(404)
+            owner = (user["iss"], user["sub"])
+            with closing(vault.connect()) as db:
+                _, state = vault.read(db, owner, CREDITS[credit])
+            report = next((r for r in state.get("reports", [])
+                           if r["id"] == report_id and r["status"] == "complete"), None)
+            if not report:
+                raise HTTPException(404)
+            answer = next((a["answer"] for a in report["answers"] if a["step"] == "Final"), None)
+            if not answer:
+                raise HTTPException(404)
+            items = reports.document(answer, report["model"] == SONAR)
+            result = items if kind == "formatted" else Response(
+                reports.pdf(items), media_type="application/pdf",
+                headers={"Content-Disposition": 'attachment; filename="taskwell-report.pdf"'})
+            if session(request) != user:
+                raise HTTPException(401)
+            return result
 
         @app.get("/html-preview")
         def html_preview():

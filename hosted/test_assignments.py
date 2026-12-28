@@ -206,6 +206,27 @@ class Assignments(unittest.TestCase):
         cash=self.post("withdraw",row["version"]).json()
         self.assertEqual(cash["token"],envelope(97,"safe"+self.refreshes[-1][0]))
 
+    def test_saved_report_export_belongs_to_signed_in_user(self):
+        self.fund()
+        self.assertEqual(self.start(1).status_code,200)
+        row = self.wait()
+        report = row["reports"][0]
+        path = f"/balances/reports/{self.credit.id}/{report['id']}/"
+        other, anonymous = self.f.login("other"), self.f.login(None)
+        for kind in ("formatted", "pdf"):
+            self.assertEqual(other.get(path+kind).status_code,404)
+            self.assertEqual(anonymous.get(path+kind).status_code,401)
+        self.assertEqual(self.client.get(path+"formatted").json()[0]["tag"], "p")
+        result = self.client.get(path+"pdf")
+        self.assertEqual(result.status_code,200)
+        self.assertEqual(result.headers["content-type"],"application/pdf")
+        self.assertEqual(result.headers["cache-control"],"no-store")
+        self.assertIn("attachment",result.headers["content-disposition"])
+        self.assertTrue(result.content.startswith(b"%PDF-"))
+        self.assertNotIn(b"cashuB",result.content)
+        self.assertEqual(self.get(),row)
+        self.assertEqual(len(self.calls),1)
+
     def test_lost_payment_and_restart(self):
         self.fund()
         self.fault="pay"

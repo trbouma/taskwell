@@ -39,6 +39,14 @@ Try the garden example here for free or [open Taskwell](https://taskwell.safebox
 3. Select **Do a Taskwell**. Review the wizard, credit type and maximum charge before confirming.
 4. Open **Taskwell History** to check progress, read the result or resume a pending purchase.
 
+### Read and save your report
+
+In **Taskwell History**, open a completed text answer to see formatted
+headings, lists and tables. **Show Markdown** displays the original text.
+**Download PDF** saves the final answer and its sources without the drafts,
+balance or payment details. Neither action uses credits. Completed HTML
+apps keep their separate preview and download controls.
+
 ## Start with a wizard
 
 Choose **Web App Wizard** for a calculator or **Game Wizard** for a playable

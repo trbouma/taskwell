@@ -187,6 +187,67 @@ window.assignments = (() => {
     return content;
   }
 
+  // Construct a restricted document with text nodes, never model-supplied HTML.
+  const reportTags = new Set("p h1 h2 h3 h4 h5 h6 strong em s code pre blockquote ul ol li hr br table thead tbody tr th td a".split(" "));
+  function formattedPart(item) {
+    if (typeof item === "string") return document.createTextNode(item);
+    if (!reportTags.has(item.tag)) throw Error();
+    const part = node(item.tag, "");
+    if (item.tag === "a") {
+      const url = new URL(item.href);
+      if (url.protocol !== "https:" || url.username || url.password || url.port) throw Error();
+      part.href = url.href;
+      part.target = "_blank";
+      part.rel = "noopener noreferrer";
+    }
+    for (const child of item.children) part.append(formattedPart(child));
+    return part;
+  }
+
+  function reportActions(report, credit, id, details, original) {
+    const path = "/balances/reports/" + encodeURIComponent(credit) + "/" + encodeURIComponent(id) + "/";
+    const buttons = node("div", "");
+    buttons.className = "report-actions";
+    const download = node("a", "Download PDF");
+    download.href = path + "pdf";
+    download.download = "taskwell-report.pdf";
+    const toggle = node("button", "Show Markdown");
+    toggle.type = "button";
+    toggle.className = "secondary";
+    toggle.hidden = true;
+    buttons.append(download, toggle);
+    report.append(buttons);
+    const view = node("div", "");
+    view.className = "formatted-answer";
+    view.hidden = true;
+    details.append(view);
+    let loaded = false;
+    report.ontoggle = async () => {
+      if (!report.open || loaded) return;
+      loaded = true;
+      try {
+        const response = await fetch(path + "formatted", {cache:"no-store"});
+        if (!response.ok) throw Error();
+        const parts = await response.json();
+        if (!parts.length) throw Error();
+        for (const item of parts) view.append(formattedPart(item));
+        original.hidden = true;
+        view.hidden = toggle.hidden = false;
+        toggle.onclick = () => {
+          view.hidden = !view.hidden;
+          original.hidden = !view.hidden;
+          toggle.textContent = view.hidden ? "Show formatted" : "Show Markdown";
+          details.open = true;
+        };
+      } catch {
+        loaded = false;
+        toggle.hidden = true;
+        view.replaceChildren();
+        original.hidden = false;
+      }
+    };
+  }
+
   function describe(job, b) {
     const info = node("span", modelName(job) + " · " + providerName(job) + " · " + b.name +
       (job.mode && job.phase === "pay" ? " · Charge unconfirmed" :
@@ -367,7 +428,11 @@ window.assignments = (() => {
           " · " + a.input_tokens + " input tokens" +
           (a.cached_tokens == null ? "" : " (including " + a.cached_tokens + " cached)") + " · " +
           a.output_tokens + " output tokens · " + a.charged + " credits charged"));
-        details.append(reportText(r, a.answer));
+        const original = reportText(r, a.answer);
+        details.append(original);
+        if (!source && r.status === "complete" && a.step === "Final") {
+          reportActions(report, b.id, r.id, details, original);
+        }
         report.append(details);
       }
       list.append(report);

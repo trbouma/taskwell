@@ -472,3 +472,34 @@ test("wizards share verified routes without sharing prompts or bypassing eligibi
   assert.equal(el("run").disabled,true);
   assert.equal(el("wizardGuide").hidden,true);
 });
+
+test("completed reports render on demand with source toggle and private PDF link", async () => {
+  const elements = {}, urls = [];
+  const node = (tag,text) => ({tag,text,children:[],dataset:{},
+    append(...items){this.children.push(...items)},replaceChildren(...items){this.children=items}});
+  const el = id => elements[id] ??= node("div","");
+  const report = {id:"saved",status:"complete",title:"Research",model:"test",
+    answers:[{step:"Final",answer:"## Market"},{step:"Draft",answer:"Notes"}]};
+  const context = vm.createContext({el,node,clearTimeout,window:{},
+    document:{getElementById:el,createTextNode:v=>v},balances:[{id:"credit",reports:[report]}],
+    async fetch(url){urls.push(url);return {ok:true,json:async()=>[{tag:"h2",children:["Market"]}]}}});
+  vm.runInContext(require("node:fs").readFileSync(__dirname+"/assignments.js","utf8"),context);
+  context.window.assignments.render();
+  const row = el("reports").children[0];
+  assert.equal(urls.length,0);
+  row.open=true;
+  await row.ontoggle();
+  assert.deepEqual(urls,["/balances/reports/credit/saved/formatted"]);
+  const actions = row.children.filter(n=>n.className==="report-actions");
+  assert.equal(actions.length,1);
+  const [download, toggle]=actions[0].children;
+  assert.equal(download.href,"/balances/reports/credit/saved/pdf");
+  const [, original, view]=row.children.find(n=>n.tag==="details" && n.open).children;
+  assert.equal(view.children[0].tag,"h2");
+  assert.equal(original.hidden,true);
+  toggle.onclick();
+  assert.equal(original.hidden,false);
+  assert.equal(view.hidden,true);
+  toggle.onclick();
+  assert.equal(view.hidden,false);
+});
