@@ -52,6 +52,7 @@ window.addEventListener("pageshow", e => { if (e.persisted) location.reload(); }
 
 function compare() {
   window.assignments?.choices();
+  if (el("rateDetails").hidden) return;
   const byModel = el("direction").value === "model";
   el("modelPicker").hidden = !byModel;
   const list = el("offers");
@@ -89,7 +90,7 @@ function compare() {
       };
       card.append(open);
     }
-    if (!r.external && window.assignments) window.assignments.offer(card, b, r);
+    if (!r.external) window.assignments?.offer?.(card, b, r);
     list.append(card);
   }
 }
@@ -129,7 +130,7 @@ async function refresh() {
   alternatives = [];
   compare();
   const previousSelection = () => el("model").value || previous;
-  const extra = el("comparisons").dataset?.enabled === "yes"
+  const extra = !el("rateDetails").hidden && el("comparisons").dataset?.enabled === "yes"
     ? loadComparisons().then(() => updateModels(previousSelection())) : null;
   try {
     const response = await fetch("/balances/rates");

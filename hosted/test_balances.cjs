@@ -138,7 +138,7 @@ test("workspace lists all balances and binds resume and new work independently",
       replaceChildren(...items){this.children = items}, scrollIntoView(){}};
   }
   const el = id => elements[id] ??= element();
-  const row = {credit:"b", route:"gemma", price:1, model:"gemma3:1b", provider:"ollama",
+  const row = {credit:"b", route:"imagineif-gemma", price:1, model:"gemma3:1b", provider:"ollama",
     enabled:true, max_tender:1000};
   const report = {id:"r", title:"Plan", charged:2, cap:3, status:"complete", answers:[]};
   const balances = [
@@ -159,23 +159,20 @@ test("workspace lists all balances and binds resume and new work independently",
   const workspace = context.window.assignments;
   workspace.render();
   workspace.choices();
-  assert.deepEqual(el("funding").children.slice(1).map(o => [o.value, o.text]), [
-    ["gemma", "Gemma 3 1B · Ollama · ImagineIF Credits (29) · 1 per call"],
-    ["router", "GPT-4.1 Nano · OpenRouter · ImagineIF Credits (29) · 1 per call"],
-    ["numes", "Llama 3.1 8B Instruct · Numes (BTC) · ImagineIF Credits (29) · 1 per call"]
-  ]);
+  assert.deepEqual(el("funding").children.slice(1).map(o => o.text), ["Ideas Wizard · ImagineIF Credits"]);
+  const option = name => el("funding").children.find(o=>o.text.startsWith(name)).value;
   assert.equal(el("reports").children.length, 2);
   assert.match(el("reports").children[1].children[0].children[1].text,
     /Gemma 3 1B · Ollama · ImagineIF Credits · 2 of 3 credits spent/);
   el("credit").value = "b";
-  el("funding").value = "gemma";
+  el("funding").value = option("Ideas Wizard");
   el("funding").onchange();
   el("task").value = "Draft a menu";
   await el("active").children[0].children.at(-1).onclick();
   assert.deepEqual(actions[0],{op:"continue", credit:"a", version:4, id:"saved"});
   await el("run").onclick();
-  assert.deepEqual(actions[1],{op:"assign", credit:"b", version:7, route:"gemma",
-    title:"Draft a menu", cap:3, price:1, max_tender:1000});
+  assert.deepEqual(actions[1],{op:"assign", credit:"b", version:7, route:"imagineif-gemma",
+    title:"Draft a menu Suggest three distinct ideas and a practical first step for each.", cap:3, price:1, max_tender:1000});
   const qwen = {credit:"a", route:"metered-openrouter-qwen3-coder", model:"openrouter://qwen/qwen3-coder",
     pricing:"metered-v2", input_per_million:0, cached_input_per_million:0, output_per_million:4000000,
     provider:"openrouter", enabled:true, metered:true, output_limit:16384, max_charge:10000, max_tender:100000, rate_version:"b".repeat(64)};
@@ -187,7 +184,7 @@ test("workspace lists all balances and binds resume and new work independently",
   el("funding").dataset.metered = "yes";
   Object.assign(balances[0], {assignment:null, largest:700, available:900, version:5});
   await workspace.loadMetered();
-  el("funding").value = qwen.route;
+  el("funding").value = option("Web App Wizard");
   el("funding").onchange();
   assert.equal(el("meterMode").value, "standard");
   assert.equal(el("meterCap").max, 700);
@@ -201,12 +198,12 @@ test("workspace lists all balances and binds resume and new work independently",
   el("meterCap").value = "500";
   await el("run").onclick();
   assert.deepEqual(actions[2], {op:"meter", credit:"a", version:5, route:qwen.route,
-    title:"A short plan", cap:500, rate_version:qwen.rate_version, mode:"pass-through"});
+    title:"A short plan Build a responsive web app. Return one complete, self-contained HTML file with inline CSS and JavaScript.", cap:500, rate_version:qwen.rate_version, mode:"pass-through"});
   Object.assign(balances[0], {largest:100000, available:200000, fixed_available:0, version:6});
   context.snapshot.offers.push({...row,credit:"a",route:"small"});
   workspace.choices();
   assert.equal(el("funding").children.some(o=>o.value==="small"), false);
-  el("funding").value = qwen.route;
+  el("funding").value = option("Web App Wizard");
   el("funding").onchange();
   assert.equal(el("meterCap").max, 10000);
   assert.equal(el("meterCap").value, 1000);
@@ -401,7 +398,7 @@ test("wizards share verified routes without sharing prompts or bypassing eligibi
     output_limit:16384, pricing:"metered-v1", rate_version:"verified"};
   const context = vm.createContext({balances:[b], snapshot:{offers:[planning]}, window:{}, busy:false,
     el, document:{getElementById:el,querySelectorAll:()=>[]}, label:r=>r.model,
-    node:(tag,text)=>({text}), Option:function(text,value){this.text=text;this.value=value},
+    node:(tag,text)=>({text,dataset:{},children:[],append(...items){this.children.push(...items)}}), Option:function(text,value){this.text=text;this.value=value},
     confirm:text=>confirmations.push(text), render(){}, compare(){},
     async request(data){if(data) actions.push(data);return [b]},
     async fetch(){return {ok:true,json:async()=>coding}}});
@@ -415,7 +412,7 @@ test("wizards share verified routes without sharing prompts or bypassing eligibi
   await workspace.loadMetered();
   el("task").value="My project";
   choose("Web App Wizard");
-  assert.match(el("wizardGuide").children[0].text,/Qwen3 Coder/);
+  assert.equal(el("wizardGuide").children[0].text,"Web App Wizard");
   assert.equal(el("meterCap").max,10000);
   choose("Game Wizard");
   assert.equal(el("task").value,"My project");
@@ -441,7 +438,34 @@ test("wizards share verified routes without sharing prompts or bypassing eligibi
   await el("run").onclick();
   assert.equal(actions[2].op,"assign");
   assert.equal(actions[2].route,planning.route);
-  assert.match(confirmations[2],/Planning Wizard.*timeline/s);
+  assert.match(confirmations[2],/timeline.*Planning Wizard/s);
+  const sonar={...planning,route:"inference-sonar-pro",model:"openrouter://perplexity/sonar-pro",max_tender:100000};
+  context.snapshot.offers.push(sonar);
+  workspace.choices();
+  assert.ok(picker.children.every(o=>!o.text.includes("OpenRouter") && !o.text.includes("Qwen")));
+  picker.value=sonar.route;
+  await el("run").onclick();
+  assert.equal(actions.length,3);
+  choose("Market Research Wizard");
+  assert.equal(el("fixedCap").hidden,true);
+  assert.equal(el("meterBudget").hidden,true);
+  el("task").value="Survey pricing";
+  el("cap").value="6";
+  await el("run").onclick();
+  assert.equal(actions[3].cap,1);
+  assert.equal(actions[3].route,sonar.route);
+  assert.equal(actions[3].max_tender,100000);
+  assert.match(confirmations[3],/1 credit\?/);
+  b.reports=[{id:"research",model:sonar.model,title:"Survey",status:"complete",answers:[
+    {step:"Final",answer:"Report [1]\n\nSources\n[1] https://example.org/price\n[2] javascript:bad\n[3] https://user@host/test"}]}];
+  context.URL=URL;
+  context.clearTimeout=clearTimeout;
+  workspace.render();
+  const sourceBox=el("reports").children[0].children.at(-1).children[1];
+  assert.equal(sourceBox.children.length,3);
+  const link=sourceBox.children[2].children[0];
+  assert.equal(link.href,"https://example.org/price");
+  assert.equal(link.rel,"noopener noreferrer");
   b.assignment={};
   workspace.choices();
   assert.equal(picker.value,"");

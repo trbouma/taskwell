@@ -2,10 +2,13 @@
 // The workspace reads summaries only. Each action stays bound to one balance.
 window.assignments = (() => {
   let timer, generation = 0, stopped = false, previousOptions, previousReports;
+  const sonar = "openrouter://perplexity/sonar-pro";
+  const research = row => row.route === "inference-sonar-pro" && row.model === sonar;
   const modelNames = new Map([
     ["openrouter://google/gemini-2.5-flash-lite", "Gemini 2.5 Flash-Lite"],
     ["openrouter://openai/gpt-4.1-nano", "GPT-4.1 Nano"],
     ["openrouter://qwen/qwen3-coder", "Qwen3 Coder"],
+    [sonar, "Perplexity Sonar Pro"],
     ["gemma3:1b", "Gemma 3 1B"],
     ["openrouter://mistralai/mistral-small-3.2-24b-instruct", "Mistral Small 3.2"],
     ["numes-btc://mistralai/mistral-small-24b-instruct-2501", "Mistral Small 24B (2501)"],
@@ -16,6 +19,7 @@ window.assignments = (() => {
   const providerName = r => ({ollama:"Ollama", openrouter:"OpenRouter", numes:"Numes", "numes-btc":"Numes (BTC)"})[r.provider] || r.provider;
   const balanceFor = row => balances.find(b => b.id === row.credit);
   const capacity = (b, row) => !b || b.pending || b.assignment || !row.enabled ? 0 :
+    research(row) ? Number(row.price === 1 && row.max_tender === 100000 && b.largest > 0 && b.largest <= row.max_tender) :
     row.metered ? (b.funding || b.largest > row.max_tender ? 0 : Math.min(b.largest, row.max_charge, 10000)) :
     row.price === 2 ? Math.min(3, b.pairs || 0) :
       Math.min(6, row.max_tender ? (b.fixed_available ?? b.available) : b.singles);
@@ -53,6 +57,22 @@ window.assignments = (() => {
       routes:["metered-openrouter-qwen3-coder"],
       instruction:"Build a playable game with clear controls and a restart button. Return one self-contained HTML file with inline CSS and JavaScript.",
       example:"Make a colourful matching game with a timer and a score."},
+    {id:"research", name:"Market Research Wizard", model:sonar,
+      routes:["inference-sonar-pro"],
+      instruction:"Compare competitors, pricing, customers and opportunities. Cite sources and flag gaps.",
+      example:"Who sells prepaid AI tools to Canadian schools and what do they charge?"},
+    {id:"writing", name:"Writing Wizard", model:"openrouter://openai/gpt-4.1-nano",
+      routes:["cmu-00edb0f368474cc2"], instruction:"Write clearly for the intended audience.",
+      example:"Draft a newsletter for the school fundraiser."},
+    {id:"compare", name:"Comparison Wizard", model:"openrouter://google/gemini-2.5-flash-lite",
+      routes:["imagineif-gemini"], instruction:"Compare the options, trade-offs and assumptions.",
+      example:"Compare a weekly and monthly newsletter."},
+    {id:"outline", name:"Outline Wizard", model:"numes-btc://mistralai/mistral-small-24b-instruct-2501",
+      routes:["inference-numes-mistral-24b"], instruction:"Give a clear outline with headings and supporting points.",
+      example:"Outline a presentation about community gardens."},
+    {id:"checklist", name:"Checklist Wizard", model:"numes-btc://meta-llama/llama-3.1-8b-instruct",
+      routes:["inference-numes-llama-8b"], instruction:"Make a concise, ordered checklist.",
+      example:"Help me prepare for a weekend camping trip."},
     {id:"plan", name:"Planning Wizard", model:"openrouter://mistralai/mistral-small-3.2-24b-instruct",
       routes:["inference-mistral","cmu-0021d2d6267eec95"],
       instruction:"Create a practical plan with a timeline, responsibilities and a checklist. State any assumptions.",
@@ -68,7 +88,7 @@ window.assignments = (() => {
   }
   function selection() {
     const rows = eligible(), value = el("funding").value;
-    return presets(rows).find(p => p.value === value) || {row:rows.find(r => r.route === value)};
+    return presets(rows).find(p => p.value === value) || {};
   }
   const guidance = wizard => wizard ? " " + wizard.instruction : "";
 
@@ -81,9 +101,9 @@ window.assignments = (() => {
     guide.replaceChildren();
     if (wizard) {
       const b = balanceFor(row);
-      guide.append(node("strong", modelName(row) + " · " + providerName(row)),
+      guide.append(node("strong", wizard.name),
         node("p", b.name + " · " + b.available.toLocaleString("en-US") + " available"),
-        node("p", row.metered ? pricing(row) : row.price + (row.price === 1 ? " credit per call" : " credits per call")),
+        node("p", research(row) ? "1 Inference Credit per sourced report" : row.metered ? pricing(row) : row.price + (row.price === 1 ? " credit per call" : " credits per call")),
         node("p", "Included in your request — " + wizard.instruction));
     }
     const limit = 320 - guidance(wizard).length;
@@ -109,6 +129,12 @@ window.assignments = (() => {
         "Maximum charge for this call is " + cap.toLocaleString("en-US") + " credits. Keep secrets out of your instructions.";
       return;
     }
+    if (research(row)) {
+      el("fixedCap").hidden = true;
+      el("risk").textContent = "One web search report through Perplexity via OpenRouter. Clear402 receives one token worth up to " +
+        b.largest.toLocaleString("en-US") + " credits and returns change. Only 1 credit is charged. Keep private details out of searches.";
+      return;
+    }
     const price = row.price;
     const prior = Number(el("cap").value) / price;
     el("cap").replaceChildren(...Array.from({length:cap}, (_, i) =>
@@ -125,39 +151,40 @@ window.assignments = (() => {
     const rows = eligible();
     const key = JSON.stringify([rows.map(r => [r, balanceFor(r).version]), !!snapshot]);
     const picker = el("funding");
-    picker.disabled = busy || !rows.length;
+    const profiles = presets(rows);
+    picker.disabled = busy || !profiles.length;
     el("run").disabled = busy || stopped || !selection().row;
     if (key === previousOptions) return;
     previousOptions = key;
     const prior = picker.value;
-    const profiles = presets(rows);
-    picker.replaceChildren(new Option(rows.length ? "Choose a wizard or model" :
-      snapshot ? "No eligible balance · check rates below" : "Rates unavailable", ""),
-      ...profiles.map(({row, wizard, value}) => new Option(wizard.name + " · " + balanceFor(row).name, value)),
-      ...rows.map(r => new Option(modelName(r) + " · " + providerName(r) + " · " + balanceFor(r).name +
-        " (" + balanceFor(r).available + ") · " + (r.metered ? "Metered · " + pricing(r) : r.price + " per call"), r.route)));
-    picker.value = rows.some(r => r.route === prior) || profiles.some(p => p.value === prior) ? prior : "";
+    picker.replaceChildren(new Option(profiles.length ? "Choose a wizard" :
+      snapshot ? "No funded wizards available" : "Rates unavailable", ""),
+      ...profiles.map(({row, wizard, value}) => new Option(wizard.name + " · " + balanceFor(row).name, value)));
+    picker.value = profiles.some(p => p.value === prior) ? prior : "";
     budget(false);
   }
 
-  function offer(card, b, row) {
-    if (!row.enabled || !capacity(b, row)) {
-      card.append(node("p", !row.enabled ? "Comparison only" :
-        b.pending || b.assignment ? "Balance in use" :
-        row.max_tender && b.available && b.fixed_available === 0 ? "Requires a token of up to 1,000 credits" :
-        row.price === 2 && b.available ? "Requires a token worth at least two credits" :
-        !row.max_tender && b.available ? "Requires separate one-credit tokens" : "Fund this balance to start"));
-      return;
+  function reportText(report, answer) {
+    if (report.model !== sonar) return node("pre", answer);
+    const split = answer.lastIndexOf("\n\nSources\n");
+    if (split < 0) return node("pre", answer);
+    const content = node("div", "");
+    content.append(node("pre", answer.slice(0, split)), node("strong", "Sources"));
+    for (const line of answer.slice(split + 10).split("\n")) {
+      const match = line.match(/^\[(\d+)\] (https:\/\/[^\s\\]+)$/);
+      if (!match) continue;
+      let url;
+      try { url = new URL(match[2]); } catch { continue; }
+      if (url.username || url.password || url.port || url.protocol !== "https:") continue;
+      const link = node("a", "[" + match[1] + "] " + url.hostname + url.pathname);
+      link.href = url.href;
+      link.rel = "noopener noreferrer";
+      link.target = "_blank";
+      const item = node("p", "");
+      item.append(link);
+      content.append(item);
     }
-    const button = node("button", "New Taskwell · " + b.name);
-    button.disabled = busy || stopped;
-    button.onclick = () => {
-      if (busy || stopped) return;
-      el("funding").value = row.route;
-      budget(true);
-      el("task").focus();
-    };
-    card.append(button);
+    return content;
   }
 
   function describe(job, b) {
@@ -326,13 +353,13 @@ window.assignments = (() => {
       title.append(badge, describe(r,b));
       report.append(title, node("p", "Model ID · " + r.model));
       if (r.mode) report.append(node("p","Metered · " + r.mode));
-      if (r.status === "cancelled") report.append(node("p","Unused credits released. Completed steps remain charged. Choose a model to start a new Taskwell."));
+      if (r.status === "cancelled") report.append(node("p","Unused credits released. Completed steps remain charged. Choose a wizard to start a new Taskwell."));
       if (r.status === "stopped") report.append(node("p", r.mode ?
         "No payment submitted. Check the rate and available budget. Try a shorter prompt or a larger cap." :
         "Stopped before the next payment. Check rates and remaining credits."));
       for (const a of [...r.answers].reverse()) {
         const details = node("details","");
-        const source = r.status === "complete" && a.step === "Final" && htmlDocument(a.answer);
+        const source = r.model !== sonar && r.status === "complete" && a.step === "Final" && htmlDocument(a.answer);
         if (source) htmlActions(report, source);
         details.open = !source && a.step === "Final";
         details.append(node("summary", source ? "HTML source" : a.step));
@@ -340,7 +367,7 @@ window.assignments = (() => {
           " · " + a.input_tokens + " input tokens" +
           (a.cached_tokens == null ? "" : " (including " + a.cached_tokens + " cached)") + " · " +
           a.output_tokens + " output tokens · " + a.charged + " credits charged"));
-        details.append(node("pre",a.answer));
+        details.append(reportText(r, a.answer));
         report.append(details);
       }
       list.append(report);
@@ -381,7 +408,7 @@ window.assignments = (() => {
     const message = el(op === "assign" ? "progressPaid" : "workStatus");
     if (op === "assign") {
       data.title = el("task").value.trim();
-      data.cap = Number(el("cap").value);
+      data.cap = research(row) ? 1 : Number(el("cap").value);
       data.route = row.route;
       if (row.metered) {
         data.op = "meter";
@@ -405,8 +432,8 @@ window.assignments = (() => {
         message.textContent = "Shorten your instructions to " + (320 - guidance(wizard).length) + " characters.";
         return;
       }
-      if (!confirm((wizard ? wizard.name + "\n" : "") + data.title + "\n\n" + label(row) + " · " + b.name +
-        (row.metered ? " · " + data.mode : "") + "\nSpend up to " + data.cap + " credits?\n" + el("risk").textContent)) return;
+      if (!confirm(data.title + "\n\n" + wizard.name + " · " + b.name +
+        (row.metered ? " · " + data.mode : "") + "\nSpend up to " + data.cap + (data.cap === 1 ? " credit?" : " credits?") + "\n" + el("risk").textContent)) return;
     } else if (op === "cancel") {
       if (!b.assignment?.can_cancel || !confirm("Cancel “" + b.assignment.title +
         "”? Completed steps stay charged. Release " + b.assignment.reserved +
@@ -442,5 +469,5 @@ window.assignments = (() => {
   }
   document.getElementById("funding").onchange = () => budget(true);
   document.getElementById("run").onclick = () => submitPaid("assign");
-  return {offer, render:show, choices, stop, loadMetered};
+  return {render:show, choices, stop, loadMetered};
 })();

@@ -11,7 +11,7 @@ import secrets
 from threading import BoundedSemaphore
 
 import qwen
-from credits import CREDITS, SERVICE, inspect_token
+from credits import CREDITS, SERVICE, INFERENCE_LIMIT, inspect_token
 from vault import Conflict, can_cancel
 from vendor.clear402 import protocol
 from change_refresh import GatewayChange, identity
@@ -29,7 +29,10 @@ class FundedClient(GatewayChange, SDKClient):
 # A unit as the lookup key denotes the unnamed default for that mint and unit.
 MISTRAL = "openrouter://mistralai/mistral-small-3.2-24b-instruct"
 DEEPSEEK = "numes://deepseek/deepseek-v4.1-flash:free"
+RESEARCH = "inference-sonar-pro"
+SONAR = "openrouter://perplexity/sonar-pro"
 ROUTES = {
+    RESEARCH: ("cmu-008057f10479383f", "openrouter", SONAR, INFERENCE_LIMIT, 1),
     "inference-mistral": ("cmu-008057f10479383f", "openrouter", MISTRAL, 1000, 1),
     "inference-deepseek": ("cmu-008057f10479383f", "numes", DEEPSEEK, 1000, 1),
     "inference-numes-mistral-24b": ("cmu-008057f10479383f", "numes-btc",
@@ -50,13 +53,17 @@ POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="assign")
 SLOTS = BoundedSemaphore(4)
 
 
+def valid_tender(route, amount):
+    return amount == ROUTES[route][3] or (route != RESEARCH and amount == 1000)
+
+
 def policy_for(route, credit, *, tender=None):
     # Original clients and interrupted purchases keep their exact-payment
     # policy unless the larger tender was explicitly reviewed.
     unit, provider, model, original, price = ROUTES[route]
     if tender is None:
         tender = original
-    if type(tender) is not int or tender not in (original, 1000):
+    if type(tender) is not int or not valid_tender(route, tender):
         raise Conflict
     if credit.unit != unit or sum(c.unit == unit for c in CREDITS.values()) != 1:
         raise Conflict
@@ -68,10 +75,10 @@ def policy_for(route, credit, *, tender=None):
 def approved(row):
     if row["route"] not in ROUTES or row["credit"] not in CREDITS:
         return False
-    unit, provider, model, limit, price = ROUTES[row["route"]]
+    unit, provider, model, _, price = ROUTES[row["route"]]
     return (CREDITS[row["credit"]].unit == unit and row["provider"] == provider
             and row["model"] == model and row["price"] == price
-            and (row["max_tender"] or 1) in (limit, 1000))
+            and valid_tender(row["route"], row["max_tender"] or 1))
 
 
 def validate(data):
@@ -82,6 +89,8 @@ def validate(data):
             or data["route"] not in ROUTES):
         raise ValueError
     price = ROUTES[data["route"]][4]
+    if data["route"] == RESEARCH and (data["cap"] != price or data.get("max_tender") != INFERENCE_LIMIT):
+        raise ValueError
     if (data["cap"] % price or type(data.get("price", 1)) is not int
             or data.get("price", 1) != price):
         raise ValueError
@@ -102,7 +111,10 @@ def plan(answer, slots):
 
 def messages(job):
     step = job["queue"][0]
-    if step == "Plan":
+    if job["model"] == SONAR:
+        instruction = ("Search current sources. Give a market brief under 350 words with numbered citations. "
+                       "Prefer primary sources, date figures and distinguish estimates from facts.")
+    elif step == "Plan":
         instruction = (f"Return only a JSON array of 1 to {job['cap']-2} short writing step titles. "
                        "A separate final synthesis follows.")
     elif step == "Final":

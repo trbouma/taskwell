@@ -85,10 +85,11 @@ confirming removal. Reopen a pending cash-out after an interruption.
 
 When [hosted assignments](deploy/hosted-auth.md#hosted-funded-assignments-phase-5b)
 are enabled, open **My Taskwells**. Under **New Taskwell**, choose
-a wizard or select a funded model and credit balance directly. Each wizard
+a wizard and its funding balance. Each wizard
 adds visible instructions to the task and uses the selected route’s normal
-budget and recovery rules. You can also choose **New Taskwell**
-from the rate comparison.
+budget and recovery rules. **Market Research Wizard** buys a single
+sourced report for one Inference Credit when the pilot is available.
+Use a public research question without confidential material.
 Describe the work and set your **Taskwell Budget**. Choose **Do a Taskwell**
 to review the payment before confirming. One call buys a direct answer. Two buy a draft and answer.
 With three or more calls, Taskwell plans, drafts and synthesizes within
@@ -97,6 +98,7 @@ the six-credit Taskwell limit for fixed-price work.
 | Model | Accepted credits | Credits per call |
 | --- | --- | ---: |
 | Gemma 3 via Ollama | Satellite Shares, Compute Credits, Clear Credits, ImagineIF Credits | 1 |
+| Perplexity Sonar Pro via OpenRouter (Market Research Wizard) | Inference Credits | 1 |
 | Mistral Small via OpenRouter | Inference Credits, Clear Brazil | 1 |
 | Mistral Small 24B (2501) via Numes BTC | Inference Credits | 1 |
 | Llama 3.1 8B Instruct via Numes BTC | Inference Credits | 1 |

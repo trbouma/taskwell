@@ -56,13 +56,14 @@ async def command(request, site, user, paid=False, funding=False, metered=False)
             qwen.validate(data)
             allowed.add(op)
         elif paid and op == "assign":
-            from assignments import validate
+            from assignments import RESEARCH, INFERENCE_LIMIT, validate
             fields.update(("title","cap","route"))
             if "price" in data:
                 fields.add("price")
             if "max_tender" in data:
                 fields.add("max_tender")
-                if type(data["max_tender"]) is not int or data["max_tender"] != 1000:
+                expected = INFERENCE_LIMIT if data["route"] == RESEARCH else 1000
+                if type(data["max_tender"]) is not int or data["max_tender"] != expected:
                     raise ValueError
             validate(data)
             allowed.add(op)
@@ -132,9 +133,10 @@ def install(app, site, session):
         template = template.split("<!--work-start-->")[0] + template.split("<!--work-end-->")[1]
     if paid:
         from assignments import approved, recoverable, submit
+        template = template.replace('id="rateDetails"', 'id="rateDetails" hidden')
         template = template.replace("<!--paid-script-->", '<script defer src="/assignments.js"></script>')
         template = template.replace("Keep credits here for future Taskwells. The hosted demo still uses simulated funds. No paid requests run from this page.",
-                                    "Choose a wizard or pick a model directly. Set your budget for this Taskwell. Review the cost before you confirm.")
+                                    "Choose a wizard and describe what you need. Review the cost before you confirm.")
 
         @app.get("/html-preview")
         def html_preview():

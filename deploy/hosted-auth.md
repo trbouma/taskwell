@@ -427,5 +427,16 @@ Web App Wizard and Game Wizard demonstrate reuse of a single Qwen route.
 Planning Wizard demonstrates two credit options for Mistral. The picker
 derives eligibility, balances and prices from the existing funded offers.
 A preset cannot enable a new payment route. Approve and test new models in
-the assignment backend before adding presets. Direct model selection and
-existing saved work remain independent of this list.
+the assignment backend before adding presets. The hosted picker shows only funded wizards.
+Saved work continues to use its original payment route.
+
+### Market Research Wizard
+
+Enable the optional rate in Clear402's `rates.example.yaml` on the gateway,
+keeping existing rates and change limits. Taskwell checks the named
+`inference-sonar-pro` route, OpenRouter model `perplexity/sonar-pro`,
+Clear Brazil Inference Credits, a price of 1 and a tender limit of 100,000.
+Clear402 must support refreshing Inference Credit change up to this limit.
+No Perplexity or OpenRouter secret belongs in Taskwell. The wizard buys one
+report with no separate paid outline or draft. Check its links in history.
+If service is interrupted, use the original Taskwell recovery controls.

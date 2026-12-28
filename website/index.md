@@ -35,8 +35,8 @@ Try the garden example here for free or [open Taskwell](https://taskwell.safebox
 ## Do a Taskwell
 
 1. Open **My Taskwells** and choose **New Taskwell**.
-2. Choose a wizard or a funded model. Describe the result and set your **Taskwell Budget**.
-3. Select **Do a Taskwell**. Review the model, credit type and maximum charge before confirming.
+2. Choose a wizard. Describe the result and check the price or set your **Taskwell Budget**.
+3. Select **Do a Taskwell**. Review the wizard, credit type and maximum charge before confirming.
 4. Open **Taskwell History** to check progress, read the result or resume a pending purchase.
 
 ## Start with a wizard
@@ -47,8 +47,19 @@ game. Both use Qwen3 Coder and draw from the same Inference Credits.
 checklist. **Ideas Wizard** uses Gemma to suggest three ways to get started.
 
 Taskwell shows the wizards your available credits can fund. Review the
-instructions each adds, the model, the credit type and the rate before
-you confirm. Pick a model directly to send just your own instructions.
+instructions, credit type and rate before confirming. You can see which
+model did the work in **Taskwell History**.
+
+### Market Research Wizard
+
+When the pilot is enabled, **1 Inference Credit** buys one short report
+with links to sources. Try asking “Which Canadian companies sell prepaid
+AI tools to schools, and what prices do they publish?”
+
+Include a market, location and question. Leave out confidential information
+because Perplexity searches the web through OpenRouter. Open the sources
+to check prices and dates before relying on the report. If a payment is
+interrupted, resume the saved Taskwell instead of starting a second one.
 
 ## One token can fund several answers
 

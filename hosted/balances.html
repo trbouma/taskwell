@@ -35,7 +35,7 @@
   <section id="newWork" hidden>
     <small>Clear402</small>
     <h2>New Taskwell</h2>
-    <label>Wizard or model<select id="funding" data-metered="{{metered}}"></select></label>
+    <label>Choose a wizard<select id="funding" data-metered="{{metered}}"></select></label>
     <div id="wizardGuide" aria-live="polite" hidden></div>
     <label>What would you like done?
       <textarea id="task" aria-describedby="taskLimit" rows="3" maxlength="320" autocomplete="off" placeholder="Plan a community barbecue for 50 people"></textarea>
@@ -55,7 +55,7 @@
     <p id="meterStatus" role="status"></p>
     <p id="progressPaid" role="status"></p>
     <button id="run" disabled>Do a Taskwell</button>
-    <nav><a href="#funds">Manage credits</a><a href="#rates">Compare rates</a></nav>
+    <nav><a href="#funds">Manage credits</a><a href="#rates">Refresh rates</a></nav>
   </section>
   <!--work-end-->
   <section id="funds">
@@ -137,6 +137,7 @@
   </section>
   <section id="rates">
     <small>Clear402</small>
+    <div id="rateDetails">
     <h2>Compare model rates</h2>
     <button type="button" class="secondary" id="metered">Compare metered rates</button>
     <div id="metered-results" role="status"></div>
@@ -146,10 +147,11 @@
       <option value="model">Model → credits</option>
     </select></label>
     <div id="modelPicker" hidden><label>Model<select id="model"></select></label></div>
-    <p id="snapshot" role="status"></p>
     <div id="comparisons" data-enabled="{{compare}}" role="status"></div>
     <div id="offers"></div>
     <p class="note">Estimates use face value divided by price. Exact payment may require splitting tokens. Prices can change.</p>
+    </div>
+    <p id="snapshot" role="status"></p>
     <button id="refresh" class="secondary">Refresh rates</button>
   </section>
 </main>

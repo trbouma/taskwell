@@ -94,11 +94,11 @@ class Assignments(unittest.TestCase):
             return dict(**asset,challenge=challenge,model=p.model,
                         provider="changed" if self.fault=="provider" else p.provider,
                         early_reply=False,price=p.price+1 if self.fault=="price" else p.price,preview=False,
-                        paid_stub=False,change=dict(max_tender=1000,quote="f"*64))
+                        paid_stub=False,change=dict(max_tender=max(1000,p.max_tender),quote="f"*64))
         if path == "/info":
             self.assertEqual(origin, p.gateway)
             offers = [dict(mint=c.mint,unit=c.unit,keyset_id=c.keyset,
-                           refresh="/v1/funding/refresh",max_amount=1000,
+                           refresh="/v1/funding/refresh",max_amount=max(1000,p.max_tender),
                            fee=1 if self.fault=="fee" else 0,recovery_seconds=86400)
                       for c in fixtures.credits.CREDITS.values()]
             if self.fault == "missing":
@@ -417,6 +417,27 @@ class Assignments(unittest.TestCase):
         self.credit = next(c for c in fixtures.credits.CREDITS.values()
                            if c.unit == assignments.ROUTES[route][0])
         self.configure()
+
+    def test_research_one_report_and_recovery(self):
+        self.choose(assignments.RESEARCH)
+        self.assertIn('id="rateDetails" hidden', self.client.get("/balances").text)
+        self.assertTrue(assignments.approved(self.row))
+        for bad in (dict(max_tender=1000),dict(price=2),dict(model=assignments.MISTRAL)):
+            self.assertFalse(assignments.approved({**self.row,**bad}))
+        self.fund(100000)
+        self.assertEqual(self.start(2, price=1, max_tender=100000).status_code,400)
+        self.assertEqual(self.start(1, price=1, max_tender=1000).status_code,400)
+        self.assertEqual(self.start(1, price=1).status_code,400)
+        self.fault="pay"
+        self.assertEqual(self.start(1, price=1, max_tender=100000, title="a"*320).status_code,200)
+        self.wait("pending")
+        self.fault=None
+        self.assertEqual(self.resume().status_code,200)
+        row=self.wait()
+        self.assertEqual(self.calls[0], self.calls[1])
+        self.assertIn("Search current sources",self.calls[0][1]["messages"][0]["content"])
+        self.assertEqual((row["available"],row["spent"],len(self.refreshes)),(99999,1,1))
+        self.assertEqual(len(row["reports"][0]["answers"]),1)
 
     def test_inference_deepseek_recovery_and_shared_balance(self):
         self.choose("inference-deepseek")
