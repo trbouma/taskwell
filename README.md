@@ -167,7 +167,24 @@ opening a working balance.
 poetry run python -m taskwell rates
 ```
 
-Each check fetches public offers from `https://compute.safebox.dev` and
+For metered text and coding offers, choose **Rates → Metered rates** or run
+
+```sh
+poetry run python -m taskwell rates --metered
+```
+
+The hosted interface includes **Compare metered rates** under **Compare rates**.
+Each comparison starts at the configured gateway’s `GET /info` directory.
+Taskwell follows the advertised fixed, metered text or metered coding
+catalogue on that gateway. An absent service has no offers. An unavailable
+directory or invalid link is reported without guessing another endpoint.
+
+Taskwell reads the public Clear402 model catalogues and shows separate input
+and output prices, spending limits and the sample cost for 1,000 input and
+250 output tokens. This comparison never submits a token or reserves funds.
+Metered models stay out of the assignment picker.
+
+The fixed-price check fetches public offers from `https://compute.safebox.dev` and
 compares them locally with a sample of ten Clear Brazil Inference Credits.
 To compare other Clear402 deployments, set `TASKWELL_DISCOVERY_ORIGINS`
 to a comma-separated list of up to five trusted HTTPS origins before

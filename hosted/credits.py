@@ -10,6 +10,9 @@ from datetime import datetime, timezone
 
 import cbor2
 import httpx
+
+import metered
+import service_directory
 from cryptography.hazmat.primitives.asymmetric import ec
 
 SERVICE = "https://compute.safebox.dev"
@@ -118,7 +121,13 @@ def fetch(path):
         return json.loads(body)
 
 
+def discover_fixed():
+    models, terms = service_directory.fixed(fetch("/info"))
+    return parse_catalogue(fetch(models), fetch(terms), SERVICE)
+
+
 def catalogue():
+    # Assignment authorization stays pinned, independent of discovery links.
     models, terms = fetch("/v1/models"), fetch("/api/terms")
     return parse_catalogue(models, terms, SERVICE)
 
@@ -215,8 +224,9 @@ async def comparison_get(service, path):
 async def comparison(service):
     try:
         async with asyncio.timeout(8):
-            models = await comparison_get(service, "/v1/models")
-            terms = await comparison_get(service, "/api/terms")
+            paths = service_directory.fixed(await comparison_get(service, "/info"))
+            models = await comparison_get(service, paths[0])
+            terms = await comparison_get(service, paths[1])
             result = parse_catalogue(models, terms, service)
             # No route, quote or authorization crosses into the assignment UI.
             for row in result["offers"]:
@@ -225,3 +235,22 @@ async def comparison(service):
     except (httpx.HTTPError, OSError, KeyError, ValueError, TypeError, AttributeError,
             RecursionError, OverflowError):
         return dict(service=service, offers=[], unavailable=True)
+
+
+async def metered_catalogue(service):
+    async def read(path):
+        try:
+            async with asyncio.timeout(8):
+                return await comparison_get(service, path)
+        except (httpx.HTTPError, OSError, ValueError, RecursionError, OverflowError):
+            return None
+
+    try:
+        paths = service_directory.metered(await read("/info"))
+    except ValueError:
+        return dict(service=service, rows=[], warning="Service directory unavailable or invalid.")
+    docs = dict.fromkeys(paths)
+    valid = {name: path for name, path in paths.items() if path}
+    docs.update(zip(valid, await asyncio.gather(*(read(path) for path in valid.values()))))
+    names = {(c.mint, c.unit, c.keyset): c.name for c in CREDITS.values()}
+    return metered.catalogue(service, docs, names)

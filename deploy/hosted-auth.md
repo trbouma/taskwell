@@ -327,9 +327,12 @@ paths, queries or fragments. Use only endpoints whose public rates and
 hostnames can be shown to every signed-in user. Run the usual Compose
 refresh without reinitializing the vault.
 
-Open **Compare rates** and refresh. Each additional gateway receives
-only public GETs for `/v1/models` and `/api/terms`. Taskwell compares them
-against each other and the installed credit identities. Missing or stale
+Open **Compare rates** and refresh. Each gateway must serve a Clear402
+version 1 directory at `GET /info`. Taskwell follows only public model
+catalogue links on the same HTTPS origin. Fixed offers are cross-checked
+against the advertised `GET /api/terms` and installed credit identities.
+**Compare metered rates** reads only the advertised text and coding catalogues.
+Discovery cannot redirect a purchase or recovery request. Missing or stale
 terms, unsupported assets and unrecognized credits yield no matching
 offer. A failed gateway is flagged separately. The authenticated
 `/balances/comparisons` endpoint accepts no user-selected destinations.

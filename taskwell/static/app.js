@@ -239,11 +239,14 @@ send("state");
 
 // Keep public discovery independent of assignment polling and balance actions.
 $("#close-sheet").onclick = () => $("#sheet").close();
-$("#rates").onclick = async () => {
+$("#rates").onclick = $("#fixed-rates").onclick = () => showRates("rates");
+$("#metered-rates").onclick = () => showRates("metered");
+async function showRates(action) {
   const offers = $("#offers");
   offers.textContent = "Checking public rates…";
-  $("#rates").disabled = true;
-  $("#sheet").showModal();
+  const buttons = [$("#rates"), $("#fixed-rates"), $("#metered-rates")];
+  buttons.forEach(button => button.disabled = true);
+  if (!$("#sheet").open) $("#sheet").showModal();
   $("#sheet").scrollTop = 0;
   function add(parent, tag, content) {
     const el = document.createElement(tag);
@@ -255,7 +258,7 @@ $("#rates").onclick = async () => {
     const response = await fetch("/api", {
       method: "POST", cache: "no-store", credentials: "omit",
       headers: {"Content-Type": "application/json", "X-Taskwell": key || ""},
-      body: JSON.stringify({action: "rates"})
+      body: JSON.stringify({action})
     });
     if (!response.ok) throw new Error();
     const snapshot = await response.json();
@@ -280,6 +283,6 @@ $("#rates").onclick = async () => {
   } catch {
     offers.textContent = "Rates unavailable. Check your discovery configuration and try again.";
   } finally {
-    $("#rates").disabled = false;
+    buttons.forEach(button => button.disabled = false);
   }
-};
+}

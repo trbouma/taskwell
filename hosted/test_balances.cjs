@@ -22,6 +22,8 @@ test("compare by credit and model without adding remote offers to paid choices",
     async fetch(url) {
       const data = {
         "/balances/data":[{id:"a",name:"A",available:10},{id:"b",name:"B",available:5}],
+        "/balances/metered":{checked:"now",notice:"Comparison only",services:[
+          {service:"primary",rows:[{model:"metered-only",provider:"example",rate:"Coding"}]}]},
         "/balances/rates":{offers:[row],service:"primary",checked:"today"},
         "/balances/comparisons":{services:[{service:"other",checked:"today",
           offers:[{...row,price:1},{...row,credit:"b"}]}]}
@@ -41,6 +43,11 @@ test("compare by credit and model without adding remote offers to paid choices",
   assert.match(el("offers").children.at(-1).children[3].textContent,/up to 2 calls/);
   assert.equal(el("model").children.length,1);
   assert.ok(offered.length && offered.every(r=>r.service==="primary"));
+  const count = offered.length;
+  await el("metered").onclick();
+  assert.equal(offered.length,count);
+  assert.match(el("metered-results").children.at(-1).children[0].textContent,/metered-only/);
+  assert.equal(el("model").children.length,1);
   assert.equal(vm.runInContext("snapshot.offers.length",context),1);
 });
 

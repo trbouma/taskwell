@@ -160,6 +160,14 @@ class Assignments(unittest.TestCase):
         self.assertLess(page.index('id="reports"'), page.index('id="funds"'))
         self.assertLess(page.index('id="funding"'), page.index('id="funds"'))
 
+    def test_assignment_approval_independent_of_directory(self):
+        self.fund()
+        with patch("balances.discover_fixed", side_effect=OSError) as discover:
+            self.assertEqual(self.client.get("/balances/rates").status_code, 503)
+            self.assertEqual(self.start(6).status_code, 200)
+            self.assertEqual(self.wait()["spent"], 3)
+            discover.assert_called_once_with()
+
     def test_complete_and_cash_out(self):
         self.fund()
         self.assertEqual(self.start(6).status_code,200)

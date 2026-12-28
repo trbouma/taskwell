@@ -1,6 +1,15 @@
 # 005 — Funded Assignments, Metered Intelligence and Subagent Allowances
 
-**Architecture proposal · Informed by live Goose trials through Clear402**
+**Phase 1 implemented · Metered spending and subagent allowances remain proposed**
+
+Each comparison starts with `GET /info` at each configured Clear402 gateway.
+Taskwell reads version 1 of the directory and follows the same-origin
+`catalogue` link for each requested service. Missing services are skipped.
+An invalid directory prevents comparison for that provider. An invalid
+catalogue does not suppress another valid service. Taskwell validates
+the advertised credit identity, rate version and limits before displaying
+an offer. It combines both token costs and rounds up once to whole credits.
+Discovery has no access to payment authorization or recovery journals.
 
 [Visitor overview](../website/milestone-005.md) · [004 — Provider and rate discovery](004-provider-independence-credit-acceptance-and-inference-rate-discovery.md) · [002 — Taskwell in Action](002-taskwell-in-action.md)
 
@@ -82,8 +91,9 @@ once. Adding the returned change again would double-count it.
 
 1. **Discover.** Extend [004](004-provider-independence-credit-acceptance-and-inference-rate-discovery.md)
    with the [Clear402 metered catalogues](https://trbouma.github.io/clear402/api-reference/models/#metered-offers).
-   Query `GET /v1/models?operation=metered` for text and
-   `GET /v1/models?operation=metered-coding` for tool conversations.
+   Read `services.metered` for text and `services["metered-coding"]` for tool
+   conversations from `/info`. Only follow advertised catalogue links.
+   Keep authorization and recovery bound to the trusted gateway and saved terms.
    Show the gateway, upstream route, model, credit identity, input and
    output rates, rate version and limits. Discovery requires no bearer token.
 2. **Authorize.** Bind the assignment to the approved offer and balance.

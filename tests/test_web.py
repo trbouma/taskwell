@@ -49,6 +49,20 @@ class Browser(SimulatedGateway, unittest.TestCase):
             discover.assert_called_once_with()
             handle.assert_not_called()
 
+    def test_metered_isolated_from_workspace(self):
+        headers = {"Origin": self.server.origin, "Content-Type": "application/json",
+                   "X-Taskwell": self.server.key}
+        with patch("taskwell.web.discover", return_value={"services": []}) as discover, patch.object(
+            self.server.workspace, "handle"
+        ) as handle:
+            for extra, status in [({}, 200), ({"token": "private"}, 400)]:
+                conn = HTTPConnection(self.server.host, timeout=5)
+                self.addCleanup(conn.close)
+                conn.request("POST", "/api", json.dumps({"action": "metered", **extra}), headers)
+                self.assertEqual(conn.getresponse().status, status)
+            discover.assert_called_once_with(usage_based=True)
+            handle.assert_not_called()
+
     def test_offer_bound_before_top_up(self):
         from taskwell.offers import GEMMA
         from test_offers import terms

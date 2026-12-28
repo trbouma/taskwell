@@ -11,6 +11,12 @@ from taskwell.graph import POLICY as P
 from taskwell.tui import Taskwell
 
 
+DIRECTORY = dict(name="Clear402", discovery_version=1, services={
+    "fixed": {"catalogue": "/v1/models"},
+    "chat": {"endpoints": [{"method": "GET", "path": "/api/terms"}]},
+})
+
+
 def offer(**values):
     row = dict(route_id=P.route, model=P.model, mint=P.mint, unit=P.unit,
                keyset=P.keyset, friendly_name="Inference Credits", price=1,
@@ -20,7 +26,7 @@ def offer(**values):
 
 
 def catalogue(*rows):
-    return [dict(object="list", data=[dict(id=P.model, clear402=list(rows))]),
+    return [DIRECTORY, dict(object="list", data=[dict(id=P.model, clear402=list(rows))]),
             dict(preview=False, routes=list(rows))]
 
 
@@ -43,6 +49,7 @@ class Discovery(unittest.TestCase):
             runner.assert_not_called()
             headers = {"Accept": "application/json", "Cache-Control": "no-cache"}
             self.assertEqual(conn.request.call_args_list, [
+                call("GET", "/info", headers=headers),
                 call("GET", "/v1/models", headers=headers), call("GET", "/api/terms", headers=headers)])
 
     def test_identity_and_prices(self):
@@ -71,10 +78,10 @@ class Discovery(unittest.TestCase):
                           result["reason"])
 
     def test_stale_quote_and_unsupported(self):
-        models, terms = catalogue(offer(), offer(price=True), offer(payment_method="card"),
+        directory, models, terms = catalogue(offer(), offer(price=True), offer(payment_method="card"),
                                   offer(paid_stub=True), offer(operation="decisions"))
         terms["routes"] = [offer(change=dict(quote="b"*64, max_tender=1000))]
-        with patch.object(discovery, "public_get", side_effect=[models, terms]):
+        with patch.object(discovery, "public_get", side_effect=[directory, models, terms]):
             result = discovery.discover()["services"][0]
             self.assertIn("Skipped 4", result["warning"])
             self.assertIn("Stale", result["rows"][0]["reason"])
@@ -85,7 +92,7 @@ class Discovery(unittest.TestCase):
             "http://bad,https://user:secret@bad,https://bad/path,https://offline.test,https://alt.test")
         with patch.object(discovery, "public_get", side_effect=[TimeoutError(), *catalogue(offer())]) as get:
             result = discovery.discover()
-            self.assertEqual(get.call_count, 3)
+            self.assertEqual(get.call_count, 4)
             self.assertNotIn("secret", str(result))
             self.assertTrue(all(s["warning"] for s in result["services"][:4]))
             self.assertFalse(result["services"][-1]["rows"][0]["current"])

@@ -10,6 +10,8 @@ from fastapi import HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
+from credits import SERVICE, discover_fixed, metered_catalogue
+from metered import snapshot as metered_snapshot
 from credits import CREDITS, catalogue, comparison, comparison_origins, detect_token
 from vault import Conflict, InvalidToken, Vault
 
@@ -123,8 +125,8 @@ def install(app, site, session):
                 job["status"] = "interrupted"
         return rows
 
-    def rates_snapshot():
-        result = catalogue()
+    def rates_snapshot(*, authorize=False):
+        result = catalogue() if authorize else discover_fixed()
         if paid:
             for row in result["offers"]:
                 row["enabled"] = approved(row)
@@ -149,6 +151,15 @@ def install(app, site, session):
             raise HTTPException(401)
         services = await asyncio.gather(*(comparison(origin) for origin in origins))
         return dict(services=services, invalid=invalid)
+
+    @app.get("/balances/metered")
+    async def metered_rates(request: Request):
+        if not await run_in_threadpool(session, request):
+            raise HTTPException(401)
+        services = await asyncio.gather(*(metered_catalogue(origin) for origin in [SERVICE, *origins]))
+        if invalid:
+            services.append(dict(service="Invalid gateway configuration", rows=[], warning="Check discovery origins."))
+        return metered_snapshot(services)
 
     @app.get("/balances/rates")
     def rates(request: Request):
@@ -186,7 +197,7 @@ def install(app, site, session):
                     raise InvalidToken from None
             elif paid and action["op"] in ("assign","continue","cancel"):
                 if action["op"] == "assign":
-                    rates = await run_in_threadpool(rates_snapshot)
+                    rates = await run_in_threadpool(rates_snapshot, authorize=True)
                     matches = [r for r in rates["offers"] if r["enabled"]
                                and r["route"] == action["route"] and r["credit"] == action["credit"]]
                     if len(matches) != 1 or ("max_tender" in action and

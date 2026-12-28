@@ -393,10 +393,14 @@ def main():
     commands.add_parser("run", help="start or resume the paid assignment")
     commands.add_parser("status", help="show local checkpoint and available credits")
     commands.add_parser("release", help="close this run and copy unused change to the Mac clipboard")
-    commands.add_parser("rates", help="compare public Clear402 rates without opening a balance")
+    rates = commands.add_parser("rates", help="compare public Clear402 rates without opening a balance")
+    rates.add_argument("--metered", action="store_true", help="compare metered text and coding rates only")
     args = parser.parse_args()
     if args.action == "rates":
         from .discovery import report
+        if args.metered:
+            print(report(usage_based=True))
+            return
         print(report())
         for offer in OFFERS.values():
             print(f"\n--offer {offer.policy.route}\n{offer.terms}")

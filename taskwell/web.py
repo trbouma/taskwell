@@ -244,10 +244,10 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(length))
             if not isinstance(data, dict):
                 return self.send(400)
-            if data.get("action") == "rates":
+            if data.get("action") in ("rates", "metered"):
                 if set(data) != {"action"}:
                     return self.send(400)
-                result = discover()
+                result = discover(usage_based=True) if data['action'] == 'metered' else discover()
             else:
                 result = self.server.workspace.handle(data)
         except (ValueError, TypeError, RecursionError):

@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from http.client import HTTPSConnection, HTTPException
 from urllib.parse import urlsplit
 
+from . import metered, service_directory
 from .graph import LIMIT, POLICY
 from .offers import OFFERS
 
@@ -128,8 +129,9 @@ def describe(service, model, offer, routes):
 
 
 def catalogue(service):
-    models = public_get(service, "/v1/models")
-    terms = public_get(service, "/api/terms")
+    models_path, terms_path = service_directory.fixed(public_get(service, "/info"))
+    models = public_get(service, models_path)
+    terms = public_get(service, terms_path)
     routes = terms["routes"]
     if (models.get("object") != "list" or not isinstance(models["data"], list)
             or terms["preview"] is not False or not isinstance(routes, list)
@@ -153,7 +155,20 @@ def catalogue(service):
     return dict(service=service, rows=rows, warning=warning or ("" if rows else "No offers."))
 
 
-def discover():
+def metered_catalogue(service):
+    paths = service_directory.metered(public_get(service, "/info"))
+    documents = dict.fromkeys(paths)
+    for operation, path in paths.items():
+        if not path:
+            continue
+        try:
+            documents[operation] = public_get(service, path)
+        except (OSError, HTTPException, ValueError, RecursionError, OverflowError):
+            continue
+    return metered.catalogue(service, documents)
+
+
+def discover(*, usage_based=False):
     configured = os.getenv("TASKWELL_DISCOVERY_ORIGINS", POLICY.gateway).split(",")
     results = []
     if len(configured) > 5:
@@ -165,16 +180,18 @@ def discover():
             results.append(dict(service="Invalid configuration", rows=[], warning="Use a bare HTTPS origin."))
             continue
         try:
-            results.append(catalogue(service))
+            results.append(metered_catalogue(service) if usage_based else catalogue(service))
         except (OSError, HTTPException, ValueError, TypeError, KeyError, RecursionError, OverflowError):
             results.append(dict(service=service, rows=[], warning="Service unavailable or invalid catalogue."))
+    if usage_based:
+        return metered.snapshot(results)
     return dict(checked=datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC"),
                 notice=NOTICE, services=results)
 
 
-def report():
+def report(*, usage_based=False):
     try:
-        snapshot = discover()
+        snapshot = discover(usage_based=usage_based)
     except ValueError as exc:
         return str(exc)
     lines = [snapshot["notice"], snapshot["checked"]]

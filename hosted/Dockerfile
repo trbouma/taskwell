@@ -9,7 +9,7 @@ RUN mkdir -p -m 0755 vendor
 COPY --chmod=0644 hosted/balances.py hosted/credits.py hosted/vault.py hosted/balances.html hosted/balances.js ./
 COPY --chmod=0644 hosted/vendor/clear402/client.py hosted/vendor/clear402/protocol.py ./vendor/clear402/
 COPY --chmod=0644 hosted/assignments.py hosted/assignments.js ./
-COPY --chmod=0644 taskwell/change_refresh.py ./change_refresh.py
+COPY --chmod=0644 taskwell/change_refresh.py taskwell/metered.py taskwell/service_directory.py ./
 RUN chmod 0755 vendor/clear402
 USER 10001:10001
 RUN python -c "import assignments, funding"

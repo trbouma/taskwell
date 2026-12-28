@@ -24,27 +24,42 @@ class Rates(ModalScreen):
     """
 
     def compose(self):
-        yield Button("Close rates", id="close-rates")
+        with Horizontal():
+            yield Button("Close rates", id="close-rates")
+            yield Button("Fixed per call", id="fixed-rates")
+            yield Button("Metered rates", id="metered-rates")
         with VerticalScroll():
             yield Static("Checking public rates…", markup=False, id="rates-report")
 
     def on_mount(self):
-        self.load_rates()
+        self.start_rates(False)
+
+    def start_rates(self, metered):
+        self.query_one("#fixed-rates", Button).disabled = True
+        self.query_one("#metered-rates", Button).disabled = True
+        self.query_one("#rates-report", Static).update("Checking public rates…")
+        self.load_rates(metered)
 
     @work(thread=True)
-    def load_rates(self):
-        result = report()
+    def load_rates(self, metered):
+        result = report(usage_based=True) if metered else report()
         if self.is_mounted:
             self.app.call_from_thread(self.show_rates, result)
 
     def show_rates(self, result):
         if self.is_mounted:
             self.query_one("#rates-report", Static).update(result)
+            self.query_one("#fixed-rates", Button).disabled = False
+            self.query_one("#metered-rates", Button).disabled = False
+            self.query_one(VerticalScroll).scroll_home(animate=False)
 
     @on(Button.Pressed)
-    def close_button(self, event):
+    def rates_button(self, event):
         event.stop()
-        self.action_close()
+        if event.button.id == "close-rates":
+            self.action_close()
+        else:
+            self.start_rates(event.button.id == "metered-rates")
 
     def action_close(self):
         self.dismiss()

@@ -67,8 +67,23 @@ We tested the underlying payment approach with Goose, a coding assistant.
 It built an Inference Cost Calculator in six calls using Qwen3 Coder
 through OpenRouter. It spent 37,388 of its 38,656 credits and displayed
 the balance as it worked. The final **1,268 credits** matched the payment
-records. The next step for Taskwell is to let people compare metered
-prices before committing any funds.
+records.
+
+## Compare the cost before you spend
+
+In the local Taskwell app, open **Rates** and choose **Metered rates**.
+The hosted version adds **Compare metered rates** under **Compare rates**
+once deployed. Taskwell checks each provider’s service directory first.
+For example, [Clear402’s directory](https://compute.safebox.dev/info)
+can list metered coding even when it offers no metered text models.
+Each offer shows what the provider charges to read your
+input and generate its answer.
+
+For example, at one credit per token in both directions, a request with
+1,000 input tokens and a 250-token answer would cost **1,250 credits**.
+Taskwell uses that same example across models so you can compare prices
+without sharing your balance. This first phase only displays rates.
+Assignments still use fixed prices.
 
 [Read the full design](005-funded-assignments-metered-intelligence-and-subagent-allowances.md){ .md-button .md-button--primary }
 [Explore funded subagents in Clear402](https://trbouma.github.io/clear402/milestone-022/){ .md-button }

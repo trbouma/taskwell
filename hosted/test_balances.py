@@ -33,6 +33,12 @@ def token(*names, credit=A, amount=2, **options):
     return "cashuB" + base64.urlsafe_b64encode(cbor2.dumps(payload)).decode().rstrip("=")
 
 
+DIRECTORY = dict(name="Clear402", discovery_version=1, services={
+    "fixed": {"catalogue": "/v1/models"},
+    "chat": {"endpoints": [{"method": "GET", "path": "/api/terms"}]},
+})
+
+
 class Balances(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -66,7 +72,7 @@ class Balances(unittest.TestCase):
             self.assertEqual(disabled.get("/balances/data").status_code,404)
         guest = self.login(None)
         self.assertEqual(guest.get("/balances").status_code,303)
-        for path in ("/balances/data","/balances/rates","/balances/comparisons"):
+        for path in ("/balances/data","/balances/rates","/balances/comparisons","/balances/metered"):
             self.assertEqual(guest.get(path).status_code,401)
         self.assertEqual(self.post("withdraw",client=guest).status_code,401)
         self.assertIn("Working balances",self.client.get("/").text)
@@ -76,6 +82,47 @@ class Balances(unittest.TestCase):
             self.assertEqual(self.client.post("/balances/data",headers=headers,json={}).status_code,403)
         self.assertEqual(self.post("fund",token=token("a"),sub="other").status_code,400)
         self.assertEqual(self.post("fund",token="a"*9100).status_code,413)
+
+    def test_unadvertised_metering_makes_no_catalogue_requests(self):
+        with patch("credits.comparison_get", return_value=DIRECTORY) as get:
+            service, = self.client.get("/balances/metered").json()["services"]
+            get.assert_awaited_once_with(credits.SERVICE, "/info")
+            self.assertEqual(service["rows"], [])
+            self.assertIn("No metered coding offers", service["warning"])
+
+    def test_metered_public_gets_only(self):
+        import hashlib
+        text = "/v1/models?operation=metered"
+        coding = "/v1/models?operation=metered-coding"
+        calls = []
+        async def public(service, path):
+            calls.append((service, path))
+            if path == "/info":
+                return dict(DIRECTORY, services={"metered": {"catalogue": text},
+                             "metered-coding": {"catalogue": coding}})
+            if path == text:
+                raise TimeoutError
+            row = dict(provider="openrouter", model="example", route_id="metered",
+                       mint=A.mint, unit=A.unit, keyset=A.keyset, friendly_name="Spoofed",
+                       pricing="metered-v1", input_per_million=1000000,
+                       output_per_million=1000000, denominator=1000000,
+                       rounding="ceil_total", usage_fields=["prompt_tokens", "completion_tokens"],
+                       output_limit=16384, max_tender=100000, max_charge_limit=10000,
+                       coding=dict(version=1, tools=True, max_tokens=16384))
+            row["rate_version"] = hashlib.sha256(json.dumps([row],sort_keys=True).encode()).hexdigest()
+            return dict(object="list", data=[row])
+        with patch("credits.comparison_get", side_effect=public), patch.object(
+            Vault, "balances", side_effect=AssertionError
+        ), patch("credits.fetch", side_effect=AssertionError):
+            result = self.client.get("/balances/metered?origin=https://ignored.test").json()
+        self.assertCountEqual(calls, [(credits.SERVICE, path) for path in ("/info", text, coding)])
+        service, = result["services"]
+        self.assertIn("unavailable", service["warning"])
+        row, = service["rows"]
+        self.assertIn(A.name, row["rate"])
+        self.assertNotIn("Spoofed", str(result))
+        self.assertNotIn("enabled", row)
+        self.assertNotIn("price", row)
 
     def detect(self, value, **extra):
         return self.client.post("/balances/data", headers=self.headers,
@@ -190,7 +237,7 @@ class Balances(unittest.TestCase):
             result = asyncio.run(credits.comparison("https://one.test"))
         self.assertTrue(result["unavailable"])
         request, = seen
-        self.assertEqual((request.method,str(request.url)),("GET","https://one.test/v1/models"))
+        self.assertEqual((request.method,str(request.url)),("GET","https://one.test/info"))
         self.assertFalse({"authorization","cookie","x-cashu"} & set(request.headers))
 
     def test_comparison_configuration(self):
@@ -214,6 +261,8 @@ class Balances(unittest.TestCase):
                        enabled=True, change=dict(quote="a"*64, max_tender=1000))
             wrong = dict(row, route_id="wrong", keyset=B.keyset, friendly_name=A.name)
             stale = dict(row, route_id="stale")
+            if path == "/info":
+                return DIRECTORY
             if path == "/v1/models":
                 return dict(object="list", data=[dict(id="shared",clear402=[row,wrong,stale])])
             self.assertEqual(path, "/api/terms")
@@ -234,9 +283,9 @@ class Balances(unittest.TestCase):
                     credit=A.id, price=price, max_tender=1000)])
             self.assertEqual(first["service"],"https://one.test")
             self.assertEqual(second["service"],"https://two.test")
-            self.assertEqual(len(calls),5)
+            self.assertEqual(len(calls),7)
             self.assertEqual(client.get("/balances/rates").status_code,503)
-            self.assertEqual(len(calls),5)
+            self.assertEqual(len(calls),7)
 
     def test_discovery_both_directions_and_outage(self):
         def offer(c,route,model):
@@ -249,9 +298,9 @@ class Balances(unittest.TestCase):
         models = dict(object="list",data=[dict(id="alpha",clear402=[first,second]),
             dict(id="beta",clear402=[third,bad,stale])])
         terms = dict(preview=False,routes=[first,second,third,bad,bad,dict(stale,price=2)])
-        with patch("credits.fetch",side_effect=[models,terms]) as get:
+        with patch("credits.fetch",side_effect=[DIRECTORY,models,terms]) as get:
             rows = self.client.get("/balances/rates").json()["offers"]
-            self.assertEqual([call.args for call in get.call_args_list],[("/v1/models",),("/api/terms",)])
+            self.assertEqual([call.args for call in get.call_args_list],[("/info",),("/v1/models",),("/api/terms",)])
             self.assertEqual([r["credit"] for r in rows if r["model"]=="alpha"],[A.id,B.id])
             self.assertEqual([r["price"] for r in rows if r["credit"]==A.id],[1,2])
             self.assertEqual(len(rows),3)

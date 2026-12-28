@@ -216,6 +216,37 @@ el("input").oninput = event => {
 el("credit").onchange = () => render();
 el("direction").onchange = el("model").onchange = compare;
 el("refresh").onclick = refresh;
+
+// Metered results never populate the funded model picker or balance state.
+el("metered").onclick = async () => {
+  const button = el("metered");
+  const results = el("metered-results");
+  button.disabled = true;
+  results.textContent = "Checking public text and coding rates…";
+  try {
+    const response = await fetch("/balances/metered", {cache:"no-store"});
+    if (!response.ok) throw new Error();
+    const data = await response.json();
+    results.replaceChildren(node("small", data.checked), node("p", data.notice));
+    for (const service of data.services) {
+      results.append(node("h3", service.service));
+      if (service.warning) results.append(node("p", service.warning));
+      for (const row of service.rows) {
+        const card = node("article", "");
+        const details = node("details", "");
+        details.append(node("summary", "Credit identity and rate version"), node("small", row.identity));
+        card.append(node("strong", label(row)), node("p", row.rate),
+                    node("b", row.reason), node("p", row.payment), details);
+        results.append(card);
+      }
+    }
+    button.textContent = "Refresh metered rates";
+  } catch {
+    results.textContent = "Metered rates unavailable. Please try again.";
+  } finally {
+    button.disabled = false;
+  }
+};
 for (const op of ["review","withdraw","resume","ack"]) el(op).onclick = () => act(op);
 el("copy").onclick = async () => {
   try {
