@@ -105,9 +105,9 @@
           <button type="button" id="resume-deposit">Resume deposit</button>
         </div>
         <div id="deposit-entry">
-          <p>Paste a fresh cashuB token. Taskwell will find the matching balance. If the review doesn’t open, tap Review token.</p>
+          <p>Paste a fresh Bech32m (cashub1) or cashuB token. Taskwell will find the matching balance. If the review doesn’t open, tap Review token.</p>
           <label>Credit Key
-            <textarea id="input" rows="3" maxlength="8192" autocomplete="off" spellcheck="false" autocapitalize="off"></textarea>
+            <textarea id="input" rows="3" maxlength="16384" autocorrect="off" autocomplete="off" spellcheck="false" autocapitalize="off"></textarea>
           </label>
           <button type="button" id="review">Review token</button>
         </div>
@@ -128,7 +128,15 @@
         <p>Redeem this token in a compatible wallet before confirming. You can reopen the same token here until you confirm.</p>
         <button id="resume">Show pending token</button>
         <div id="reveal" hidden>
+          <label id="format-label">Sharing format
+            <select id="token-format">
+              <option value="bech32m">Bech32m · recommended for OakGate</option>
+              <option value="cashuB">cashuB · compatible wallets</option>
+            </select>
+          </label>
+          <small>Both formats carry the same credits. Redeem only once.</small>
           <label>Cash-out token<textarea id="output" rows="4" readonly spellcheck="false" autocomplete="off"></textarea></label>
+          <small>Tap the token to select it all, or use the copy button below.</small>
           <button id="copy">Copy token</button>
           <button id="ack" class="secondary">I redeemed this token</button>
         </div>

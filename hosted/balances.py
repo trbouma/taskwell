@@ -11,6 +11,7 @@ from fastapi import HTTPException, Request
 from fastapi.responses import Response, FileResponse, HTMLResponse, RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
+from token_sharing import MAX_SHARED, shared, standard
 from credits import SERVICE, discover_fixed, metered_catalogue
 from metered import snapshot as metered_snapshot
 from credits import CREDITS, token_limit, catalogue, comparison, comparison_origins, detect_token
@@ -34,11 +35,18 @@ async def command(request, site, user, paid=False, funding=False, metered=False)
     body = bytearray()
     async for chunk in request.stream():
         body.extend(chunk)
-        if len(body) > 9000:
+        if len(body) > MAX_SHARED + 512:
             raise HTTPException(413)
     try:
         data = json.loads(body.decode(), object_pairs_hook=unique)
         op = data["op"]
+        if len(body) > 9000 and not (
+            op in ("detect", "review", "fund") and isinstance(data.get("token"), str)
+            and data["token"].startswith(("cashub1", "CASHUB1"))
+        ):
+            raise HTTPException(413)
+        if op in ("detect", "review", "fund"):
+            data["token"] = standard(data["token"])
         if op == "detect" and set(data) == {"op", "token"}:
             return data
         fields = {"op","credit","version"}
@@ -318,6 +326,9 @@ def install(app, site, session):
             raise HTTPException(503, "Balance unavailable") from None
         if await run_in_threadpool(access, request) != user:
             raise HTTPException(401)
+        if action and action["op"] in ("withdraw", "resume") and result.get("token"):
+            # The legacy API field and encrypted pending withdrawal remain unchanged.
+            result["shared_token"] = shared(result["token"])
         return result
 
     if drive:

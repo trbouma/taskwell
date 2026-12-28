@@ -147,6 +147,33 @@ class Balances(unittest.TestCase):
         return self.client.post("/balances/data", headers=self.headers,
                                 json=dict(op="detect", token=value, **extra))
 
+    def test_sharing_and_recovery(self):
+        from token_sharing import shared, standard
+        for c in credits.CREDITS.values():
+            value = token(c.id, credit=c)
+            wrapped = shared(value)
+            self.assertTrue(wrapped.startswith("cashub1"))
+            self.assertEqual(self.detect(wrapped.upper()).json(), self.detect(value).json())
+            self.assertEqual(self.post("review", credit=c, token=wrapped).json()["amount"], 2)
+            result = self.post("fund", credit=c, token=wrapped).json()
+            self.assertEqual(self.exchange.call_args.args[1], value)
+            out = self.post("withdraw", result["balance"]["version"], c).json()
+            self.assertEqual(out["token"], swapped(value))
+            self.assertEqual(standard(out["shared_token"]), out["token"])
+            again = self.post("resume", out["balance"]["version"], c).json()
+            self.assertEqual(out, again)
+            self.assertNotIn(out["shared_token"], self.client.get("/balances/data").text)
+        self.assertEqual(self.exchange.call_count, len(credits.CREDITS))
+
+    def test_invalid_sharing_never_exchanges(self):
+        from token_sharing import shared
+        wrapped = shared(token("one"))
+        for bad in (wrapped[:-1], wrapped[:5].upper()+wrapped[5:], wrapped+"q",
+                    wrapped[:-1]+("q" if wrapped[-1] != "q" else "p"), "cashub1"+"q"*9832):
+            self.assertEqual(self.detect(bad).status_code, 400)
+            self.assertEqual(self.post("fund", token=bad).status_code, 400)
+        self.exchange.assert_not_called()
+
     def test_detect_supported_tokens_without_deposit(self):
         for credit in credits.CREDITS.values():
             value = token("one", "two", credit=credit)
@@ -390,12 +417,13 @@ class Balances(unittest.TestCase):
         self.assertEqual(self.post("fund", 2, token=token("new")).json()["balance"]["available"], 2)
 
     def test_lost_refresh_reply_survives_restart_and_replays_once(self):
+        from token_sharing import shared
         original = token("timeout")
         self.exchange.side_effect = httpx.ReadTimeout("lost")
-        res = self.post("fund", token=original)
+        res = self.post("fund", token=shared(original))
         self.assertEqual(res.json()["deposit_status"], "pending")
         key = self.exchange.await_args.args[2]
-        for secret in (key, original):
+        for secret in (key, original, shared(original)):
             self.assertNotIn(secret, res.text)
             self.assertNotIn(secret.encode(), self.vault.path.read_bytes())
         self.app = server.create_app(self.cache, "test")

@@ -81,7 +81,11 @@ class Guest(unittest.TestCase):
         path=f'/testdrive/reports/{A.id}/{b["reports"][0]["id"]}/pdf'
         self.assertEqual(other.get(path).status_code,404)
         self.assertEqual(self.client.get(path).status_code,200)
-        token=self.do("resume").json()["token"]
+        from token_sharing import standard
+        result = self.do("resume").json()
+        token = result["token"]
+        self.assertEqual(standard(result["shared_token"]), token)
+        self.assertIn('id="token-format"', self.page.text)
         self.assertEqual(jobs.inspect_token(token,A)[0],9)
         self.assertNotIn(token,self.client.get("/testdrive/data").text)
         self.f.app=server.create_app(self.f.cache,"test")

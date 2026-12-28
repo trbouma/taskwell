@@ -103,7 +103,12 @@ class Barbecue(SimulatedGateway, unittest.TestCase):
             self.cli("release")
             self.cli("release")
             self.assertEqual(copy.call_args_list[0], copy.call_args_list[1])
-            P.proofs(copy.call_args.kwargs["input"].decode(), 2)
+            from taskwell.token_sharing import standard
+            value = copy.call_args.kwargs["input"].decode()
+            self.assertTrue(value.startswith("cashub1"))
+            P.proofs(standard(value), 2)
+            command(Namespace(action="release", name="barbecue", format="cashuB"))
+            self.assertEqual(copy.call_args.kwargs["input"].decode(), standard(value))
         with self.assertRaises(ReviewRequired):
             self.cli("run")
 

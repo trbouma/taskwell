@@ -22,6 +22,7 @@ from clear402_agent import protocol
 from cryptography.fernet import Fernet
 from langgraph.checkpoint.sqlite import SqliteSaver
 
+from .token_sharing import shared, standard
 from .change_refresh import GatewayChange, identity
 from .offers import DEFAULT, OFFERS, Offer, bound_offer, select
 from .topup import aligned, top_up
@@ -40,6 +41,16 @@ def private_dir(path):
     path.mkdir(mode=0o700, parents=True, exist_ok=True)
     if path.is_symlink() or path.stat().st_uid != os.getuid() or path.stat().st_mode & 0o077:
         raise SystemExit("Use an owner-only Taskwell directory.")
+
+
+def incoming_token(clipboard):
+    try:
+        value = read_token(clipboard)
+        if value.startswith(("cashub1", "CASHUB1")):
+            value = re.sub(r"[\s\u200B\u00AD]", "", value)
+        return standard(value)
+    except ValueError:
+        raise PolicyError("Invalid credit token") from None
 
 
 def read_token(clipboard):
@@ -295,8 +306,8 @@ def command(args, report=console, stop=None, expected_run=None, expected_status=
                         raise SystemExit("Top Up unavailable. Check the balance, cap and recovery status.")
                     if type(args.amount) is not int or not 1 <= args.amount <= current.top_up_limit:
                         raise SystemExit(f"Enter a token amount from 1 to {current.top_up_limit}.")
-                    token = read_token(args.clipboard)
                     try:
+                        token = incoming_token(args.clipboard)
                         if current.can_fund:
                             client.fund(token, amount=args.amount)
                             total = client.remaining_credits
@@ -334,6 +345,8 @@ def command(args, report=console, stop=None, expected_run=None, expected_status=
                 # Closing is final. Repeating release recovers the same bearer token.
                 closed.touch()
                 token = store.release(run)
+                if getattr(args, "format", "bech32m") == "bech32m":
+                    token = shared(token)
                 subprocess.run(["/usr/bin/pbcopy"], input=token.encode(), check=True)
                 report("Run closed. Change copied to clipboard. Import once in OakGate.")
                 return
@@ -348,7 +361,7 @@ def command(args, report=console, stop=None, expected_run=None, expected_status=
                     raise SystemExit("Resume the existing run before adding funds.")
                 if (values and not snapshot.next) or not 1 <= args.amount <= min(offer.policy.max_tender, LIMIT - spent):
                     raise SystemExit(f"Completed run or amount above the task or token limit. {offer.terms}")
-                client.fund(read_token(args.clipboard), amount=args.amount)
+                client.fund(incoming_token(args.clipboard), amount=args.amount)
                 report(f"Loaded {client.remaining_credits} credits locally. Run separately to spend.")
                 return
             if args.action not in ("run", "revise"):
@@ -392,7 +405,8 @@ def main():
     commands.add_parser("next", help="save another Taskwell against this completed balance")
     commands.add_parser("run", help="start or resume a paid Taskwell")
     commands.add_parser("status", help="show local checkpoint and available credits")
-    commands.add_parser("release", help="close this run and copy unused change to the Mac clipboard")
+    release = commands.add_parser("release", help="close this run and copy unused change to the Mac clipboard")
+    release.add_argument("--format", choices=["bech32m", "cashuB"], default="bech32m")
     rates = commands.add_parser("rates", help="compare public Clear402 rates without opening a balance")
     rates.add_argument("--metered", action="store_true", help="compare metered text and coding rates only")
     args = parser.parse_args()

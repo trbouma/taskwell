@@ -503,3 +503,42 @@ test("completed reports render on demand with source toggle and private PDF link
   toggle.onclick();
   assert.equal(view.hidden,false);
 });
+
+test("wrapped Credit Keys preserve punctuation through review and exchange", async () => {
+  const {elements, calls} = await page({}, false);
+  elements.input.value = " cashuBAb-\r\n_C\u200BD\u00AD12== ";
+  await elements.review.onclick();
+  await elements["confirm-deposit"].onclick();
+  assert.deepEqual(calls.map(c => c.token), ["cashuBAb-_CD12==", "cashuBAb-_CD12=="]);
+});
+
+test("tap, double-click and blocked clipboard select the entire return token", async () => {
+  const {elements} = await page({}, false);
+  let selections = 0;
+  elements.output.value = "cashuBAb-_CD12==";
+  elements.output.select = () => { selections++; };
+  elements.output.onclick();
+  elements.output.ondblclick();
+  await elements.copy.onclick();
+  assert.equal(selections, 3);
+  assert.equal(elements.output.value, "cashuBAb-_CD12==");
+});
+
+test("cash-out defaults to Bech32m and switches locally without another withdrawal", async () => {
+  const {elements, calls, events} = await page({}, false, (_, balance) => ({
+    balance: {...balance, id:"a", pending:2}, token:"cashuBoriginal", shared_token:"cashub1shared"
+  }));
+  await elements.resume.onclick();
+  const format = elements["token-format"];
+  assert.equal(elements.output.value, "cashub1shared");
+  format.value = "cashuB";
+  format.onchange();
+  assert.equal(elements.output.value, "cashuBoriginal");
+  format.value = "bech32m";
+  format.onchange();
+  assert.equal(elements.output.value, "cashub1shared");
+  assert.deepEqual(calls.map(c => c.op), ["resume"]);
+  events.pagehide();
+  format.onchange();
+  assert.equal(elements.output.value, "");
+});

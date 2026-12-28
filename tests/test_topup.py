@@ -35,7 +35,8 @@ class TopUp(Balance, unittest.TestCase):
         first, second = token(1), token(2)
         self.add(1, first)
         before = self.act("inspect")
-        self.add(2, second)
+        from taskwell.token_sharing import shared, standard
+        self.add(2, shared(second).upper())
         self.assertEqual(self.act("inspect").available, 3)
         partial = decode(token(2), "cashuB")
         partial["t"][0]["p"][0] = decode(first, "cashuB")["t"][0]["p"][0]
@@ -59,7 +60,7 @@ class TopUp(Balance, unittest.TestCase):
             self.act("release")
             self.act("release")
             self.assertEqual(*copy.call_args_list)
-            combined = copy.call_args.kwargs["input"].decode()
+            combined = standard(copy.call_args.kwargs["input"].decode())
             self.assertEqual(POLICY.proofs(combined, 3),
                              POLICY.proofs(first, 1) | POLICY.proofs(second, 2))
         with self.assertRaises(SystemExit):

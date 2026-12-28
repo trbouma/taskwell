@@ -44,7 +44,14 @@ function resetDeposit(message = "") {
   el("deposit-entry").hidden = false;
   el("deposit-status").textContent = message;
 }
+let handoff = null;
+el("token-format").onchange = () => {
+  if (!handoff) return;
+  el("output").value = el("token-format").value === "bech32m" ? handoff.shared : handoff.original;
+  el("notice").textContent = "";
+};
 function clearFields() {
+  handoff = null;
   resetDeposit();
   el("output").value = "";
   el("reveal").hidden = true;
@@ -219,10 +226,13 @@ async function act(op) {
     }
     let data = {op, credit:b.id, version:b.version};
     if (op === "review") {
-      const token = el("input").value.trim();
+      // Remove wrapping introduced by mail or messaging, never token punctuation.
+      const raw = el("input").value;
+      const token = raw.replace(/[\s\u200B\u00AD]/gu, "");
+      if (token.length > (/^cashub1/i.test(token) ? 9838 : 8192)) throw 400;
       el("deposit-status").textContent = "Checking token…";
       const review = await request({op:"detect", token});
-      if (token !== el("input").value.trim()) return;
+      if (raw !== el("input").value) return;
       b = balances.find(row => row.id === review.credit);
       if (!b) throw 400;
       if (b.deposit) {
@@ -276,7 +286,12 @@ async function act(op) {
     balances[balances.indexOf(b)] = result.balance;
     render(b.id);
     if (result.token) {
-      el("output").value = result.token;
+      const shared = result.shared_token || result.token;
+      const preferred = shared.startsWith("cashub1");
+      handoff = {original:result.token, shared};
+      el("format-label").hidden = !preferred;
+      el("token-format").value = preferred ? "bech32m" : "cashuB";
+      el("output").value = shared;
       el("reveal").hidden = false;
       if (driveDeadline) {
         el("resume").hidden = true;
@@ -295,7 +310,7 @@ async function act(op) {
   } catch (status) {
     if (status === 400) {
       if (op === "fund") resetDeposit();
-      el(op === "review" || op === "fund" ? "deposit-status" : "notice").textContent = "Use a valid cashuB token for a supported credit. Maximum per token is 100,000 Inference Credits or 1,000 for other credits.";
+      el(op === "review" || op === "fund" ? "deposit-status" : "notice").textContent = "Use a valid Bech32m (cashub1) or cashuB token for a supported credit. Maximum per token is 100,000 Inference Credits or 1,000 for other credits.";
     } else {
       clearFields();
       el("wallet").hidden = true;
@@ -416,12 +431,18 @@ el("metered").onclick = async () => {
   }
 };
 for (const op of ["review","resume-deposit","withdraw","resume","ack"]) el(op).onclick = () => act(op);
+function selectToken() {
+  const output = el("output");
+  output.focus();
+  output.select();
+}
+el("output").onclick = el("output").ondblclick = selectToken;
 el("copy").onclick = async () => {
   try {
     await navigator.clipboard.writeText(el("output").value);
     el("notice").textContent = "Copied. Clear the clipboard after redeeming.";
   } catch {
-    el("output").select();
+    selectToken();
     el("notice").textContent = "Copy the selected token manually.";
   }
 };

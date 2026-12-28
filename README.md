@@ -64,7 +64,7 @@ should [check for unfinished requests](deploy/hosted-auth.md#upgrading-from-dire
 With the [optional balance service](deploy/hosted-auth.md#hosted-working-balances-phase-5a)
 enabled, sign in and choose **My Taskwells** → **Manage credits**
 (or **Available Credits** when Taskwells are disabled). Paste a fresh
-cashuB token for a supported credit. Taskwell detects the matching credit on the server,
+Bech32m (`cashub1…`) or `cashuB` token for a supported credit. Taskwell detects the matching credit on the server,
 regardless of the balance on screen. Check the amount, mint and destination
 before choosing **Confirm and exchange**. Tap **Review token** if the
 inline review does not appear. Review alone never spends the token.
@@ -80,6 +80,11 @@ Do not paste or spend the original again. Older deposits are unchanged
 and may include tokens already redeemed elsewhere. **Cash out** returns one
 stored token at a time. Redeem it in a compatible wallet before
 confirming removal. Reopen a pending cash-out after an interruption.
+
+**Sharing Clear credits** defaults to Bech32m in My Taskwells and Test Drive.
+Choose **cashuB** in the sharing menu for a wallet that needs the original
+format. Both copies spend the same credits. Changing the format does not
+create another withdrawal. Keep either copy private.
 
 ### Hosted funded assignments · Phase 5B
 
@@ -535,6 +540,9 @@ check stops the run.
   `poetry run python -m taskwell --name picnic release`. This copies
   spendable value to the Mac clipboard. Import once in OakGate. Repeating
   release retrieves the same token. A closed run cannot spend again.
+  Local clipboard exports default to Bech32m. Use
+  `poetry run python -m taskwell --name picnic release --format cashuB`
+  to copy the same token in the original format.
 - Keep the private run directory and the separate local key at
   `~/.config/taskwell/<name>.key`. Both reside on the same Mac. The
   payment store is encrypted. Task checkpoints and reports contain

@@ -149,7 +149,7 @@ including after a withdrawal. Use fresh tokens for each deposit. Each identity h
 aggregate credit limit. Per token or QR request, allow up to 100,000
 Clear Brazil Inference Credits or 1,000 units of any other credit.
 Check the gateway’s max_quote_amount and max_refresh_amount before
-large payments. Combined claims remain limited to 1,000 credits. Tokens must be unconditional cashuB envelopes up to 8,192 characters
+large payments. Combined claims remain limited to 1,000 credits. Taskwell accepts Bech32m (`cashub1`) and traditional `cashuB` tokens. Sharing defaults to Bech32m. The decoded token must be an unconditional cashuB envelope up to 8,192 characters
 for a pinned identity in hosted/credits.py. Keep existing identities in the
 registry even after offers disappear.
 
