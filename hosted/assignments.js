@@ -65,7 +65,7 @@ window.assignments = (() => {
         "Pass-through allows up to " + row.output_limit.toLocaleString("en-US") +
         " output tokens. Your charge stays within your selected limit in either mode. " +
         "Clear402 receives the entire " + b.largest.toLocaleString("en-US") + "-credit token and returns change. " +
-        "Maximum charge for this call is " + cap.toLocaleString("en-US") + " credits. Keep secrets out of assignments.";
+        "Maximum charge for this call is " + cap.toLocaleString("en-US") + " credits. Keep secrets out of your instructions.";
       return;
     }
     const price = row.price;
@@ -74,10 +74,10 @@ window.assignments = (() => {
       new Option((i+1)*price + " · " + ["Direct answer","Draft and answer","Plan, draft and answer"][Math.min(i,2)], (i+1)*price)));
     el("cap").value = price * Math.min(cap, reset || !prior ? 3 : prior);
     el("risk").textContent = b.available + " available · " + (price === 1 ? "1 credit" : price + " credits") + " per call via " + providerName(row) +
-      ". The model receives your assignment and drafts. " +
+      ". The model receives your instructions and drafts. " +
       (row.max_tender ? "Clear402 receives whole tokens of up to " + (b.fixed_largest ?? b.largest) +
         " credits and returns change. Taskwell refreshes change through Clear402." : "Each call uses one exact token.") +
-      " Work continues after you close the page. Keep secrets out of assignments.";
+      " Work continues after you close the page. Keep secrets out of your instructions.";
   }
 
   function choices() {
@@ -106,7 +106,7 @@ window.assignments = (() => {
         !row.max_tender && b.available ? "Requires separate one-credit tokens" : "Fund this balance to start"));
       return;
     }
-    const button = node("button", "Assign work · " + b.name);
+    const button = node("button", "New Taskwell · " + b.name);
     button.disabled = busy || stopped;
     button.onclick = () => {
       if (busy || stopped) return;
@@ -267,7 +267,7 @@ window.assignments = (() => {
     const list = el("reports");
     const existing = new Map(Array.from(list.children, d => [d.dataset.id, d]));
     list.replaceChildren();
-    if (!reports.length) list.append(node("p","Finished assignments will appear here."));
+    if (!reports.length) list.append(node("p","Completed Taskwells will appear here."));
     for (const [b, r] of reports) {
       const id = b.id + "/" + r.id;
       if (existing.has(id)) {
@@ -283,7 +283,7 @@ window.assignments = (() => {
       title.append(badge, describe(r,b));
       report.append(title, node("p", "Model ID · " + r.model));
       if (r.mode) report.append(node("p","Metered · " + r.mode));
-      if (r.status === "cancelled") report.append(node("p","Unused credits released. Completed steps remain charged. Choose a model to start a new assignment."));
+      if (r.status === "cancelled") report.append(node("p","Unused credits released. Completed steps remain charged. Choose a model to start a new Taskwell."));
       if (r.status === "stopped") report.append(node("p", r.mode ?
         "No payment submitted. Check the rate and available budget. Try a shorter prompt or a larger cap." :
         "Stopped before the next payment. Check rates and remaining credits."));
@@ -315,7 +315,7 @@ window.assignments = (() => {
       balances = rows;
       render(el("credit").value, true);
     } catch {
-      if (current === generation) el("workStatus").textContent = "Reload to check the saved assignment.";
+      if (current === generation) el("workStatus").textContent = "Reload to check the saved Taskwell.";
     }
   }
 
@@ -354,7 +354,7 @@ window.assignments = (() => {
         if (row.max_tender) data.max_tender = row.max_tender;
       }
       if (!data.title || /cashu[AB]/i.test(data.title)) {
-        message.textContent = "Enter an assignment without a token.";
+        message.textContent = "Describe your Taskwell without including a token.";
         return;
       }
       if (!confirm(data.title + "\n\n" + label(row) + " · " + b.name +

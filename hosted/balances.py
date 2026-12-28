@@ -109,7 +109,7 @@ def install(app, site, session):
     template = template.replace("{{compare}}", "yes" if origins or invalid else "no")
 
     paid = os.getenv("TASKWELL_ASSIGNMENTS", "").lower() == "true"
-    template = template.replace("{{title}}", "Work Assignments" if paid else "Working balances")
+    template = template.replace("{{title}}", "My Taskwells" if paid else "Available Credits")
     metered = paid and os.getenv("TASKWELL_METERED_ASSIGNMENTS", "false").lower() == "true"
     template = template.replace("{{metered}}", "yes" if metered else "no")
     if metered:
@@ -133,8 +133,8 @@ def install(app, site, session):
     if paid:
         from assignments import approved, recoverable, submit
         template = template.replace("<!--paid-script-->", '<script defer src="/assignments.js"></script>')
-        template = template.replace("Keep credits here for future assignments. The hosted demo still uses simulated funds. No paid requests run from this page.",
-                                    "Track work across all your credits. Choose a model and a spending limit for each new assignment.")
+        template = template.replace("Keep credits here for future Taskwells. The hosted demo still uses simulated funds. No paid requests run from this page.",
+                                    "Choose a model and a budget for each Taskwell. Review the cost before you confirm.")
 
         @app.get("/html-preview")
         def html_preview():

@@ -119,7 +119,7 @@ function render(id = el("credit").value, polling = false) {
   if (!polling) clearFields();
   el("wallet").hidden = false;
   el("credit").replaceChildren(...balances.map(b => new Option(
-    b.name + " · " + b.available + (b.assignment ? " · assignment" : b.pending ? " · cash-out pending" : ""), b.id)));
+    b.name + " · " + b.available + (b.assignment ? " · Taskwell in progress" : b.pending ? " · cash-out pending" : ""), b.id)));
   if (id) el("credit").value = id;
   const b = selected();
   el("totals").replaceChildren(...["available","pending","spent"].map(k => {
@@ -130,8 +130,8 @@ function render(id = el("credit").value, polling = false) {
   el("identity").textContent = [b.mint,b.unit,b.keyset].join("\n");
   el("reserved").hidden = !b.assignment && !b.funding;
   if (b.funding) el("reserved").textContent = b.funding + " reserved while Clear402 combines your top-up.";
-  if (b.assignment) el("reserved").textContent = b.assignment.reserved + " reserved for an assignment. " +
-    (window.assignments ? "See Your assignments above." : "Contact the operator to restore assignment access.");
+  if (b.assignment) el("reserved").textContent = b.assignment.reserved + " reserved for a Taskwell. " +
+    (window.assignments ? "See Taskwell History above." : "Contact the operator to restore access to your Taskwells.");
   el("handoff").hidden = !b.pending;
   el("withdraw").hidden = !b.count || !!b.pending || !!b.assignment;
   el("withdraw").textContent = "Cash out " + b.next + " · token 1 of " + b.count;
@@ -177,7 +177,7 @@ async function act(op) {
       if (b.pending || b.assignment) {
         el("notice").textContent = b.name + (b.pending ?
           " has a pending cash-out. Finish it before topping up." :
-          " is reserved. Check Your assignments to resume or verify cancellation before topping up.");
+          " is reserved. Check Taskwell History to resume or verify cancellation before topping up.");
         return;
       }
       if (b.count >= 100) {

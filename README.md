@@ -7,9 +7,10 @@
 **Stop prompting. Start assigning.**
 
 Taskwell is a prepaid work assistant in the [Mainstay family](https://mainstay.safebox.dev/product-family/).
-Give it a short assignment and an allowance. It plans the work, buys
-individual answers through [Clear402](https://trbouma.github.io/clear402/),
-saves progress and assembles a Markdown report. You keep the change.
+A **Taskwell** is a piece of work with a budget. Describe the result you
+want, choose a model and set the most you’ll spend. Taskwell buys answers
+through [Clear402](https://trbouma.github.io/clear402/), saves progress
+and keeps the change available for your next Taskwell.
 
 The [hosted preview](https://taskwell.safebox.dev) lets you sign in through the
 existing OakGate realm with a separate Taskwell session. The public exercise
@@ -17,7 +18,7 @@ uses simulated credits. See [hosted sign-in and deployment](deploy/hosted-auth.m
 
 ### How a funded harness works
 
-Give Taskwell a prepaid token once. The harness can then buy individual
+Give Taskwell a [Credit Key](https://trbouma.github.io/clear402/milestone-025/) (a prepaid Cashu token). The harness can then buy individual
 answers through Clear402 without a wallet connection or a model provider
 API key. Keycloak identifies the hosted user. The token pays for inference.
 
@@ -61,8 +62,8 @@ should [check for unfinished requests](deploy/hosted-auth.md#upgrading-from-dire
 ### Hosted working balances · Phase 5A
 
 With the [optional balance service](deploy/hosted-auth.md#hosted-working-balances-phase-5a)
-enabled, sign in and choose **Work Assignments** → **Manage credits**
-(or **Working balances** when assignments are disabled). Paste a fresh
+enabled, sign in and choose **My Taskwells** → **Manage credits**
+(or **Available Credits** when Taskwells are disabled). Paste a fresh
 cashuB token for a supported credit. Taskwell detects the matching credit on the server,
 regardless of the balance on screen. Check the amount, mint and destination
 before confirming. Use **Review token** if the prompt does not open. Repeat
@@ -78,15 +79,15 @@ confirming removal. Reopen a pending cash-out after an interruption.
 ### Hosted funded assignments · Phase 5B
 
 When [hosted assignments](deploy/hosted-auth.md#hosted-funded-assignments-phase-5b)
-are enabled, open **Work Assignments**. Under **New assignment**, choose
-a funded model and credit balance. You can also choose **Assign work**
+are enabled, open **My Taskwells**. Under **New Taskwell**, choose
+a funded model and credit balance. You can also choose **New Taskwell**
 from the rate comparison.
-Enter a short task, choose a spending limit and review the payment before
-confirming. One call buys a direct answer. Two buy a draft and answer.
+Describe the work and set your **Taskwell Budget**. Choose **Do a Taskwell**
+to review the payment before confirming. One call buys a direct answer. Two buy a draft and answer.
 With three or more calls, Taskwell plans, drafts and synthesizes within
-the six-credit assignment limit for fixed-price work.
+the six-credit Taskwell limit for fixed-price work.
 
-| Model | Working balances | Credits per call |
+| Model | Accepted credits | Credits per call |
 | --- | --- | ---: |
 | Gemma 3 via Ollama | Satellite Shares, Compute Credits, Clear Credits, ImagineIF Credits | 1 |
 | Mistral Small via OpenRouter | Inference Credits, Clear Brazil | 1 |
@@ -113,22 +114,22 @@ and can be raised to 10,000 per call.
 **Clear402 receives the entire
 selected token** and returns change. The spending limit caps authorized
 charges. It cannot limit the value exposed to the provider if a payment
-fails. Start small. Keep secrets out of assignments and drafts.
+fails. Start small. Keep secrets out of instructions and drafts.
 
-Work continues after you leave. Reopen **Work Assignments** to see
+Work continues after you leave. Reopen **My Taskwells** to see
 active tasks and up to ten saved reports per balance. Each entry shows
 the model, provider, credit type, spending limit and actual charge.
 Expand a report to read the final answer and earlier steps. A pending
 payment reserves its token. Choose **Resume saved purchase** to recover
 the same step. If review is required, contact the operator. Creating another
-assignment can incur new charges. The hosted reports stay in Taskwell's
+Taskwell can incur new charges. The hosted reports stay in Taskwell's
 encrypted balance store. No OakGate wallet permissions are needed.
 
 ## Who manages the work?
 
 In a typical chatbot conversation you steer each turn. You might ask
 for a menu, then request a shopping list and finally ask for a cost check.
-In Taskwell, you describe the whole assignment and approve a budget.
+For a Taskwell, you describe the overall result and approve a budget.
 The harness coordinates those steps, saves the drafts and tracks what
 each call costs. You review the result. A chat interface can run an agent
 too. The distinction is who manages the steps.
@@ -136,7 +137,7 @@ too. The distinction is who manages the steps.
 [Visitor introduction](website/index.md) · [001 — Funded Agent Harness Architecture](docs/001-funded-agent-harness-architecture.md) · [002 — Taskwell in Action](docs/002-taskwell-in-action.md) · [A funded task](website/funded-task.md)
 
 [Taskwell in Action](website/milestone-002.md) follows a live ten-credit
-balance through two assignments and a recovered final payment. Nine calls
+balance through two Taskwells and a recovered final payment. Nine calls
 settled and one credit remained.
 
 [003 — Prepaid Knowledge Work and Sponsored Intelligence](docs/003-prepaid-knowledge-work-and-sponsored-intelligence.md)
@@ -149,7 +150,7 @@ introduces read-only rate comparisons. The [visitor overview](website/milestone-
 eight credits could buy at two different rates.
 
 [005 — Funded Assignments, Metered Intelligence and Subagent Allowances](docs/005-funded-assignments-metered-intelligence-and-subagent-allowances.md)
-records a live Standard-mode assignment using Qwen3 Coder through OpenRouter.
+records a live Standard-mode Taskwell using Qwen3 Coder through OpenRouter.
 The Bitcoin Savings Calculator cost 2,637 Inference Credits. The
 [visitor overview](website/milestone-005.md) explains the receipt and
 how Taskwell saved 97,363 credits in change.
@@ -159,9 +160,9 @@ traces a 99,000-credit OakGate payment from the QR request to the stored
 token. [Follow the payment](website/milestone-006.md) through Spurline,
 Clear Brazil and Clear402.
 
-### Use a completed HTML assignment
+### Use a completed HTML Taskwell
 
-Expand a completed report under **Work Assignments**. When the final answer
+Expand a completed report under **My Taskwells**. When the final answer
 contains a complete HTML document, either directly or in a single HTML
 code block, Taskwell offers **Preview**, **Download HTML** and **Copy Code**.
 These work on saved answers without another model call or payment.
@@ -174,7 +175,7 @@ data. Downloaded code runs outside the sandbox when opened, so review it first.
 
 ### If a hosted provider is unavailable
 
-Under **Your assignments**, retry the saved purchase later or choose
+Under **Taskwell History**, retry the saved purchase later or choose
 **Cancel and verify release** when offered. This works for a single
 Clear token that covers the exact price or includes change. Taskwell keeps the funds
 reserved until Clear402 blocks the old retry and checks that the mint
@@ -209,7 +210,7 @@ cached input (when offered) and output rates, spending limits and sample costs f
 250 output tokens. This comparison never submits a token or reserves funds.
 The hosted [Qwen pilot](deploy/hosted-auth.md#metered-qwen-assignments)
 can separately enable one metered answer from the primary gateway.
-Choose **Qwen3 Coder** under **New assignment**, set a whole-credit cap
+Choose **Qwen3 Coder** under **New Taskwell**, set a whole-credit cap
 and review the mode and token value before approving. Standard mode budgets
 for the prompt first. Pass-through permits up to 16,384 output tokens
 within the same approved charge ceiling. The local apps
@@ -228,17 +229,17 @@ display-only. Discovery origins never grant permission to spend.
 
 ### Compare independent gateways in hosted Taskwell
 
-Open **Work Assignments → Compare rates**. Start with a credit to see
+Open **My Taskwells → Compare rates**. Start with a credit to see
 models or select a model to compare its rates by credit. Each result shows
 the gateway URL, upstream provider, per-call price and change terms.
 Taskwell groups identical model IDs and sorts prices within the same
 credit. Different credits have no implied exchange rate.
 
 Hosted deployments always retain `https://compute.safebox.dev` for new
-assignments and recovery. An operator can add up to four comparison
+Taskwells and recovery. An operator can add up to four comparison
 gateways via [hosted configuration](deploy/hosted-auth.md#additional-comparison-gateways).
 Only recognized Clear credits appear. Additional gateways are read-only
-even if a route matches an approved assignment exactly.
+even if a route matches an approved Taskwell exactly.
 
 ## Choose an offer before funding
 
@@ -259,7 +260,7 @@ additional fee. A task including revisions can spend at most ten.
 For an exact-payment route, load a fresh single-credit token for each
 step. After a confirmed step, use **Top Up** and **Resume** to continue.
 If a payment is pending, resume the original purchase before adding funds.
-A typical assignment needs three to six separate calls.
+A typical Taskwell needs three to six separate calls.
 
 ```sh
 poetry run python -m taskwell --name fair create --offer imagineif-gemma
@@ -268,7 +269,7 @@ poetry run python -m taskwell --name fair top-up --amount 1 --clipboard
 poetry run python -m taskwell --name fair run
 ```
 
-Saving binds the offer to this balance. **Next task**, revisions and
+Saving binds the offer to this balance. **New Taskwell**, revisions and
 recovery use the same policy. To change offers, create another balance.
 Existing balances need no migration. The hosted preview remains a simulation.
 
@@ -296,16 +297,16 @@ balance and use the clipboard actions. Keep it private. The server listens
 only on `127.0.0.1`. Do not publish or forward that port.
 
 - Select a saved balance in the sidebar or name a new one. Enter a
-  one-line assignment of up to 320 characters. Saving is free.
+  one-line description of up to 320 characters. Saving is free.
 - **Top Up** reads a fresh token from the Mac clipboard after confirmation.
-  **Run assignment** asks separately before spending. Clear402 and the
-  model provider receive the assignment and drafts.
+  **Do a Taskwell** asks separately before spending. Clear402 and the
+  model provider receive your instructions and drafts.
 - Watch progress, **Pause** before the next call, or **Resume** the same
   purchase. The browser shows the saved report or available pending drafts.
   Reports, revisions and drafts display formatted Markdown. Choose
   **Show Markdown** to see the saved source. Switching views costs no
   credits. Raw HTML, links and external images stay inactive.
-  **Next task** reuses the change. **Cash out** closes the balance and
+  **New Taskwell** reuses the change. **Cash out** closes the balance and
   copies the token to the Mac clipboard.
 - The web interface and terminal console share the same local files and
   exclusive balance lock. Use one at a time. Choose **Refresh** after
@@ -330,11 +331,11 @@ poetry run taskwell
 1. Give the working balance a short name such as `book-fair`. Enter a single line of
    up to 320 characters, for example *Plan a Saturday book fair for 40
    neighbours with $300. Include a timetable and volunteer roles.*
-   **Save** locks the assignment to that name locally. Saving is free.
+   **Save** locks the Taskwell to that name locally. Saving is free.
 2. For the default offer, copy a Clear Brazil Inference Credits token from OakGate. Enter its
    exact value (1–10) beside **Top Up** and confirm the clipboard import.
-   Clear the clipboard afterwards. Keep the token out of the assignment.
-3. Confirm **Run** to send the task to the selected model through Clear402.
+   Clear the clipboard afterwards. Keep the token out of the Taskwell.
+3. Confirm **Do a Taskwell** to send the task to the selected model through Clear402.
    One planning call, one to four drafts and a final answer cost **3–6
    credits** at one credit per call. If the proposed steps are invalid,
    Taskwell uses two drafting steps. The agent produces text only. It
@@ -342,32 +343,32 @@ poetry run taskwell
 4. **Pause** stops before the next call. **Quit** waits for active work
    to reach a safe stopping point. Enter the same name and choose **Open**
    to recover progress, then **Resume**. A pending payment must be
-   resumed promptly with its original journal. Each assignment has a
+   resumed promptly with its original journal. Each Taskwell has a
    ten-credit cap, including top-ups.
 5. **View** shows the current report. Scroll with Page Up and Page Down.
-   **Next task** saves a new assignment using the remaining balance.
-   Confirm **Run** separately for each assignment. **New** starts a
+   Choose **New Taskwell** to reuse the remaining balance.
+   Choose **Do a Taskwell** and confirm before spending. **New** starts a
    separate balance and leaves the previous one intact.
 6. **Cash out** permanently closes the named balance and copies its change
    to the Mac clipboard. Import it once in OakGate. **Re-copy** retrieves
    the same bearer token.
 
-### Revise a completed assignment
+### Refine a completed Taskwell
 
 Open a balance with a completed report in the browser or terminal console.
-Choose **Revise**, enter one line of up to 320 characters and review the
+Choose **Refine Taskwell**, enter one line of up to 320 characters and review the
 charge. For example, after receiving a business plan, ask for a follow-up.
 
 > Keep the startup budget fixed. Show how many coffees per day we would
 > need to sell if the monthly rent increased by $500. State your assumptions.
 
 Each confirmed revision costs **one credit in the saved unit**. Taskwell asks for
-an updated answer in one call. It keeps the original assignment, the latest
+an updated answer in one call. It keeps the original Taskwell, the latest
 answer and as much earlier context as fits the service limits. Long drafts
 and older requests may be shortened. Changes you make directly to a Markdown
 file do not enter the conversation.
 
-- Each revision counts toward the original ten-credit assignment cap.
+- Each revision counts toward the original ten-credit Taskwell cap.
   If five credits went to the initial report, at most five revisions remain.
   **Top Up** adds funds without resetting the cap.
 - The newest report includes the requests and responses, newest first,
@@ -375,7 +376,7 @@ file do not enter the conversation.
   `result-2.md` gains a sibling named `result-2-revision-1.md`.
 - **Resume** retries an interrupted revision with its saved purchase ID.
   Avoid submitting the same change as a new request.
-- **Next task** starts a separate assignment and resets its context.
+- **New Taskwell** starts fresh without the previous conversation.
   Request any revisions to the current task before moving on.
 
 The CLI also prompts for a change and confirmation.
@@ -388,10 +389,10 @@ poetry run python -m taskwell --name book-fair revise
 
 For example, if your first task spends four of ten credits, the next
 task starts with six. After a restart, enter the original balance name,
-choose **Open**, then **Next task**. No clipboard transfer is needed.
+choose **Open**, then **New Taskwell**. No clipboard transfer is needed.
 You can top up before or after saving the next task.
 
-Each balance handles one assignment at a time. Finish the current task
+Each balance handles one Taskwell at a time. Finish the current task
 and resolve any pending purchase before starting another. The encrypted
 budget stays in place. Each task has its own purchase IDs and checkpoints.
 The first report remains in `~/.taskwell/<name>/result.md` (or
@@ -399,7 +400,7 @@ The first report remains in `~/.taskwell/<name>/result.md` (or
 `result-2.md`, `result-3.md` and so on in the same directory. Earlier
 reports show the balance at completion. Use **Open** for the current amount.
 
-From the command line, `next` prompts for the assignment and saves it
+From the command line, `next` prompts for the new instructions and saves it
 without spending. The following example uses an existing completed balance.
 
 ```sh
@@ -412,12 +413,12 @@ The console can open the original `barbecue` run by name. It retains its
 original workflow and report. The CLI commands below also work for saved
 custom runs. The run marker, checkpoints and reports include plaintext
 task data. Clear402 and the model provider see task text when you run it.
-Keep sensitive information out of the assignment.
+Keep sensitive information out of the Taskwell.
 
 ### Top up a working balance
 
 Open the balance by name. The field beside **Top Up** starts at the
-maximum you can add. For example, after a completed assignment leaves
+maximum you can add. For example, after a completed Taskwell leaves
 one credit, you can add up to nine. Issue a fresh Clear Brazil Inference
 Credits token in OakGate, copy it and enter the **amount being added**.
 Review the old and new balances, confirm, then clear your clipboard.
@@ -428,9 +429,9 @@ poetry run python -m taskwell --name book-fair status
 poetry run python -m taskwell --name book-fair top-up --amount 9 --clipboard
 ```
 
-During an unfinished assignment, the credits already spent plus the
+During an unfinished Taskwell, the credits already spent plus the
 working balance cannot exceed ten. After completion you can replenish
-the balance to ten for the next assignment. A full or closed balance,
+the balance to ten for the next Taskwell. A full or closed balance,
 pending purchase or incomplete recovery blocks top-ups.
 
 Taskwell checks the amount, mint, unit, keyset and proof overlap against
@@ -494,7 +495,7 @@ poetry run python -m taskwell --help
 
 Issue a single 10-credit Inference Credits token from Clear Brazil in
 OakGate. Copy it to your Mac clipboard. Keep it out of prompts and shell
-history. Use a fresh name for a new assignment. The default is
+history. Use a fresh name for a new Taskwell. The default is
 `barbecue`. The following example uses `picnic`.
 
 ```sh

@@ -122,13 +122,13 @@ class NextTask(ModalScreen[str]):
 
     def compose(self) -> ComposeResult:
         with Vertical(id="dialog"):
-            title = (f"Revise assignment {self.previous.number}" if self.revision else
-                     f"Assignment {self.previous.number + 1}")
+            title = (f"Refine Taskwell {self.previous.number}" if self.revision else
+                     f"Taskwell {self.previous.number + 1}")
             yield Static(f"{title}   ·   {self.previous.available} credits available")
-            prompt = "What should change?" if self.revision else "Next assignment"
+            prompt = "What should change?" if self.revision else "New Taskwell"
             yield Input(placeholder=f"{prompt} (up to {MAX_ASSIGNMENT} characters)", id="task")
             yield Static("Review before spending 1 credit." if self.revision else
-                         "Save for free. Run separately to spend.", id="feedback")
+                         "Saving is free. Confirm separately to spend.", id="feedback")
             with Horizontal():
                 yield Button("Cancel", id="cancel")
                 yield Button("Review" if self.revision else "Save", id="save-task", variant="success")
@@ -184,21 +184,21 @@ class Taskwell(App):
             with Horizontal():
                 yield Input(placeholder="Balance name  ·  e.g. picnic", id="name", max_length=48)
                 yield Button("Open", id="inspect")
-                yield Button("Next task", id="next", variant="success")
+                yield Button("New Taskwell", id="next", variant="success")
                 yield Button("New", id="new", tooltip="Start a separate balance")
                 yield Button("Offer", id="offer")
                 yield Button("Rates", id="rates")
                 yield Button("Quit", id="quit")
-            yield Static(f"Assignment  ·  up to {MAX_ASSIGNMENT} characters  ·  text only", id="hint")
+            yield Static(f"Taskwell  ·  up to {MAX_ASSIGNMENT} characters  ·  text only", id="hint")
             with Horizontal():
-                yield Input(placeholder="What should the agent work on?", id="assignment")
+                yield Input(placeholder="What would you like done?", id="assignment")
                 yield Button("Save", id="create", variant="success")
-                yield Button("Revise · 1 credit", id="revise", variant="success")
+                yield Button("Refine Taskwell · 1 credit", id="revise", variant="success")
             yield Static(id="balance")
             with Horizontal():
                 yield Input("10", type="integer", id="amount", tooltip="Exact token value in the selected credits")
                 yield Button("Top Up", id="fund")
-                yield Button("Run", id="run", variant="success")
+                yield Button("Do a Taskwell", id="run", variant="success")
                 yield Button("Pause", id="pause")
                 yield Button("View", id="view")
                 yield Button("Cash out", id="release")
@@ -233,16 +233,16 @@ class Taskwell(App):
         self.field("name").value = self.field("assignment").value = ""
         self.controls()
         self.field("name").focus()
-        self.say("Open a named balance or save an assignment under a new name.")
+        self.say("Open a named balance or save a Taskwell under a new name.")
         self.show_text("Use Offer to select a model and credits before saving. Default is Mistral with Inference Credits.\n\n"
-                       "Run buys a plan, 1–4 drafts and a final answer. Next task reuses your change. "
-                       "Taskwell produces text only. Keep tokens and private information out of your assignment.")
+                       "Choose Do a Taskwell to buy a plan, 1–4 drafts and a final answer. New Taskwell reuses your change. "
+                       "Taskwell produces text only. Keep tokens and private information out of your instructions.")
 
     def controls(self):
         s = self.state
         idle = not self.busy
         offer = s.offer if s else self.draft_offer
-        self.query_one("#brand", Static).update("TASKWELL  /  " + offer.title + "  /  1 per call")
+        self.query_one("#brand", Static).update("My Taskwells  /  " + offer.title + "  /  1 per call")
         self.query_one("#offer", Button).display = not s
         self.field("name").disabled = self.field("assignment").disabled = bool(s) or self.busy
         self.field("amount").disabled = not (idle and s and s.top_up_limit)
@@ -263,17 +263,17 @@ class Taskwell(App):
         for key, active in enabled.items():
             self.query_one("#" + key, Button).disabled = not active
         self.query_one("#run", Button).label = ("Rebuild" if s and s.complete else
-                                                "Resume" if s and (s.spent or s.pending) else "Run")
+                                                "Resume" if s and (s.spent or s.pending) else "Do a Taskwell")
         self.query_one("#view", Button).label = "Drafts" if s and s.drafts else "View"
         self.query_one("#release", Button).label = "Re-copy" if s and s.closed else "Cash out"
-        balance = "Working balance  ·  10 credit cap per assignment"
+        balance = "Available Credits  ·  Taskwell Budget up to 10 credits"
         if s:
             flag = "Closed" if s.closed else "Pending" if s.pending else "Complete" if s.complete else "Open"
-            balance = f"Balance {s.available} credits  /  Task {s.number}  ·  {flag}  /  {s.spent} of {LIMIT} spent"
+            balance = f"Balance {s.available} credits  /  Taskwell {s.number}  ·  {flag}  /  {s.spent} of {LIMIT} spent"
             if s.top_up_limit:
                 balance += f"  /  Add up to {s.top_up_limit}"
             if s.recovery:
-                balance = (f"Task {s.number}  /  {s.spent} saved steps  /  "
+                balance = (f"Taskwell {s.number}  /  {s.spent} saved steps  /  "
                            f"{s.recovery.locked} locked  /  {s.available} available")
         if self.busy and self.operation in ("run", "revise"):
             balance = "Running   /   1 credit per call   /   10 credit cap"
@@ -316,7 +316,7 @@ class Taskwell(App):
                 if not request:
                     return
                 args.assignment = request
-                message = (f"“{request}”\n\nSend this change and assignment context to Clear402 and "
+                message = (f"“{request}”\n\nSend this change and Taskwell context to Clear402 and "
                            f"the model provider? Spend 1 credit and keep {s.available - 1}. "
                            "Your previous report stays saved.")
                 self.push_screen(Confirm(s.offer.terms + "\n" + message, "Spend 1 credit"),
@@ -351,10 +351,10 @@ class Taskwell(App):
         elif action == "run" and s.recovery:
             message = (f"Resume {s.recovery.step} with the same purchase ID and saved request? "
                        f"{s.recovery.locked} credits are locked. Taskwell will retry up to twice "
-                       "and continue any remaining steps within the assignment cap.")
+                       "and continue any remaining steps within the Taskwell budget.")
             label = "Resume"
         elif action == "run" and not s.complete:
-            message = (f"Start or resume task {s.number} in {name}? Taskwell sends your assignment and drafts to Clear402 "
+            message = (f"Start or resume Taskwell {s.number} in {name}? Taskwell sends your instructions and drafts to Clear402 "
                        "and the model provider. Each call costs 1 credit. "
                        f"The run may use all remaining funds within the {LIMIT}-credit cap. "
                        "Any pending payment resumes first.")
@@ -378,9 +378,9 @@ class Taskwell(App):
             self.show_text(self.state.output.read_text(encoding="utf-8"))
             self.query_one("#log").focus()
             if self.state.can_continue and self.state.spent >= LIMIT:
-                self.say("Ten-credit task cap reached. Choose Next task for a new assignment.")
+                self.say("Ten-credit budget reached. Choose New Taskwell to start again.")
             elif self.state.can_continue and not self.state.available:
-                self.say("Top up to revise this report or start another assignment.")
+                self.say("Top up to refine this report or start another Taskwell.")
             else:
                 self.say(str(self.state.output))
         except (OSError, UnicodeError):
@@ -466,17 +466,17 @@ class Taskwell(App):
             self.say("Closed. Change copied to clipboard. Import once in OakGate.")
         elif args.action == "top-up":
             self.say(f"Added {args.amount}. Balance {status.available}. Clear your clipboard. "
-                     + ("Choose Next task." if status.complete else "Run when ready."))
+                     + ("Choose New Taskwell." if status.complete else "Choose Do a Taskwell when ready."))
         elif status.complete and status.output.is_file():
             self.view()
         elif status.closed:
             self.say("Closed. Re-copy retrieves the same change token.")
         elif args.action == "next" and status.available:
-            self.say("Assignment saved. Choose Run to use your working balance.")
+            self.say("Taskwell saved. Choose Do a Taskwell to use your available credits.")
         elif status.can_fund:
             self.say("Enter token value, copy the token in OakGate, then choose Top Up.")
         else:
-            self.say("Ready. Clear your clipboard. Run or resume when ready.")
+            self.say("Ready. Clear your clipboard. Choose Do a Taskwell or Resume when ready.")
 
 
 def main():

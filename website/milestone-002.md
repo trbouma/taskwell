@@ -5,7 +5,7 @@ description: See how ten prepaid credits funded a weekend plan and a coffee shop
 
 # 002 — Taskwell in Action
 
-**Ten credits paid for two assignments, with one credit left over.**
+**Ten credits paid for two Taskwells, with one credit left over.**
 
 First we asked Taskwell to plan a weekend getaway. Then we gave it a
 different job, drafting a business plan for a neighbourhood coffee shop.
@@ -21,8 +21,8 @@ We funded it once and approved each job separately.
 ## The change paid for the next job
 
 The weekend plan took four calls. Taskwell kept the other six credits
-in a **working balance**. We reopened that balance, chose **Next task**
-and entered the coffee shop assignment. There was no need to open a wallet
+in a balance. We reopened that balance, chose **New Taskwell**
+and asked for the coffee shop business plan. There was no need to open a wallet
 or copy a payment token. The weekend report stayed where it was.
 
 ## What happened when the answer stopped?
@@ -46,15 +46,15 @@ earlier steps and finished the business plan.
 
 ## What you control
 
-- **Run** approves work against the credits you supplied.
+- **Do a Taskwell** opens a confirmation before any credits are spent.
 - **Drafts** lets you read saved work for free while a purchase is pending.
 - **Resume** continues the saved purchase. Follow the message on screen if a payment needs review.
-- **Next task** uses the remaining balance after a job finishes. **Cash out** closes the balance and returns the change to you.
+- **New Taskwell** uses the remaining balance after a job finishes. **Cash out** closes the balance and returns the change to you.
 
 [Read the full milestone](002-taskwell-in-action.md){ .md-button .md-button--primary }
 [Try the local web app](https://github.com/trbouma/taskwell#run-the-local-web-interface){ .md-button }
 
-## Who else could fund an assignment?
+## Who else could fund a Taskwell?
 
 [Explore a proposed community pilot](milestone-003.md) where an association
 provides the credits and volunteers choose their own tasks.

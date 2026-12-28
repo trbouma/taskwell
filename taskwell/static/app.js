@@ -13,7 +13,7 @@ function count() {
   const size = [...value].length;
   text("#count", size + " / 320");
   $("#task").setCustomValidity(!size || size > 320 || /[\r\n]|cashu[ab]/i.test(value)
-    ? "Use one line of 1–320 characters. Keep tokens out of assignments." : "");
+    ? "Use one line of 1–320 characters. Keep tokens out of your instructions." : "");
 }
 function showOffer() {
   const offer = state.offers.find(o => o.route === $("#offer").value);
@@ -73,7 +73,7 @@ function render() {
   show("#work", true);
   const status = state.busy ? "Running" : s.closed ? "Closed" : s.pending ? "Pending" :
     s.complete ? "Complete" : s.spent ? "Paused" : "Saved";
-  text("#heading", s.name + "  /  Task " + s.number + "  /  " + status);
+  text("#heading", s.name + "  /  Taskwell " + s.number + "  /  " + status);
   text("#assignment", s.assignment);
   for (const k of ["available", "spent", "locked"])
     text("#" + k, state.busy ? "…" : s[k]);
@@ -82,18 +82,18 @@ function render() {
   show("#top", !state.busy && s.limit);
   show("#pause", state.busy);
   show("#refresh", !state.busy);
-  text("#run", s.complete ? "Rebuild report" : s.pending || s.spent ? "Resume" : "Run assignment");
+  text("#run", s.complete ? "Rebuild report" : s.pending || s.spent ? "Resume" : "Do a Taskwell");
   text("#release", s.closed ? "Re-copy change" : "Cash out");
   text("#guide", state.busy ? "Leave the server running. Pause stops before the next purchase." :
     s.guidance || (s.closed ? "This balance is closed. Re-copy retrieves the same token." :
-    "10-credit assignment cap. " + (s.limit ? "You can add up to " + s.limit + " credits. " : "") +
+    "Taskwell Budget · 10 credits maximum. " + (s.limit ? "You can add up to " + s.limit + " credits. " : "") +
     (s.revising ? "Resume the saved revision." :
-      s.complete && s.spent >= 10 ? "Revision limit reached. Next task starts a new assignment." :
-      s.complete && !s.available ? "Top up to revise this assignment." :
-      s.complete ? "Revise this report or start a separate task." : "Only Run or Resume can spend credits.")));
+      s.complete && s.spent >= 10 ? "Revision limit reached. Choose New Taskwell to start again." :
+      s.complete && !s.available ? "Top up to refine this Taskwell." :
+      s.complete ? "Refine this report or start a new Taskwell." : "You’ll confirm before spending credits.")));
   const list = $("#steps");
   list.replaceChildren();
-  const entries = state.busy ? ["Working on your assignment…", ...state.progress] :
+  const entries = state.busy ? ["Working on your Taskwell…", ...state.progress] :
     [...s.steps.map(x => "✓  " + x), ...s.queue.map(x => "○  " + x)];
   if (s.revising) entries.push("Requested change · " + s.request);
   for (const line of entries) {
@@ -190,7 +190,7 @@ $("#revision").onsubmit = event => {
   event.preventDefault();
   const s = state.selected;
   ask("revise", "Revision " + (s.revision + 1) + " · 1 credit",
-    "“" + $("#change").value.trim() + "” Send this request and context from your assignment to Clear402 and the model provider? Your balance will go from " +
+    "“" + $("#change").value.trim() + "” Send this request and context from your Taskwell to Clear402 and the model provider? Your balance will go from " +
     s.available + " to " + (s.available - 1) + ". The previous report stays saved.", "Spend 1 credit");
 };
 $("#next").onclick = () => edit(true);
@@ -220,7 +220,7 @@ $("#run").onclick = () => {
   if (s.complete) return send("run", {confirmed:true});
   ask("run", $("#run").textContent + " · " + s.name,
     (s.pending ? "Resume the original purchase with the same ID. " : "") +
-    "Clear402 and the model provider receive your assignment and drafts. Each call costs one credit. Taskwell can spend the remaining allowance within the 10-credit task cap. It retries a pending call up to twice.", $("#run").textContent);
+    "Clear402 and the model provider receive your instructions and drafts. Each call costs one credit. Taskwell can spend the remaining allowance within the 10-credit Taskwell budget. It retries a pending call up to twice.", $("#run").textContent);
 };
 $("#release").onclick = () => ask("release", $("#release").textContent + " · " + state.selected.name,
   (state.selected.closed ? "Copy the same token again? " :

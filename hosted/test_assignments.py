@@ -169,9 +169,14 @@ class Assignments(unittest.TestCase):
         self.fail("Unexpected state " + str(row))
 
     def test_workspace_is_assignment_first(self):
-        self.assertIn('href="/balances">Work Assignments', self.client.get("/account").text)
+        self.assertIn('href="/balances">My Taskwells', self.client.get("/account").text)
         page = self.client.get("/balances").text
-        self.assertIn("<h1>Work Assignments</h1>", page)
+        self.assertIn("<h1>My Taskwells</h1>", page)
+        self.assertIn("<h2>Taskwell History</h2>", page)
+        self.assertIn("<h2>New Taskwell</h2>", page)
+        self.assertIn('id="run" disabled>Do a Taskwell</button>', page)
+        self.assertIn("<h2>Available Credits</h2>", page)
+        self.assertNotIn("No paid requests run from this page", page)
         self.assertIn('src="/assignments.js"', page)
         self.assertLess(page.index('id="reports"'), page.index('id="funds"'))
         self.assertLess(page.index('id="funding"'), page.index('id="funds"'))
@@ -580,7 +585,7 @@ class Assignments(unittest.TestCase):
             self.assertEqual(self.start().status_code,400)
             self.assertEqual(self.client.get("/assignments.js").status_code,404)
             page = self.client.get("/balances").text
-            self.assertIn("<h1>Working balances</h1>", page)
+            self.assertIn("<h1>Available Credits</h1>", page)
             self.assertNotIn('id="newWork"', page)
             self.assertNotIn('src="/assignments.js"', page)
             self.assertEqual(self.post("resume",2).status_code,200)

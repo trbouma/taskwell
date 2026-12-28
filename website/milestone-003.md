@@ -73,7 +73,7 @@ paid for a weekend getaway plan and a coffee shop business plan. Even
 after a payment stalled, Taskwell finished both reports and had **one
 credit left**.
 
-Try text assignments in a browser on your Mac or in the terminal. Check the draft
+Try text Taskwells in a browser on your Mac or in the terminal. Check the draft
 before using it, and keep private information out of the prompt. The
 service and its AI provider see what you submit.
 

@@ -1,11 +1,11 @@
 ---
 title: Funded Assignments, Metered Intelligence and Subagent Allowances
-description: See how Taskwell paid 2,637 Inference Credits for a Bitcoin Savings Calculator and saved the change for the next assignment.
+description: See how Taskwell paid 2,637 Inference Credits for a Bitcoin Savings Calculator and saved the change for the next Taskwell.
 ---
 
 # 005 — What did it cost to build a Bitcoin Savings Calculator?
 
-**2,637 Inference Credits.** In a live Taskwell assignment, Qwen3 Coder
+**2,637 Inference Credits.** In a live Taskwell, Qwen3 Coder
 wrote the HTML for a calculator that projects the value of monthly Bitcoin
 purchases. The user set a limit of 10,000 credits for one answer.
 
@@ -13,7 +13,7 @@ purchases. The user set a limit of 10,000 credits for one answer.
 
 Taskwell used Qwen3 Coder through Clear402 and OpenRouter in **Standard
 mode**. The model reads and writes small pieces of text called tokens.
-For this assignment, each token cost one credit.
+For this Taskwell, each token cost one credit.
 
 | What Qwen did | Tokens | Credits charged |
 | --- | ---: | ---: |
@@ -34,12 +34,12 @@ in change**.
 Taskwell refreshed the change and saved it alongside the 99,120 credits
 it had left untouched. The working balance went from **199,120 to
 196,483 credits**. Taskwell’s receipt matched Clear402’s, and the whole
-remaining balance was available for another assignment.
+remaining balance was available for another Taskwell.
 
-## What if an assignment takes several steps?
+## What if a Taskwell takes several steps?
 
 The calculator took one successful call. The following coffee shop
-example illustrates a proposed way to budget for a longer assignment.
+example illustrates a proposed way to budget for a longer Taskwell.
 
 **“Write a business plan for a coffee shop in Ottawa. Spend up to
 25,000 Inference Credits and show me where they went.”**
@@ -51,7 +51,7 @@ You already know what you’re willing to spend.
 
 ## A report with a receipt
 
-Here’s what a completed assignment could look like. The figures are an
+Here’s what a completed Taskwell could look like. The figures are an
 example of the proposed design.
 
 | What Taskwell delivered | Credits spent |
@@ -62,7 +62,7 @@ example of the proposed design.
 | A finished business plan | 5,100 |
 | **Total** | **14,600** |
 
-You keep **10,400 credits** from the assignment. Together with the
+You keep **10,400 credits** from the Taskwell. Together with the
 75,000 you set aside, that leaves **85,400 credits** for future work.
 
 ## Why would each step cost a different amount?
@@ -75,7 +75,7 @@ a price for each kind, and you pay in credits.
 A short follow-up can still be expensive if the model has to read a
 long report again. You could set a second limit of 10,000 credits for
 any single request. Every request would also have to fit within what
-remains of the 25,000-credit assignment. If the next step won’t fit,
+remains of the 25,000-credit Taskwell. If the next step won’t fit,
 Taskwell would save the work and ask how you want to proceed.
 
 ## Could two helpers work at the same time?
@@ -93,10 +93,10 @@ the return before counting those credits as available again.
 
 ## What works today?
 
-Taskwell already supports [prepaid assignments](milestone-002.md),
+You can already [fund a Taskwell](milestone-002.md),
 [comparing offers](milestone-004.md) and recovering interrupted payments
 at fixed prices. Hosted fixed-price work has a six-credit limit.
-The hosted Qwen pilot supports one metered answer per assignment.
+The hosted Qwen pilot supports one metered answer per Taskwell.
 Multi-step metered budgets and independently funded helpers remain proposals.
 
 We tested the underlying payment approach with Goose, a coding assistant.
@@ -114,7 +114,7 @@ can list metered coding even when it offers no metered text models.
 Providers can set different prices for new input, input they reuse from
 their cache and the answer they generate. Taskwell compares offers using
 uncached input so the estimate assumes no discount. For a completed
-assignment, the receipt shows how much input the provider reused when
+Taskwell, the receipt shows how much input the provider reused when
 it reports separate rates.
 
 For example, at one credit per token in both directions, a request with
@@ -143,15 +143,14 @@ in change. Fixed-price models still need tokens of 1,000 credits or less.
 
 ## Buy one metered answer
 
-When enabled, choose **Qwen3 Coder** in **New assignment**. Set the most
-you’ll spend from one Inference Credit token. Standard mode limits the
+When enabled, choose **Qwen3 Coder** in **New Taskwell**. Set your **Taskwell Budget** for one answer and select **Do a Taskwell** to review the payment. Standard mode limits the
 reply to fit your budget after allowing for the prompt. For longer
 answers, pass-through allows up to **16,384 output tokens**. Both modes
 respect your selected limit of at most **10,000 credits**.
 
 If you see a 100,000-credit token reserved for a 2,000-credit answer,
 2,000 is the most you can be charged. If Qwen runs out of output tokens,
-choose **Cancel and verify release** before starting a shorter assignment.
+choose **Cancel and verify release** before starting a shorter Taskwell.
 If only the change refresh is pending, resume that refresh to collect
 the change without buying another answer.
 

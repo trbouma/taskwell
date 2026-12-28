@@ -237,6 +237,7 @@ class Console(SimulatedGateway, unittest.IsolatedAsyncioTestCase):
                 await click("confirm")
                 read.assert_called_once_with(True)
             self.assertEqual(app.state.available, 10)
+            self.assertEqual(str(app.query_one("#run", Button).label), "Do a Taskwell")
             await click("run")
             await click("cancel")
             self.assertFalse(self.calls)

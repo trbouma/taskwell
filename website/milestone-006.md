@@ -8,7 +8,7 @@ description: Follow a live 99,000-credit top-up from an OakGate scan to a saved 
 You have **120 Inference Credits** in Taskwell. You open OakGate on your
 phone, scan the QR code on your laptop and approve **99,000** more.
 The code disappears. A moment later, a green checkmark appears and
-you have **99,120 credits** ready for your next assignment.
+you have **99,120 credits** ready for your next Taskwell.
 
 That was our live test. Here’s how the two screens agreed on the result.
 
@@ -69,4 +69,4 @@ You can keep 99,120 credits available and set a limit of 2,000 for
 one answer. Any change goes back into your working balance.
 
 [Read the technical brief](006-qr-funding-and-nostr-payment-settlement.md){ .md-button .md-button--primary }
-[Explore assignment budgets](milestone-005.md){ .md-button }
+[Explore Taskwell budgets](milestone-005.md){ .md-button }

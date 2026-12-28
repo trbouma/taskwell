@@ -151,7 +151,7 @@ def active_assignment(db, root, original):
 def advance(db, root, current, assignment):
     """Publish one fresh checkpoint thread without moving or releasing the bearer token."""
     if not current.can_continue:
-        raise SystemExit("Finish the current assignment and save its report before starting another.")
+        raise SystemExit("Finish the current Taskwell and save its report before starting another.")
     validate_assignment(assignment)
     run = secrets.token_hex(16)
     number = current.number + 1
@@ -283,7 +283,7 @@ def command(args, report=console, stop=None, expected_run=None, expected_status=
                     raise SystemExit("Run changed. Review the updated balance before continuing.")
                 if args.action == "revise":
                     if not current.can_revise or expected_status is None:
-                        raise SystemExit("Reopen a completed, funded assignment below the ten-credit cap.")
+                        raise SystemExit("Reopen a completed, funded Taskwell below the ten-credit cap.")
                     output = revision_path(base_output, len(revisions) + 1)
                     if output.exists() or output.is_symlink():
                         raise ReviewRequired()
@@ -315,7 +315,7 @@ def command(args, report=console, stop=None, expected_run=None, expected_status=
             if args.action == "status":
                 print(offer.terms)
                 print(offer.public()["identity"])
-                print(f"Assignment {number} | Working balance: {remaining} | Top Up limit: {current.top_up_limit}")
+                print(f"Taskwell {number} | Available credits: {remaining} | Top Up limit: {current.top_up_limit}")
                 print(f"Checkpointed charges: {spent} | Available: {remaining} | Pending: {bool(pending)}")
                 if recovery:
                     print(f"{recovery.step} | {recovery.locked} locked | {recovery.guidance}")
@@ -377,10 +377,10 @@ def command(args, report=console, stop=None, expected_run=None, expected_status=
 
 def main():
     os.umask(0o077)
-    parser = argparse.ArgumentParser(description="Taskwell working balance. Maximum 10 credits per assignment.")
+    parser = argparse.ArgumentParser(description="Taskwell working balance. Maximum 10 credits per Taskwell.")
     parser.add_argument("--name", default="barbecue", help="private local run name")
     commands = parser.add_subparsers(dest="action", required=True)
-    create = commands.add_parser("create", help="save a new assignment and bind its offer before funding")
+    create = commands.add_parser("create", help="save a new Taskwell and bind its offer before funding")
     create.add_argument("--offer", choices=tuple(OFFERS), required=True)
     load = commands.add_parser("fund", help="load an empty budget without spending")
     load.add_argument("--amount", type=int, default=LIMIT)
@@ -389,8 +389,8 @@ def main():
     add.add_argument("--amount", required=True, type=int, help="exact number of credits to add")
     add.add_argument("--clipboard", action="store_true", help="read one token from the Mac clipboard")
     commands.add_parser("revise", help="request a one-credit revision of the latest completed task")
-    commands.add_parser("next", help="save another assignment against this completed balance")
-    commands.add_parser("run", help="start or resume the paid assignment")
+    commands.add_parser("next", help="save another Taskwell against this completed balance")
+    commands.add_parser("run", help="start or resume a paid Taskwell")
     commands.add_parser("status", help="show local checkpoint and available credits")
     commands.add_parser("release", help="close this run and copy unused change to the Mac clipboard")
     rates = commands.add_parser("rates", help="compare public Clear402 rates without opening a balance")
@@ -412,7 +412,7 @@ def main():
             selected = OFFERS[args.offer]
             print(selected.terms)
             print(selected.public()["identity"])
-            args.assignment = input("Assignment (no tokens): ").strip()
+            args.assignment = input("Taskwell (no tokens): ").strip()
             if input("Bind this offer to the new balance? [y/N] ").lower() == "y":
                 command(args)
                 print("Saved. Top up separately.")
@@ -420,23 +420,23 @@ def main():
         if args.action in ("next", "revise"):
             previous = command(argparse.Namespace(action="inspect", name=args.name))
             if not previous.can_continue:
-                parser.error("Open a completed assignment with an available report and an open balance.")
+                parser.error("Open a completed Taskwell with an available report and an open balance.")
             revising = args.action == "revise"
             if revising and not previous.can_revise:
-                parser.error("Revisions require a credit and count toward the ten-credit assignment cap.")
-            args.assignment = input("Requested change: " if revising else "Next assignment (no tokens): ").strip()
+                parser.error("Revisions require a credit and count toward the ten-credit Taskwell budget.")
+            args.assignment = input("Requested change: " if revising else "New Taskwell (no tokens): ").strip()
             try:
                 validate_assignment(args.assignment)
             except ValueError as exc:
                 parser.error(str(exc))
             if revising:
                 print(previous.offer.terms)
-                print(f"Assignment {previous.number} · {previous.assignment}")
+                print(f"Taskwell {previous.number} · {previous.assignment}")
                 if input("Send this task, prior work and request to the model for 1 credit? [y/N] ").lower() != "y":
                     return
                 return command(args, expected_run=previous.run, expected_status=previous)
             saved = command(args, expected_run=previous.run, expected_status=previous)
-            print(f"Assignment {saved.number} saved. {saved.available} credits available. Run separately to spend.")
+            print(f"Taskwell {saved.number} saved. {saved.available} credits available. Run separately to spend.")
         else:
             command(args)
     except FundingRequired:

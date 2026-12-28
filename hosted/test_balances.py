@@ -75,7 +75,7 @@ class Balances(unittest.TestCase):
         for path in ("/balances/data","/balances/rates","/balances/comparisons","/balances/metered"):
             self.assertEqual(guest.get(path).status_code,401)
         self.assertEqual(self.post("withdraw",client=guest).status_code,401)
-        self.assertIn("Working balances",self.client.get("/").text)
+        self.assertIn("Available Credits",self.client.get("/").text)
         self.assertEqual(self.client.get("/balances").headers["referrer-policy"],"same-origin")
         self.assertEqual(self.client.get("/balances.js").status_code,200)
         for headers in ({"Origin":server.SITE},dict(self.headers,Origin="https://example.org")):

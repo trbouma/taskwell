@@ -36,6 +36,15 @@ class Browser(SimulatedGateway, unittest.TestCase):
             self.version = state["version"]
             return state
 
+    def test_workspace_terminology(self):
+        conn = HTTPConnection(self.server.host, timeout=5)
+        self.addCleanup(conn.close)
+        conn.request("GET", "/")
+        page = conn.getresponse().read().decode()
+        self.assertIn("My Taskwells", page)
+        self.assertIn('id="run" class="primary">Do a Taskwell</button>', page)
+        self.assertIn('id="next">New Taskwell</button>', page)
+
     def test_rates_isolated_from_workspace(self):
         headers = {"Origin": self.server.origin, "Content-Type": "application/json",
                    "X-Taskwell": self.server.key}

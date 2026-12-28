@@ -104,9 +104,9 @@ class Paused(Exception):
 
 def validate_assignment(text):
     if not 1 <= len(text) <= MAX_ASSIGNMENT or not text.isprintable() or not text.strip():
-        raise ValueError("Enter a short, single-line assignment.")
+        raise ValueError("Describe your Taskwell in one short line.")
     if re.search("cashu[AB]", text, re.I):
-        raise ValueError("Keep tokens out of assignments.")
+        raise ValueError("Keep tokens out of your instructions.")
 
 
 def custom_plan(text):

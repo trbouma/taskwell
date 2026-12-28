@@ -203,7 +203,7 @@ def create_app(cache=None, secret=None):
                        f'<input type="hidden" name="csrf" value="{user["csrf"]}">'
                        '<button type="submit">Sign out of Taskwell</button></form>')
             if balances_enabled:
-                title = "Work Assignments" if os.getenv("TASKWELL_ASSIGNMENTS", "").lower() == "true" else "Working balances"
+                title = "My Taskwells" if os.getenv("TASKWELL_ASSIGNMENTS", "").lower() == "true" else "Available Credits"
                 control = f'<a href="/balances">{title}</a>' + control
         page = template.replace("<!--account-->", control)
         if user:

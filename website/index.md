@@ -11,9 +11,9 @@ hide:
 
 # Stop prompting.<br>Start assigning.
 
-**Describe the result you want and set an allowance.** Taskwell plans the steps, pays for each answer and saves the work. You keep the change.
+**A Taskwell is a piece of work with a budget.** Describe the result you want, choose a model and set a credit limit. You keep the change.
 
-Try the garden example here for free, or use Taskwell on your Mac for a real assignment.
+Try the garden example here for free or [open Taskwell](https://taskwell.safebox.dev) to do a Taskwell of your own.
 
 [Explore Funded Agents](milestone-001.md){ .md-button .md-button--primary }
 [Taskwell in Action](milestone-002.md){ .md-button }
@@ -32,9 +32,16 @@ Try the garden example here for free, or use Taskwell on your Mac for a real ass
 </section>
 </div>
 
+## Do a Taskwell
+
+1. Open **My Taskwells** and choose **New Taskwell**.
+2. Describe what you want done. Choose a funded model and set your **Taskwell Budget**.
+3. Select **Do a Taskwell**. Review the model, credit type and maximum charge before confirming.
+4. Open **Taskwell History** to check progress, read the result or resume a pending purchase.
+
 ## One token can fund several answers
 
-In **Manage credits**, paste a prepaid token or, when QR funding is enabled,
+Under **Available Credits**, paste a [Credit Key](https://trbouma.github.io/clear402/milestone-025/) (a prepaid Cashu token) or, when QR funding is enabled,
 select a credit type and amount and choose **Show payment QR**. Scan the
 request with OakGate and approve it once. When the Clear402 Funding Gateway
 is enabled, the same steps work for Inference Credits, Clear Brazil,
@@ -44,13 +51,13 @@ returned token in the matching balance. Taskwell checks the credit type
 locally. Only Clear402 needs to reach the mint for these payments. Adding 100 ImagineIF Credits to
 75 can leave one saved token worth 175. Your other balances stay separate.
 
-Choose a model and set an assignment limit. You can do this without
+You can fund a Taskwell without
 connecting a wallet or setting up an account with the model provider.
 
 Suppose your token holds ten Inference Credits. At one credit per call,
 the first answer comes back with nine credits in change. Taskwell checks
 and refreshes that change through Clear402, then saves the new token for your next call.
-If the assignment takes three calls, seven credits remain for future work.
+If the Taskwell takes three calls, seven credits remain for future work.
 
 ## Who manages the work?
 
@@ -58,7 +65,7 @@ Imagine planning a community supper. In a typical chatbot conversation,
 you ask for a menu, follow up for a shopping list and ask again to check
 the costs. You decide when to move on.
 
-With Taskwell, you can give one assignment.
+One Taskwell can cover all three steps.
 
 > Plan a supper for 30 neighbours with a $250 budget. Include a vegetarian
 > menu, a shopping list and a cost estimate. Flag anything I should verify.
@@ -95,7 +102,7 @@ If the next answer costs more than the remaining balance, the agent pauses. Keep
 </div>
 </div>
 
-## Give it your own assignment
+## Start a Taskwell on your Mac
 
 On your Mac, use the [local web interface](https://github.com/trbouma/taskwell#run-the-local-web-interface)
 or the [terminal console](https://github.com/trbouma/taskwell#run-the-terminal-console).
@@ -103,8 +110,8 @@ Both open the same balances and reports. The browser app runs on your
 Mac, separately from this public simulation.
 
 Ask it to plan a book fair, draft a newsletter or compare
-two ideas. Save your assignment for free, then choose how many Inference
-Credits to give it. Once you confirm, the agent buys a plan, drafts and
+two ideas. Save your Taskwell for free, then choose how many Inference
+Credits to give it. Choose **Do a Taskwell**. Once you confirm, the agent buys a plan, drafts and
 a final answer for three to six credits in total. You can pause between
 calls and return to the same task later.
 
@@ -115,20 +122,20 @@ one. The console shows the new balance before you confirm.
 ## Ask for a revision
 
 Suppose the community supper budget drops to $200. Open the finished
-report and choose **Revise**.
+report and choose **Refine Taskwell**.
 
 > Keep the vegetarian menu. Bring the cost under $200 and explain what
 > you changed.
 
 Review the request and approve **one credit** for the updated answer.
 The original report stays saved. You can refine the new version again
-while you have credits and room under the ten-credit assignment cap.
-Choose **Next task** when you want to start something different.
+while you have credits and room under the ten-credit Taskwell cap.
+Choose **New Taskwell** when you want to start something different.
 
-## One balance, two assignments
+## One balance, two Taskwells
 
-In a live test, a weekend plan used four credits. We chose **Next task**
-and used the same **working balance** for a coffee shop business plan.
+In a live test, a weekend plan used four credits. We chose **New Taskwell**
+and used the same **available credits** for a coffee shop business plan.
 When the final answer stalled, Taskwell kept the drafts and resumed the
 purchase. Both reports were complete with one credit left.
 
@@ -137,7 +144,7 @@ purchase. Both reports were complete with one credit left.
 
 ## Who pays for the work?
 
-You can fund your own assignment, or someone else can give you an
+You can fund your own Taskwell, or someone else can give you an
 allowance. Imagine a neighbourhood association helping volunteers plan
 events. Each organizer chooses the work while the association decides
 how many credits to distribute.
@@ -160,7 +167,7 @@ without spending credits.
 
 Qwen3 Coder wrote the calculator in one answer for **2,637 Inference
 Credits**. See how Taskwell set a spending limit, paid for actual usage
-and saved the change for the next assignment.
+and saved the change for the next Taskwell.
 
 [See the calculator receipt](milestone-005.md){ .md-button }
 

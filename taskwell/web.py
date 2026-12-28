@@ -114,9 +114,9 @@ class Workspace:
                 self.status = result
             return {
                 "revise": "Revision saved. The previous report is unchanged.",
-                "run": "Assignment complete. Your report is saved locally.",
+                "run": "Taskwell complete. Your report is saved locally.",
                 "create": "Saved locally. Top up to start work.",
-                "next": "Assignment saved. Review it before starting.",
+                "next": "Taskwell saved. Review it before starting.",
                 "top-up": "Credits loaded. Clear your Mac clipboard.",
                 "release": "Change copied to your Mac clipboard. Import once in OakGate.",
             }[args.action]

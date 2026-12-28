@@ -17,8 +17,8 @@ token and loading it again. In this test, the first assignment started with
 a fresh ten-credit allowance. The earlier barbecue balance is outside these
 totals.
 
-The user reopened the named balance, selected **Next task** and saved a new
-assignment. **Run** required separate approval. The new task inherited the
+The user reopened the named balance, selected **New Taskwell** and saved a new
+assignment. **Do a Taskwell** required separate approval. The new task inherited the
 six credits left by the first task. It started its own plan and conversation.
 No token crossed the clipboard between assignments.
 

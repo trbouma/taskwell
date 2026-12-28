@@ -93,7 +93,7 @@ database unchanged.
 Rebuilding Taskwell leaves existing grants and records in place. It sends
 no disconnect, revocation or deletion requests. Users can still manage
 existing grants in OakGate. After upgrading, check that signed-in users
-can open Work Assignments and that `/connect-acorn` and `/library` return
+can open My Taskwells and that `/connect-acorn` and `/library` return
 404. The Keycloak client and realm stay the same.
 
 ## Hosted working balances (Phase 5A)

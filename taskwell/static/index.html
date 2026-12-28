@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Taskwell · Assignments</title>
+<title>My Taskwells · Taskwell</title>
 <link rel="icon" href="/logo.svg">
 <link rel="stylesheet" href="/app.css">
 <script src="/app.js" defer></script>
@@ -12,12 +12,12 @@
 <aside>
   <div class="brand"><img src="/logo.svg" alt="" width="39" height="39">Taskwell</div>
   <button id="new"><span aria-hidden="true">＋</span> New balance</button>
-  <div class="label">Working balances</div>
-  <nav aria-label="Working balances"></nav>
+  <div class="label">Available Credits</div>
+  <nav aria-label="Available Credits"></nav>
   <div class="local"><i></i> On this Mac</div>
 </aside>
 <main>
-<header><div class="label">Assignment workspace</div><span id="active-offer"></span><button id="rates">Rates</button></header>
+<header><div class="label">My Taskwells</div><span id="active-offer"></span><button id="rates">Rates</button></header>
 <div id="notice" role="status"></div>
 <details id="bound" hidden><summary>Saved offer and credit identity</summary><small id="bound-details"></small></details>
 <section id="editor" hidden>
@@ -37,17 +37,17 @@
 <div id="naming"><label for="name">Balance name</label>
 <input id="name" maxlength="48" pattern="[a-zA-Z0-9_\-]{1,48}" placeholder="e.g. community" required></div>
 <b id="reuse"></b>
-<button class="primary" id="save">Save assignment <span aria-hidden="true">→</span></button>
+<button class="primary" id="save">Save Taskwell <span aria-hidden="true">→</span></button>
 </div>
 </form>
-<p class="foot">Saving is free. A typical assignment takes 3–6 credits.</p>
+<p class="foot">Saving is free. A typical Taskwell takes 3–6 credits.</p>
 <div class="label">Try an example</div>
 <div class="examples">
 <button data-example="Plan a neighbourhood book fair for 40 visitors. Include a schedule, volunteer roles and a budget under $300."><span>01</span>Plan an event</button>
 <button data-example="Draft a one-page proposal for a Saturday repair café. Include benefits for residents, volunteer needs and a request for free space."><span>02</span>Draft a proposal</button>
 <button data-example="Compare a farmers’ market stall at $80 per day with a $600 monthly kiosk for a coffee business operating eight days a month. Show costs and risks."><span>03</span>Compare options</button>
 </div>
-<button id="cancel-next" hidden>Back to assignment</button>
+<button id="cancel-next" hidden>Back to Taskwell</button>
 </section>
 <section id="work" hidden>
 <div class="row"><div class="label" id="heading"></div><button id="refresh">Refresh</button></div>
@@ -59,9 +59,9 @@
 <div><span>Locked credits</span><strong id="locked"></strong></div>
 </div>
 <div class="actions">
-<button id="run" class="primary">Run assignment</button><button id="pause">Pause</button>
-<button id="revise" class="primary">Revise · 1 credit</button>
-<button id="next">Next task</button>
+<button id="run" class="primary">Do a Taskwell</button><button id="pause">Pause</button>
+<button id="revise" class="primary">Refine Taskwell · 1 credit</button>
+<button id="next">New Taskwell</button>
 <button id="top">Top Up</button><button id="release">Cash out</button>
 </div>
 <p id="guide"></p>

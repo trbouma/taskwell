@@ -19,14 +19,14 @@
   <div class="intro">
     <small>Hosted pilot</small>
     <h1>{{title}}</h1>
-    <p>Keep credits here for future assignments. The hosted demo still uses simulated funds. No paid requests run from this page.</p>
+    <p>Keep credits here for future Taskwells. The hosted demo still uses simulated funds. No paid requests run from this page.</p>
     <noscript>Enable JavaScript to manage credits.</noscript>
   </div>
   <!--work-start-->
   <section id="work" hidden>
     <div class="work-head">
-      <h2>Your assignments</h2>
-      <a href="#newWork">New assignment</a>
+      <h2>Taskwell History</h2>
+      <a href="#newWork">New Taskwell</a>
     </div>
     <p id="workStatus" role="status"></p>
     <div id="active"></div>
@@ -34,15 +34,15 @@
   </section>
   <section id="newWork" hidden>
     <small>Clear402</small>
-    <h2>New assignment</h2>
+    <h2>New Taskwell</h2>
     <label>What would you like done?
       <textarea id="task" rows="3" maxlength="320" autocomplete="off" placeholder="Plan a community barbecue for 50 people"></textarea>
     </label>
     <label>Model, provider and credit balance<select id="funding" data-metered="{{metered}}"></select></label>
     <div id="budget" hidden>
-      <label id="fixedCap">Maximum credits<select id="cap"></select></label>
+      <label id="fixedCap">Taskwell Budget (credits)<select id="cap"></select></label>
       <div id="meterBudget" hidden>
-        <label>Maximum credits for one answer<input type="number" id="meterCap" min="1" step="1"></label>
+        <label>Taskwell Budget (maximum credits for one answer)<input type="number" id="meterCap" min="1" step="1"></label>
         <label>Metering mode<select id="meterMode">
           <option value="standard">Standard · limit output to fit the budget</option>
           <option value="pass-through">Pass-through · allow longer output at the same charge ceiling</option>
@@ -52,12 +52,12 @@
     </div>
     <p id="meterStatus" role="status"></p>
     <p id="progressPaid" role="status"></p>
-    <button id="run" disabled>Review assignment</button>
+    <button id="run" disabled>Do a Taskwell</button>
     <nav><a href="#funds">Manage credits</a><a href="#rates">Compare rates</a></nav>
   </section>
   <!--work-end-->
   <section id="funds">
-    <h2>Working balances</h2>
+    <h2>Available Credits</h2>
     <p id="notice" role="status">Loading balances…</p>
     <div id="wallet" hidden>
       <label>Credit balance<select id="credit"></select></label>
@@ -92,9 +92,9 @@
       </div>
       <!--qr-end-->
       <div id="deposit">
-        <h3>Top up any balance</h3>
-        <p>Paste a fresh cashuB token for a supported credit. Taskwell checks it on the server and shows the matching balance before you confirm.</p>
-        <label>Token
+        <h3>Add Credits with a Credit Key</h3>
+        <p>Paste a fresh Credit Key (cashuB token) for a supported credit. Taskwell checks it on the server and shows the matching balance before you confirm.</p>
+        <label>Credit Key
           <textarea id="input" rows="3" maxlength="8192" autocomplete="off" spellcheck="false" autocapitalize="off"></textarea>
         </label>
         <p class="note">Taskwell will hold the original token encrypted on the server. Anyone with a copy can spend it. Use small test amounts and keep a secure backup.</p>

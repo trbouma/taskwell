@@ -10,24 +10,24 @@ Credits.** You want a volunteer schedule and a short invitation for a
 repair café. Which AI service will accept your credits, and how far will
 they go?
 
-In hosted Taskwell, open **Work Assignments → Compare rates**. When
+In hosted Taskwell, open **My Taskwells → Compare rates**. When
 the operator has added other gateways, you can compare the same model
 across services. Each card names the gateway and the model provider
 behind it. **Comparison only** means you can see a price but cannot
 send work or funds there. If a gateway goes offline, you can still
-see the others. Taskwell sends no balance or assignment to compare prices.
+see the others. Your balance and instructions stay private during price comparisons.
 
 Open **Rates** in the local web or terminal app to try a comparison.
 It uses ten sample Clear Brazil Inference Credits. At one credit per call,
-that could buy ten answers. A single assignment can take several calls.
+that could buy ten answers. A single Taskwell can take several calls.
 
 Look for the service that would receive your work and the provider behind
 the model. Expand **Payment and mint details** on the web to see who
 issued the credits and whether the service offers change. Two credits
 with the same name can come from different mints.
 
-You can check prices without funding an assignment. Reopen Rates to
-refresh the list. Your assignment and balance stay on your computer.
+You can check prices without funding a Taskwell. Reopen Rates to
+refresh the list. Your Taskwell and balance stay on your computer.
 
 ## Read the price before you start
 
@@ -41,7 +41,7 @@ illustrative rates.
 | North Studio | 1 Community AI Credit | 8 answers |
 | Harbour Compute | 1 Research Credit | Requires a different balance |
 
-One assignment can take several answers. If Taskwell buys a plan, two
+A single Taskwell can take several answers. If the agent buys a plan, two
 drafts and a final version, Harbour Compute would use all eight Community
 AI Credits. North Studio would use four, leaving four for revisions or
 another task. This example assumes no fees.
@@ -71,7 +71,7 @@ of your balances could pay for it.
 </div>
 <div markdown>
 
-### Approve the assignment
+### Approve the Taskwell
 
 Review who receives your text, the price per answer and the most you
 are willing to spend. Then decide whether to start.
@@ -81,7 +81,7 @@ are willing to spend. Then decide whether to start.
 
 ## What if the price changes?
 
-Suppose a service raises its price halfway through your assignment.
+Suppose a service raises its price halfway through your Taskwell.
 Taskwell would pause before buying another answer and ask you to review
 the new terms. Your other balances would stay untouched.
 
@@ -91,9 +91,9 @@ provider immediately could mean paying twice for the same work.
 
 ## What can I use today?
 
-In hosted **Work Assignments**, select **DeepSeek V4.1 Flash** through
+In hosted **My Taskwells**, select **DeepSeek V4.1 Flash** through
 Numes with **Inference Credits** for one credit per call. You can use
-the same working balance for Mistral on another assignment. Each
+the same working balance for Mistral on another Taskwell. Each
 pending purchase stays with the model and credit you originally chose.
 
 When Clear402 offers **Numes (BTC)**, you can also choose Mistral Small
@@ -119,7 +119,7 @@ task takes three separate one-credit tokens. After each
 confirmed step, choose **Top Up**, then **Resume**. If a payment is still
 pending, resume it first.
 
-Saving fixes the choice for that balance, including later assignments
+Saving fixes the choice for that balance, including later Taskwells
 and revisions. Existing balances keep their saved offer. Choose a new balance to
 try another offer. The public preview uses simulated credits.
 
