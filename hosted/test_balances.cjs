@@ -187,36 +187,30 @@ test("workspace lists all balances and binds resume and new work independently",
   await workspace.loadMetered();
   el("funding").value = option("Web App Wizard");
   el("funding").onchange();
-  assert.equal(el("meterMode").value, "standard");
-  assert.equal(el("meterCap").max, 700);
+  assert.match(el("wizardGuide").children[2].text, /Up to 700 credits/);
   assert.match(el("risk").textContent, /Free input · 4 credits per output token/);
   assert.equal(el("fixedCap").hidden, true);
   el("task").value = "A short plan";
-  el("meterCap").value = "701";
-  await el("run").onclick();
-  assert.equal(actions.length, 2);
-  el("meterMode").value = "pass-through";
-  el("meterCap").value = "500";
   await el("run").onclick();
   assert.deepEqual(actions[2], {op:"meter", credit:"a", version:5, route:qwen.route,
-    title:"A short plan Build a responsive web app. Return one complete, self-contained HTML file with inline CSS and JavaScript.", cap:500, rate_version:qwen.rate_version, mode:"pass-through"});
+    title:"A short plan Build a responsive web app. Return one complete, self-contained HTML file with inline CSS and JavaScript.", cap:700, rate_version:qwen.rate_version, mode:"standard"});
   Object.assign(balances[0], {largest:100000, available:200000, fixed_available:0, version:6});
   context.snapshot.offers.push({...row,credit:"a",route:"small"});
   workspace.choices();
   assert.equal(el("funding").children.some(o=>o.value==="small"), false);
   el("funding").value = option("Web App Wizard");
   el("funding").onchange();
-  assert.equal(el("meterCap").max, 10000);
-  assert.equal(el("meterCap").value, 1000);
+  assert.match(el("wizardGuide").children[2].text, /Up to 10,000 credits/);
   assert.match(el("risk").textContent, /100,000-credit token/);
   el("task").value = "Plan";
-  el("meterCap").value = "10001";
-  await el("run").onclick();
-  assert.equal(actions.length,3);
-  el("meterCap").value = "10000";
   await el("run").onclick();
   assert.equal(actions[3].cap,10000);
-  assert.match(el("risk").textContent, /16,384 output tokens/);
+  qwen.max_charge = 2500;
+  el("task").value = "New plan";
+  await workspace.loadMetered();
+  assert.match(el("wizardGuide").children[2].text, /Up to 2,500 credits/);
+  await el("run").onclick();
+  assert.equal(actions[4].cap,2500);
   balances[0].assignment = {id:"meter", title:"Calc", model:qwen.model, provider:qwen.provider,
     mode:"standard", phase:"pay", charged:0, reserved:100000, cap:10000, status:"pending",
     failure:"coding_output_limit", counts:{input:60,output:512,limit:512},can_cancel:true};
@@ -414,7 +408,7 @@ test("wizards share verified routes without sharing prompts or bypassing eligibi
   el("task").value="My project";
   choose("Web App Wizard");
   assert.equal(el("wizardGuide").children[0].text,"Web App Wizard");
-  assert.equal(el("meterCap").max,10000);
+  assert.doesNotMatch(require("node:fs").readFileSync(__dirname + "/balances.html","utf8"), /meterCap|meterMode|meterBudget/);
   choose("Game Wizard");
   assert.equal(el("task").value,"My project");
   assert.match(el("task").placeholder,/matching game/);
@@ -432,7 +426,7 @@ test("wizards share verified routes without sharing prompts or bypassing eligibi
     assert.equal(a.credit,b.id);
     assert.equal(a.rate_version,"verified");
     assert.equal(a.mode,"standard");
-    assert.equal(a.cap,1000);
+    assert.equal(a.cap,10000);
   }
   assert.equal(find("Planning Wizard"),undefined);
   assert.equal(find("Recipe Wizard"),undefined);
@@ -451,32 +445,29 @@ test("wizards share verified routes without sharing prompts or bypassing eligibi
   assert.deepEqual(picker.children.slice(1).map(o=>o.text.split(" · ")[0]).sort(),
     ["Game Wizard","Planning Wizard","Recipe Wizard","Web App Wizard"]);
   choose("Planning Wizard");
-  assert.equal(el("meterModeLabel").hidden,true);
   assert.doesNotMatch(el("risk").textContent,/allergens/);
   el("task").value="Organize a picnic";
   await el("run").onclick();
   assert.equal(actions[2].op,"meter");
   assert.equal(actions[2].route,recipe.route);
   assert.equal(actions[2].mode,"standard");
+  assert.equal(actions[2].cap,4096);
+  assert.match(confirmations[2], /Spend up to 4,096 credits/);
   assert.match(confirmations[2],/timeline.*Planning Wizard/s);
   choose("Game Wizard");
-  el("meterMode").value="pass-through";
   choose("Recipe Wizard");
-  assert.match(el("wizardGuide").children[2].text,/Metered · Free input · 1 credit per output token/);
-  assert.equal(el("meterModeLabel").hidden,true);
-  assert.equal(el("meterCap").value,1000);
+  assert.match(el("wizardGuide").children[2].text,/Up to 4,096 credits/);
   assert.match(el("risk").textContent,/1 credit per output token/);
   el("task").value="A soup for two";
-  el("meterMode").value="pass-through";
   await el("run").onclick();
   assert.equal(actions[3].mode,"standard");
   assert.equal(actions[3].route,recipe.route);
   assert.equal(actions[3].rate_version,recipe.rate_version);
-  assert.equal(actions[3].cap,1000);
+  assert.equal(actions[3].cap,4096);
   assert.equal(actions[3].op,"meter");
   assert.match(actions[3].title,/A soup for two.*Markdown recipe card/);
   choose("Game Wizard");
-  assert.equal(el("meterModeLabel").hidden,false);
+  assert.doesNotMatch(confirmations.join(" "),/standard|pass-through/i);
   b.reports=[{id:"research",model:sonar.model,title:"Survey",status:"complete",answers:[
     {step:"Final",answer:"Report [1]\n\nSources\n[1] https://example.org/price\n[2] javascript:bad\n[3] https://user@host/test"}]}];
   context.URL=URL;

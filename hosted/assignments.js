@@ -101,6 +101,15 @@ window.assignments = (() => {
   }
   const guidance = wizard => wizard ? " " + wizard.instruction : "";
 
+  function wizardTerms(b, row) {
+    let cap = capacity(b, row);
+    // With free input, even the longest possible reply has a known maximum price.
+    if (row.pricing === "metered-v2" && row.input_per_million === 0) {
+      cap = Math.min(cap, Math.ceil(row.output_limit * row.output_per_million / 1000000));
+    }
+    return {cap, mode: "standard"};
+  }
+
   function budget(reset) {
     const {row, wizard} = selection();
     const task = el("task");
@@ -112,7 +121,7 @@ window.assignments = (() => {
       const b = balanceFor(row);
       guide.append(node("strong", wizard.name),
         node("p", b.name + " · " + b.available.toLocaleString("en-US") + " available"),
-        node("p", row.metered ? "Metered · " + pricing(row) :
+        node("p", row.metered ? "Up to " + wizardTerms(b, row).cap.toLocaleString("en-US") + " credits for this Taskwell" :
           "Fixed price · " + (research(row) ? "1 Inference Credit per sourced report" :
             row.price + (row.price === 1 ? " credit per call" : " credits per call"))),
         node("p", "Included in your request — " + wizard.instruction));
@@ -124,30 +133,11 @@ window.assignments = (() => {
     if (!row) return;
     const b = balanceFor(row);
     const cap = capacity(b, row);
-    el("meterBudget").hidden = !row.metered;
     el("fixedCap").hidden = !!row.metered;
     if (row.metered) {
-      const chat = row.route === mistralRoute;
-      el("meterModeLabel").hidden = chat;
-      el("meterCap").max = cap;
-      if (reset || !el("meterCap").value || Number(el("meterCap").value) > cap) {
-        el("meterCap").value = Math.min(cap, 1000);
-        el("meterMode").value = "standard";
-      }
-      if (chat) {
-        el("meterMode").value = "standard";
-        el("risk").textContent = "One metered answer through Clear402 and OpenRouter. " + pricing(row) +
-          ". A 350-token answer costs 350 credits. Your budget caps the reply at one token per credit, up to " +
-          row.output_limit.toLocaleString("en-US") + " tokens. Clear402 receives the entire " +
-          b.largest.toLocaleString("en-US") + "-credit token and returns change." + (wizard.id === "recipe" ? " Check ingredients for allergens." : "");
-        return;
-      }
-      el("risk").textContent = "One metered answer through Clear402 and OpenRouter. " + pricing(row) + ". " +
-        "Standard budgets for uncached input and may shorten the answer to fit your cap. " +
-        "Pass-through allows up to " + row.output_limit.toLocaleString("en-US") +
-        " output tokens. Your charge stays within your selected limit in either mode. " +
-        "Clear402 receives the entire " + b.largest.toLocaleString("en-US") + "-credit token and returns change. " +
-        "Maximum charge for this call is " + cap.toLocaleString("en-US") + " credits. Keep secrets out of your instructions.";
+      el("risk").textContent = pricing(row) + ". Clear402 receives your " +
+        b.largest.toLocaleString("en-US") + "-credit token and returns unused credits as change. " +
+        "Keep secrets out of your instructions." + (wizard.id === "recipe" ? " Check ingredients for allergens." : "");
       return;
     }
     if (research(row)) {
@@ -490,12 +480,11 @@ window.assignments = (() => {
       article.append(badge, node("h3", shortTitle(job)), describe(job,b),
         node("p", job.mode && job.phase === "pay" ?
           job.reserved.toLocaleString("en-US") + "-credit token reserved · maximum charge " +
-          job.cap.toLocaleString("en-US") + " credits · " + job.mode :
+          job.cap.toLocaleString("en-US") + " credits" :
           job.reserved + (job.phase === "refresh" ? " credits in change awaiting refresh." : " reserved for this step.")));
       if (job.mode && job.failure && job.phase === "pay") {
         const messages = {
-          coding_output_limit: "Qwen reached its output limit before finishing. Cancel and verify release before requesting a shorter answer" +
-            (job.mode === "standard" ? " or choosing pass-through." : "."),
+          coding_output_limit: "The model reached its output limit before finishing. Cancel and verify release before requesting a shorter answer.",
           coding_timeout: "Clear402 timed out waiting for Qwen. Resume the saved purchase or verify cancellation.",
           request_timeout: "Taskwell timed out waiting for Clear402. Resume the saved purchase or verify cancellation.",
           coding_invalid_response: "Clear402 could not validate the model response. Resume the saved purchase or verify cancellation.",
@@ -558,10 +547,9 @@ window.assignments = (() => {
       badge.className = r.status === "complete" ? "state complete" : "state";
       title.append(badge, describe(r,b));
       report.append(title, node("p", "Model ID · " + r.model));
-      if (r.mode) report.append(node("p","Metered · " + r.mode));
       if (r.status === "cancelled") report.append(node("p","Unused credits released. Completed steps remain charged. Choose a wizard to start a new Taskwell."));
       if (r.status === "stopped") report.append(node("p", r.mode ?
-        "No payment submitted. Check the rate and available budget. Try a shorter prompt or a larger cap." :
+        "No payment submitted. Check your available credits and try a shorter request." :
         "Stopped before the next payment. Check rates and remaining credits."));
       for (const a of [...r.answers].reverse()) {
         const details = node("details","");
@@ -620,18 +608,17 @@ window.assignments = (() => {
     const message = el(op === "assign" ? "progressPaid" : "workStatus");
     if (op === "assign") {
       data.title = el("task").value.trim();
-      data.cap = research(row) ? 1 : Number(el("cap").value);
       data.route = row.route;
       if (row.metered) {
         data.op = "meter";
-        data.cap = Number(el("meterCap").value);
-        data.mode = row.route === mistralRoute ? "standard" : el("meterMode").value;
+        Object.assign(data, wizardTerms(b, row));
         data.rate_version = row.rate_version;
-        if (!Number.isSafeInteger(data.cap) || data.cap < 1 || data.cap > capacity(b, row)) {
-          message.textContent = "Enter a whole-credit limit up to " + capacity(b, row).toLocaleString("en-US") + ".";
+        if (!Number.isSafeInteger(data.cap) || data.cap < 1) {
+          message.textContent = "Check your available credits and refresh rates.";
           return;
         }
       } else {
+        data.cap = research(row) ? 1 : Number(el("cap").value);
         data.price = row.price;
         if (row.max_tender) data.max_tender = row.max_tender;
       }
@@ -645,7 +632,7 @@ window.assignments = (() => {
         return;
       }
       if (!confirm(data.title + "\n\n" + wizard.name + " · " + b.name +
-        (row.metered ? " · " + data.mode : "") + "\nSpend up to " + data.cap + (data.cap === 1 ? " credit?" : " credits?") + "\n" + el("risk").textContent)) return;
+        "\nSpend up to " + data.cap.toLocaleString("en-US") + (data.cap === 1 ? " credit?" : " credits?") + "\n" + el("risk").textContent)) return;
     } else if (op === "cancel") {
       if (!b.assignment?.can_cancel || !confirm("Cancel “" + b.assignment.title +
         "”? Completed steps stay charged. Release " + b.assignment.reserved +

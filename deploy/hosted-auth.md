@@ -392,7 +392,11 @@ agree on the rate version. A settled receipt must include the cached
 subset of total input for v2. Taskwell applies the saved rates, rounds
 the combined cost up once and checks the charge and returned change.
 Missing or inconsistent usage after payment keeps the token reserved.
-The caller confirms a rate version, a mode and a maximum charge. Taskwell
+The hosted workspace and Test Drive select Standard automatically for new
+wizard requests. They use the lowest of 10,000 credits, the gateway maximum
+and the largest eligible token. When input is free, the maximum also
+reflects the cost of the route’s full output limit rounded up to whole credits. The user reviews the rate and maximum charge.
+The API still binds the rate version, mode and maximum charge to the purchase. Taskwell
 reserves the largest single token (up to 100,000 credits), enforces a
 10,000-credit per-call ceiling and requests up to 16,384 output tokens
 or the lower published route limit. Standard subtracts the cost of a conservative
@@ -443,7 +447,7 @@ Taskwell reads the text catalogue through Clear402 `/info` and verifies
 Clear Brazil Inference Credit identity. It requires free cached and uncached
 input and one credit per output token. If unavailable, it never substitutes
 a fixed-price route. Each wizard uses one standard request.
-The initial budget is 1,000 credits or the available tender if smaller.
+The current output rate limits the maximum to 4,096 credits or less if the available tender or gateway limit is smaller.
 Taskwell enforces the gateway limits and its own 10,000-credit call ceiling.
 The current offer allows 4,096 output tokens and a 100,000-credit tender.
 

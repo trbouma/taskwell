@@ -11,7 +11,7 @@ hide:
 
 # Stop prompting.<br>Start assigning.
 
-**A Taskwell is a piece of work with a budget.** Describe the result you want, choose a model and set a credit limit. You keep the change.
+**A Taskwell is a piece of work with a budget.** Describe the result you want, choose a wizard and review the maximum charge. You keep the change.
 
 Try the garden example here for free or [open Taskwell](https://taskwell.safebox.dev) to do a Taskwell of your own.
 
@@ -35,7 +35,7 @@ Try the garden example here for free or [open Taskwell](https://taskwell.safebox
 ## Do a Taskwell
 
 1. Open **My Taskwells** and choose **New Taskwell**.
-2. Choose a wizard. Describe the result and check the price or set your **Taskwell Budget**.
+2. Choose a wizard. Describe the result and check the maximum charge.
 3. Select **Do a Taskwell**. Review the wizard, credit type and maximum charge before confirming.
 4. Open **Taskwell History** to check progress, read the result or resume a pending purchase.
 
@@ -107,18 +107,22 @@ much time you have. Try “I have rice, spinach and mushrooms. Make a
 vegetarian dinner for two in 30 minutes.”
 
 **One Inference Credit buys one output token.** Your instructions are free.
-A 350-token recipe uses 350 credits, even with a 1,000-credit budget.
-The budget limits the length of the reply. Open the finished recipe card
+A 350-token recipe uses 350 credits. Open the finished recipe card
 to see quantities, cooking times, numbered steps and substitutions.
 Check the ingredients against any dietary restrictions before cooking.
 You can download the card as a PDF.
 
-### How the budget works
+### What will I pay?
 
-New hosted Taskwells use metered pricing. **Standard** limits the length of
-the reply to fit your budget. The quoted rates determine the charge.
-Check them before you start. Earlier fixed-price work is still available
-in history, including saved purchases that need recovery.
+Each wizard buys one answer per Taskwell. Taskwell automatically limits
+the charge to what one Credit Key can cover, up to 10,000 credits.
+A lower provider limit also applies. For example, at one credit per
+output token, a recipe of up to 4,096 tokens can cost at most 4,096 credits. You see the maximum before you approve.
+The rate and actual usage determine the charge. Clear402 returns the change.
+
+For example, if your Credit Key holds 5,000 credits and a recipe costs
+350, you get 4,650 credits back. Starting a new Taskwell requires a new
+approval. Resuming an interrupted purchase keeps its original terms.
 
 ## One token can fund several answers
 

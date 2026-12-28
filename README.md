@@ -8,7 +8,7 @@
 
 Taskwell is a prepaid work assistant in the [Mainstay family](https://mainstay.safebox.dev/product-family/).
 A **Taskwell** is a piece of work with a budget. Describe the result you
-want, choose a model and set the most you’ll spend. Taskwell buys answers
+want, choose a wizard and review the maximum charge. Taskwell buys answers
 through [Clear402](https://trbouma.github.io/clear402/), saves progress
 and keeps the change available for your next Taskwell.
 
@@ -102,9 +102,12 @@ workspace and Test Drive accept Clear Brazil Inference Credits for new work.
 | Web App | Qwen3 Coder | Self-contained HTML app |
 | Game | Qwen3 Coder | Playable HTML game |
 
-Set your **Taskwell Budget** and choose **Do a Taskwell** to review the
-rates before confirming. Each wizard requests one answer. At one credit
-per output token with free input, a 350-token recipe costs 350 credits.
+Choose **Do a Taskwell** to review the maximum charge and rate before
+confirming. Each wizard requests one answer. Taskwell automatically uses
+Standard mode and limits the maximum charge to the largest eligible
+Credit Key, the gateway limit or 10,000 credits, whichever is lowest.
+With free input, it also accounts for the longest possible answer. At one credit per output
+token with free input, a 350-token recipe costs 350 credits.
 The budget is the maximum charge. Fixed-price wizards are hidden in this
 mode. Saved work, recovery and withdrawals remain available.
 
@@ -112,8 +115,7 @@ Hosted Taskwell sets no credit ceiling on the sum of your tokens. Each
 credit identity can hold up to 100 tokens. A single QR request or pasted
 token can add up to 100,000 Clear Brazil Inference Credits or 1,000 units
 of any other supported credit. Either model can take one token up
-to 100,000 credits. Its maximum charge defaults to 1,000 credits or less
-and can be raised to 10,000 per call.
+to 100,000 credits. The charge cannot exceed 10,000 credits per call.
 **Clear402 receives the entire
 selected token** and returns change. The spending limit caps authorized
 charges. It cannot limit the value exposed to the provider if a payment
@@ -213,10 +215,9 @@ cached input (when offered) and output rates, spending limits and sample costs f
 250 output tokens. This comparison never submits a token or reserves funds.
 The hosted [Qwen pilot](deploy/hosted-auth.md#metered-qwen-assignments)
 can separately enable one metered answer from the primary gateway.
-Choose **Web App Wizard** under **New Taskwell**, set a whole-credit cap
-and review the mode and token value before approving. Standard mode budgets
-for the prompt first. Pass-through permits up to 16,384 output tokens
-within the same approved charge ceiling. The local apps
+Choose **Web App Wizard** under **New Taskwell** and review the maximum
+charge and Credit Key value before approving. Taskwell limits the requested
+answer to fit the approved amount. The local apps
 and additional comparison providers remain read-only for metered rates.
 
 The fixed-price check fetches public offers from `https://compute.safebox.dev` and
