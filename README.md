@@ -92,37 +92,26 @@ When [hosted assignments](deploy/hosted-auth.md#hosted-funded-assignments-phase-
 are enabled, open **My Taskwells**. Under **New Taskwell**, choose
 a wizard and its funding balance. Each wizard
 adds visible instructions to the task and uses the selected route’s normal
-budget and recovery rules. **Market Research Wizard** buys a single
-sourced report for one Inference Credit when the pilot is available.
-Use a public research question without confidential material.
-Describe the work and set your **Taskwell Budget**. Choose **Do a Taskwell**
-to review the payment before confirming. One call buys a direct answer. Two buy a draft and answer.
-With three or more calls, Taskwell plans, drafts and synthesizes within
-the six-credit Taskwell limit for fixed-price work.
+budget and recovery rules. With metered assignments enabled, the hosted
+workspace and Test Drive accept Clear Brazil Inference Credits for new work.
 
-| Model | Accepted credits | Credits per call |
-| --- | --- | ---: |
-| Gemma 3 via Ollama | Satellite Shares, Compute Credits, Clear Credits, ImagineIF Credits | 1 |
-| Perplexity Sonar Pro via OpenRouter (Market Research Wizard) | Inference Credits | 1 |
-| Mistral Small via OpenRouter | Inference Credits, Clear Brazil | 1 |
-| Mistral Small 24B (2501) via Numes BTC | Inference Credits | 1 |
-| Llama 3.1 8B Instruct via Numes BTC | Inference Credits | 1 |
-| GPT-4.1 Nano via OpenRouter | ImagineIF Credits | 1 |
-| Gemini 2.5 Flash-Lite via OpenRouter | ImagineIF Credits | 2 |
+| Wizard | Model through OpenRouter | Result |
+| --- | --- | --- |
+| Recipe | Mistral Small 3.2 | Printable recipe card |
+| Planning | Mistral Small 3.2 | Timeline, responsibilities and checklist |
+| Web App | Qwen3 Coder | Self-contained HTML app |
+| Game | Qwen3 Coder | Playable HTML game |
 
-Numes BTC identifies how Clear402 pays the provider. When the gateway
-advertises these routes with change, you can use the same Inference Credit
-balance for either model. Taskwell needs no Numes key or bitcoin balance.
-
-For example, one Satellite Share buys a direct answer from Gemma.
-Gemini allows budgets of 2, 4 or 6 ImagineIF Credits. Each call uses
-one token, so two separate single credits cannot cover one Gemini call.
-Fixed-price offers accept tokens up to 1,000 credits with mint-refreshed change.
+Set your **Taskwell Budget** and choose **Do a Taskwell** to review the
+rates before confirming. Each wizard requests one answer. At one credit
+per output token with free input, a 350-token recipe costs 350 credits.
+The budget is the maximum charge. Fixed-price wizards are hidden in this
+mode. Saved work, recovery and withdrawals remain available.
 
 Hosted Taskwell sets no credit ceiling on the sum of your tokens. Each
 credit identity can hold up to 100 tokens. A single QR request or pasted
 token can add up to 100,000 Clear Brazil Inference Credits or 1,000 units
-of any other supported credit. Qwen3 Coder can take one token up
+of any other supported credit. Either model can take one token up
 to 100,000 credits. Its maximum charge defaults to 1,000 credits or less
 and can be raised to 10,000 per call.
 **Clear402 receives the entire
@@ -224,7 +213,7 @@ cached input (when offered) and output rates, spending limits and sample costs f
 250 output tokens. This comparison never submits a token or reserves funds.
 The hosted [Qwen pilot](deploy/hosted-auth.md#metered-qwen-assignments)
 can separately enable one metered answer from the primary gateway.
-Choose **Qwen3 Coder** under **New Taskwell**, set a whole-credit cap
+Choose **Web App Wizard** under **New Taskwell**, set a whole-credit cap
 and review the mode and token value before approving. Standard mode budgets
 for the prompt first. Pass-through permits up to 16,384 output tokens
 within the same approved charge ceiling. The local apps

@@ -132,7 +132,16 @@ async function loadComparisons() {
 
 async function refresh() {
   el("refresh").disabled = true;
-  window.assignments?.loadMetered?.();
+  if (window.assignments && el("funding")?.dataset?.metered === "yes") {
+    el("snapshot").textContent = "Checking metered rates…";
+    try {
+      await window.assignments.loadMetered();
+      el("snapshot").textContent = "Metered rates checked.";
+    } finally {
+      el("refresh").disabled = false;
+    }
+    return;
+  }
   const previous = el("model").value;
   el("snapshot").textContent = "Checking Clear402…";
   snapshot = null;

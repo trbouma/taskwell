@@ -42,7 +42,7 @@ Try the garden example here for free or [open Taskwell](https://taskwell.safebox
 ## Test Drive without an account
 
 When **Test Drive** is available on the homepage, you can try one real Taskwell
-without signing in. Paste one Cashu Credit Key, check the amount and mint,
+without signing in. Paste a Clear Brazil Inference Credit Key, check the amount and mint,
 then confirm the exchange. The original token becomes unusable. Choose a
 funded wizard and approve the cost. You can also return the credits before
 starting.
@@ -69,22 +69,31 @@ apps keep their separate preview and download controls.
 Choose **Web App Wizard** for a calculator or **Game Wizard** for a playable
 game. Both use Qwen3 Coder and draw from the same Inference Credits.
 **Planning Wizard** uses Mistral Small to turn an idea into a timeline and
-checklist. **Ideas Wizard** uses Gemma to suggest three ways to get started.
+checklist. **Recipe Wizard** uses the same model to make a recipe card.
 
 Taskwell shows the wizards your available credits can fund. Review the
 instructions, credit type and rate before confirming. You can see which
 model did the work in **Taskwell History**.
 
-### Market Research Wizard
+### Recipe Wizard
 
-When the pilot is enabled, **1 Inference Credit** buys one short report
-with links to sources. Try asking “Which Canadian companies sell prepaid
-AI tools to schools, and what prices do they publish?”
+Tell the wizard what you have, how many people you’re feeding and how
+much time you have. Try “I have rice, spinach and mushrooms. Make a
+vegetarian dinner for two in 30 minutes.”
 
-Include a market, location and question. Leave out confidential information
-because Perplexity searches the web through OpenRouter. Open the sources
-to check prices and dates before relying on the report. If a payment is
-interrupted, resume the saved Taskwell instead of starting a second one.
+**One Inference Credit buys one output token.** Your instructions are free.
+A 350-token recipe uses 350 credits, even with a 1,000-credit budget.
+The budget limits the length of the reply. Open the finished recipe card
+to see quantities, cooking times, numbered steps and substitutions.
+Check the ingredients against any dietary restrictions before cooking.
+You can download the card as a PDF.
+
+### How the budget works
+
+New hosted Taskwells use metered pricing. **Standard** limits the length of
+the reply to fit your budget. The quoted rates determine the charge.
+Check them before you start. Earlier fixed-price work is still available
+in history, including saved purchases that need recovery.
 
 ## One token can fund several answers
 
@@ -107,10 +116,11 @@ locally. Only Clear402 needs to reach the mint for these payments. Adding 100 Im
 You can fund a Taskwell without
 connecting a wallet or setting up an account with the model provider.
 
-Suppose your token holds ten Inference Credits. At one credit per call,
-the first answer comes back with nine credits in change. Taskwell checks
-and refreshes that change through Clear402, then saves the new token for your next call.
-If the Taskwell takes three calls, seven credits remain for future work.
+The current wizards accept **Inference Credits**. You can still manage
+and withdraw other balances. If you start with 1,000 Inference Credits
+and spend 350 on a recipe, Taskwell verifies and refreshes the 650 credits
+in change through Clear402. Signed-in users can spend them on another
+Taskwell. Test Drive visitors can copy them back to their wallet.
 
 ## Who manages the work?
 
@@ -123,9 +133,7 @@ One Taskwell can cover all three steps.
 > Plan a supper for 30 neighbours with a $250 budget. Include a vegetarian
 > menu, a shopping list and a cost estimate. Flag anything I should verify.
 
-The **agent harness** is the software that coordinates the work. It asks
-the model for a plan, carries the drafts into the next steps and assembles
-a report. It also tracks spending and remembers where a purchase stopped.
+The **agent harness** is the software that coordinates the work. The hosted Planning Wizard asks for all three parts in one metered reply. It also tracks spending and remembers where a purchase stopped.
 A chatbot can have these capabilities too. The difference is who keeps
 the work moving. You still review the estimates and make the decisions.
 

@@ -133,6 +133,12 @@ class Guest(unittest.TestCase):
         self.assertEqual(self.finish().status_code,204)
 
     def test_metered_change_stays_separate_from_signed_in_funds(self):
+        self.check_guest_meter("qwen", 160)
+
+    def test_recipe_returns_guest_change(self):
+        self.check_guest_meter("mistral", 70)
+
+    def check_guest_meter(self, model, charge):
         import test_qwen
         q = test_qwen.Qwen()
         q.setUp()
@@ -144,10 +150,12 @@ class Guest(unittest.TestCase):
         value=jobs.envelope(1000,"guest-meter")
         q.tender=test_qwen.fixtures.swapped(value)
         self.assertEqual(self.do("fund",token=value).status_code,200)
-        offer=self.client.get("/testdrive/qwen").json()
+        if model == "mistral":
+            q.recipe()
+        offer=self.client.get("/testdrive/"+model, headers={"X-Taskwell-Pricing":"metered-v2"}).json()
         self.assertEqual(self.do("meter",title="A short plan",mode="standard",cap=800,
                                  rate_version=offer["rate_version"],route=offer["route"]).status_code,200)
         b=self.wait()
-        self.assertEqual((b["spent"],b["pending"],b["available"]),(160,840,0))
-        self.assertEqual(jobs.inspect_token(self.do("resume").json()["token"],A)[0],840)
+        self.assertEqual((b["spent"],b["pending"],b["available"]),(charge,1000-charge,0))
+        self.assertEqual(jobs.inspect_token(self.do("resume").json()["token"],A)[0],1000-charge)
         self.assertEqual(q.row()["available"],1000)

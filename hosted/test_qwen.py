@@ -28,7 +28,7 @@ class Transport(unittest.TestCase):
                 response.status = status
                 fields["X-Clear402-Failure"] = code
                 with self.assertRaises(q.CodingFailure) as caught:
-                    q.post({}, {})
+                    q.post({"model": q.MODEL}, {})
                 self.assertEqual(caught.exception.code, code if status != 500 else "gateway_error")
                 self.assertEqual(caught.exception.counts, {"limit": 16384})
             response.read.assert_not_called()
@@ -73,30 +73,46 @@ class Qwen(unittest.TestCase):
         self.assertEqual(self.f.post("fund", token=self.tender).status_code, 200)
         self.tender = fixtures.swapped(self.tender)
 
+    def recipe(self):
+        self.rate.pop("coding")
+        self.rate.update(model=q.MISTRAL_MODEL, route_id=q.MISTRAL_ROUTE, output_limit=4096)
+        self.set_v2(output=1000000)
+        self.cache, self.expected_charge = 60, 70
+
     def fetch(self, path):
+        operation = "metered" if self.rate["model"] == q.MISTRAL_MODEL else "metered-coding"
+        catalogue = "/v1/models?operation=" + operation
         if path == "/info":
             return {
                 "name": "Clear402",
                 "discovery_version": 1,
-                "services": {"metered-coding": {"catalogue": "/v1/models?operation=metered-coding"}},
+                "services": {operation: {"catalogue": catalogue}},
                 "funding_credits": [
                     dict(self.asset, fee=0, max_amount=1000, recovery_seconds=86400, refresh=q.REFRESH, **getattr(self, "limits", {}))
                 ],
             }
-        self.assertEqual(path, "/v1/models?operation=metered-coding")
+        self.assertEqual(path, catalogue)
         return {"object": "list", "data": [self.rate]}
 
     def post(self, body, headers, *, unpaid=False):
         payload = dict(body)
         cap = payload.pop("max_charge")
         self.assertNotIn("cashuB", str(body))
+        chat = payload["model"] == q.MISTRAL_MODEL
+        if chat:
+            self.assertNotIn(q.MODE, headers)
+            self.assertEqual(set(payload), {"model", "messages"})
         if unpaid:
             self.assertNotIn("X-Cashu", headers)
             expiry = int(time.time()) + 300
             self.terms = dict(
                 self.rate, expires_at=expiry, request_digest=q.digest(payload), max_charge=cap
             )
-            if headers.get(q.MODE) == q.PASS:
+            if chat:
+                messages = [{"role": "system", "content": q.CHAT_SYSTEM}, *payload["messages"]]
+                bound = 256 + sum(len(m["content"].encode()) for m in messages)
+                self.terms.update(request_digest=q.digest(messages), input_bound=bound, max_tokens=min(cap, 4096))
+            elif headers.get(q.MODE) == q.PASS:
                 self.terms.update(metering_mode=q.PASS, max_tokens=payload["max_tokens"])
             else:
                 bound = 256 + len(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode())
@@ -122,7 +138,7 @@ class Qwen(unittest.TestCase):
             raise TimeoutError
         self.assertEqual(headers["X-Cashu"], self.tender)
         op = q.digest(
-            "metered-coding-v1",
+            "metered-v1" if chat else "metered-coding-v1",
             q.sha(headers["Idempotency-Key"]),
             q.sha(self.tender),
             headers[q.QUOTE],
@@ -154,7 +170,7 @@ class Qwen(unittest.TestCase):
         return {
             "id": "chatcmpl-" + op[:32],
             "object": "chat.completion",
-            "model": q.MODEL,
+            "model": payload["model"],
             "usage": usage,
             "choices": [
                 {
@@ -170,7 +186,7 @@ class Qwen(unittest.TestCase):
 
     def request(self, origin, path, *, body, headers):
         self.assertEqual(origin, q.GATEWAY)
-        if path == q.CANCEL:
+        if path == q.CANCEL + self.rate["route_id"]:
             self.assertEqual(headers, self.paid[-1][1])
             binding = q.digest(
                 "cancel-metered-v1",
@@ -458,3 +474,66 @@ class Qwen(unittest.TestCase):
             self.assertEqual(self.retry().status_code, 200)
         row = self.wait()
         self.assertEqual((row["spent"], row["available"]), (800, 200))
+
+    def test_recipe_quote_and_output_only_settlement(self):
+        self.recipe()
+        headers = {"X-Taskwell-Pricing":"metered-v2"}
+        self.assertEqual(self.client.get("/balances/mistral").status_code, 409)
+        rate = self.client.get("/balances/mistral", headers=headers).json()
+        self.assertEqual(rate["route"], q.MISTRAL_ROUTE)
+        self.assertEqual(rate["output_per_million"], 1000000)
+        self.assertEqual(self.start(route=q.MISTRAL_ROUTE, mode=q.PASS).status_code, 400)
+        self.assertEqual(self.start(route=q.MISTRAL_ROUTE, rate_version="f"*64).status_code, 409)
+        self.assertFalse(self.paid)
+        self.assertEqual(self.start(route=q.MISTRAL_ROUTE, title="Soupe à la tomate").status_code, 200)
+        row = self.wait()
+        self.assertEqual((row["spent"], row["available"]), (70, 930))
+        self.assertEqual(row["reports"][0]["model"], q.MISTRAL_MODEL)
+        self.assertEqual(self.terms["max_tokens"], 800)
+        self.assertEqual(len(self.paid), 1)
+        self.assertEqual(len(self.refresh), 1)
+
+    def test_recipe_wrong_price_or_quote_never_pays(self):
+        self.recipe()
+        self.set_v2(output=2000000)
+        self.assertEqual(self.start(route=q.MISTRAL_ROUTE).status_code, 503)
+        self.set_v2(output=1000000)
+        self.fault = "quote"
+        self.assertEqual(self.start(route=q.MISTRAL_ROUTE).status_code, 200)
+        self.assertEqual(self.wait()["available"], 1000)
+        self.assertFalse(self.paid)
+
+    def test_recipe_retry_then_refresh_after_restart(self):
+        self.recipe()
+        self.fault = "lost"
+        self.assertEqual(self.start(route=q.MISTRAL_ROUTE).status_code, 200)
+        self.assertEqual(self.wait("pending")["available"], 0)
+        self.restart()
+        self.fault = "refresh"
+        self.assertEqual(self.retry().status_code, 200)
+        self.assertEqual(self.wait("pending")["spent"], 70)
+        self.assertEqual(self.paid[0], self.paid[1])
+        self.fault = None
+        self.assertEqual(self.retry().status_code, 200)
+        self.assertEqual(self.wait()["available"], 930)
+        self.assertEqual(len(self.paid), 2)
+        self.assertEqual(self.refresh[0], self.refresh[1])
+
+    def test_recipe_unconfirmed_payment_requires_verified_cancellation(self):
+        self.recipe()
+        self.fault = "charge"
+        self.assertEqual(self.start(route=q.MISTRAL_ROUTE).status_code, 200)
+        self.assertEqual(self.wait("pending")["available"], 0)
+        self.fault = "binding"
+        self.assertEqual(self.retry("cancel").status_code, 409)
+        self.fault = None
+        self.assertEqual(self.retry("cancel").status_code, 200)
+        self.assertEqual(self.row()["available"], 1000)
+
+    def test_metered_workspace_rejects_fixed_price_tabs(self):
+        self.recipe()
+        result = self.f.post("assign", self.row()["version"], title="Plan", cap=1,
+                             price=1, route="inference-mistral")
+        self.assertEqual(result.status_code, 400)
+        self.assertEqual(self.row()["available"], 1000)
+        self.assertFalse(self.paid)

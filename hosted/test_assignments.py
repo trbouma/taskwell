@@ -244,6 +244,21 @@ class Assignments(unittest.TestCase):
         self.assertEqual(self.wait()["available"],99)
         self.assertEqual(self.calls[0],self.calls[1])
 
+    def test_metered_switch_preserves_prior_fixed_payment(self):
+        self.fund()
+        self.fault = "pay"
+        self.assertEqual(self.start().status_code, 200)
+        self.wait("pending")
+        with patch.dict(os.environ, TASKWELL_METERED_ASSIGNMENTS="true"):
+            self.f.app = server.create_app(self.f.cache, "test")
+            self.f.client = self.client = self.f.login()
+            self.fault = None
+            self.assertEqual(self.resume().status_code, 200)
+            self.assertEqual(self.wait()["available"], 99)
+            self.assertEqual(self.calls[0], self.calls[1])
+            self.assertEqual(self.start().status_code, 400)
+            self.assertEqual(len(self.calls), 2)
+
     def test_cancel_busy_deepseek_retains_plan_and_releases_once(self):
         self.choose("inference-deepseek")
         self.fund(89)

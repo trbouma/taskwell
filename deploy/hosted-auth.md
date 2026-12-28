@@ -424,13 +424,39 @@ and an `example` for the empty text field. The instruction and the user's
 text share the 320-character limit. The example is never submitted automatically.
 
 Web App Wizard and Game Wizard demonstrate reuse of a single Qwen route.
-Planning Wizard demonstrates two credit options for Mistral. The picker
+Planning and Recipe share the metered Mistral offer. The picker
 derives eligibility, balances and prices from the existing funded offers.
 A preset cannot enable a new payment route. Approve and test new models in
 the assignment backend before adding presets. The hosted picker shows only funded wizards.
 Saved work continues to use its original payment route.
 
-### Market Research Wizard
+### Recipe Wizard and Planning Wizard
+
+The same `TASKWELL_METERED_ASSIGNMENTS` flag enables both Mistral wizards for
+signed-in users and, when enabled, Test Drive. No extra provider key or
+database migration is required. The rate endpoints are `/balances/mistral`
+and `/testdrive/mistral`. They require the corresponding session and
+`X-Taskwell-Pricing: metered-v2`.
+
+Taskwell reads the text catalogue through Clear402 `/info` and verifies
+`metered-openrouter-mistral-small`, OpenRouter Mistral Small 3.2 and the
+Clear Brazil Inference Credit identity. It requires free cached and uncached
+input and one credit per output token. If unavailable, it never substitutes
+a fixed-price route. Each wizard uses one standard request.
+The initial budget is 1,000 credits or the available tender if smaller.
+Taskwell enforces the gateway limits and its own 10,000-credit call ceiling.
+The current offer allows 4,096 output tokens and a 100,000-credit tender.
+
+The unpaid quote binds the exact Clear402 chat system message and user
+text. A change to that system message requires updating the client verifier.
+Existing purchases resume from their saved terms. Use the original payment
+recovery controls for a pending reply or change refresh.
+
+With metering enabled, new fixed-price submissions are blocked, including
+from older tabs. Saved fixed-price work can still resume or cancel on its
+original route. Turning off metering restores the legacy fixed-price picker.
+
+### Market Research Wizard (legacy fixed-price configuration)
 
 Enable the optional rate in Clear402's `rates.example.yaml` on the gateway,
 keeping existing rates and change limits. Taskwell checks the named

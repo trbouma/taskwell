@@ -32,21 +32,25 @@ window.assignments = (() => {
     return format(input) + " uncached input / " + format(row.cached_input_per_million) +
       " cached input / " + format(output) + " output credits per million tokens";
   }
-  let qwen;
+  const mistralRoute = "metered-openrouter-mistral-small";
+  let meteredOffers = [], rateRequest = 0;
   async function loadMetered() {
     if (el("funding").dataset?.metered !== "yes") return;
-    try {
-      const response = await fetch(api + "/qwen", {cache:"no-store", headers:{"X-Taskwell-Pricing":"metered-v2"}});
+    const current = ++rateRequest;
+    const names = ["qwen", "mistral"];
+    const offers = await Promise.allSettled(names.map(async name => {
+      const response = await fetch(api + "/" + name, {cache:"no-store", headers:{"X-Taskwell-Pricing":"metered-v2"}});
       if (!response.ok) throw Error();
-      qwen = await response.json();
-      el("meterStatus").textContent = "";
-    } catch {
-      qwen = null;
-      el("meterStatus").textContent = "Qwen metered rates unavailable. Refresh rates to check again.";
-    }
+      return response.json();
+    }));
+    if (current !== rateRequest || stopped) return;
+    meteredOffers = offers.filter(o => o.status === "fulfilled").map(o => o.value);
+    const missing = ["Qwen", "Mistral"].filter((_, i) => offers[i].status === "rejected");
+    el("meterStatus").textContent = missing.length ? missing.join(" and ") + " rates unavailable. Refresh rates to check again." : "";
     choices();
   }
-  const eligible = () => [...(snapshot?.offers || []), ...(qwen ? [qwen] : [])]
+  const meteredOnly = () => el("funding").dataset?.metered === "yes";
+  const eligible = () => (meteredOnly() ? meteredOffers : snapshot?.offers || [])
     .filter(r => capacity(balanceFor(r), r));
   // Presentation presets only. Routes, credit identities and prices stay server-verified.
   const wizards = [
@@ -58,6 +62,10 @@ window.assignments = (() => {
       routes:["metered-openrouter-qwen3-coder"],
       instruction:"Build a playable game with clear controls and a restart button. Return one self-contained HTML file with inline CSS and JavaScript.",
       example:"Make a colourful matching game with a timer and a score."},
+    {id:"recipe", name:"Recipe Wizard", model:"openrouter://mistralai/mistral-small-3.2-24b-instruct",
+      routes:[mistralRoute],
+      instruction:"Make a Markdown recipe card with servings, prep and cook times, measured ingredients, numbered steps and substitutions. Respect dietary restrictions.",
+      example:"I have rice, mushrooms and spinach. Make a vegetarian dinner for two in 30 minutes."},
     {id:"research", name:"Market Research Wizard", model:sonar,
       routes:["inference-sonar-pro"],
       instruction:"Compare competitors, pricing, customers and opportunities. Cite sources and flag gaps.",
@@ -75,7 +83,7 @@ window.assignments = (() => {
       routes:["inference-numes-llama-8b"], instruction:"Make a concise, ordered checklist.",
       example:"Help me prepare for a weekend camping trip."},
     {id:"plan", name:"Planning Wizard", model:"openrouter://mistralai/mistral-small-3.2-24b-instruct",
-      routes:["inference-mistral","cmu-0021d2d6267eec95"],
+      routes:[mistralRoute,"inference-mistral","cmu-0021d2d6267eec95"],
       instruction:"Create a practical plan with a timeline, responsibilities and a checklist. State any assumptions.",
       example:"Plan a community barbecue for 50 people."},
     {id:"ideas", name:"Ideas Wizard", model:"gemma3:1b",
@@ -104,7 +112,9 @@ window.assignments = (() => {
       const b = balanceFor(row);
       guide.append(node("strong", wizard.name),
         node("p", b.name + " · " + b.available.toLocaleString("en-US") + " available"),
-        node("p", research(row) ? "1 Inference Credit per sourced report" : row.metered ? pricing(row) : row.price + (row.price === 1 ? " credit per call" : " credits per call")),
+        node("p", row.metered ? "Metered · " + pricing(row) :
+          "Fixed price · " + (research(row) ? "1 Inference Credit per sourced report" :
+            row.price + (row.price === 1 ? " credit per call" : " credits per call"))),
         node("p", "Included in your request — " + wizard.instruction));
     }
     const limit = 320 - guidance(wizard).length;
@@ -117,12 +127,22 @@ window.assignments = (() => {
     el("meterBudget").hidden = !row.metered;
     el("fixedCap").hidden = !!row.metered;
     if (row.metered) {
+      const chat = row.route === mistralRoute;
+      el("meterModeLabel").hidden = chat;
       el("meterCap").max = cap;
       if (reset || !el("meterCap").value || Number(el("meterCap").value) > cap) {
         el("meterCap").value = Math.min(cap, 1000);
         el("meterMode").value = "standard";
       }
-      el("risk").textContent = "One answer through Clear402 and OpenRouter. " + pricing(row) + ". " +
+      if (chat) {
+        el("meterMode").value = "standard";
+        el("risk").textContent = "One metered answer through Clear402 and OpenRouter. " + pricing(row) +
+          ". A 350-token answer costs 350 credits. Your budget caps the reply at one token per credit, up to " +
+          row.output_limit.toLocaleString("en-US") + " tokens. Clear402 receives the entire " +
+          b.largest.toLocaleString("en-US") + "-credit token and returns change." + (wizard.id === "recipe" ? " Check ingredients for allergens." : "");
+        return;
+      }
+      el("risk").textContent = "One metered answer through Clear402 and OpenRouter. " + pricing(row) + ". " +
         "Standard budgets for uncached input and may shorten the answer to fit your cap. " +
         "Pass-through allows up to " + row.output_limit.toLocaleString("en-US") +
         " output tokens. Your charge stays within your selected limit in either mode. " +
@@ -159,7 +179,7 @@ window.assignments = (() => {
     previousOptions = key;
     const prior = picker.value;
     picker.replaceChildren(new Option(profiles.length ? "Choose a wizard" :
-      snapshot ? "No funded wizards available" : "Rates unavailable", ""),
+      meteredOnly() || snapshot ? "No funded wizards available" : "Rates unavailable", ""),
       ...profiles.map(({row, wizard, value}) => new Option(wizard.name + " · " + balanceFor(row).name, value)));
     picker.value = profiles.some(p => p.value === prior) ? prior : "";
     budget(false);
@@ -480,7 +500,7 @@ window.assignments = (() => {
       if (row.metered) {
         data.op = "meter";
         data.cap = Number(el("meterCap").value);
-        data.mode = el("meterMode").value;
+        data.mode = row.route === mistralRoute ? "standard" : el("meterMode").value;
         data.rate_version = row.rate_version;
         if (!Number.isSafeInteger(data.cap) || data.cap < 1 || data.cap > capacity(b, row)) {
           message.textContent = "Enter a whole-credit limit up to " + capacity(b, row).toLocaleString("en-US") + ".";

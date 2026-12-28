@@ -177,6 +177,7 @@ test("workspace lists all balances and binds resume and new work independently",
     pricing:"metered-v2", input_per_million:0, cached_input_per_million:0, output_per_million:4000000,
     provider:"openrouter", enabled:true, metered:true, output_limit:16384, max_charge:10000, max_tender:100000, rate_version:"b".repeat(64)};
   context.fetch = async (path, options) => {
+    if (path === "/balances/mistral") return {ok:false};
     assert.equal(path, "/balances/qwen");
     assert.equal(options.headers["X-Taskwell-Pricing"], "metered-v2");
     return {ok:true, json:async()=>qwen};
@@ -401,7 +402,7 @@ test("wizards share verified routes without sharing prompts or bypassing eligibi
     node:(tag,text)=>({text,dataset:{},children:[],append(...items){this.children.push(...items)}}), Option:function(text,value){this.text=text;this.value=value},
     confirm:text=>confirmations.push(text), render(){}, compare(){},
     async request(data){if(data) actions.push(data);return [b]},
-    async fetch(){return {ok:true,json:async()=>coding}}});
+    async fetch(path){return {ok:path==="/balances/qwen",json:async()=>coding}}});
   vm.runInContext(require("node:fs").readFileSync(__dirname + "/assignments.js","utf8"),context);
   const workspace = context.window.assignments, picker = el("funding");
   const find = name => picker.children.find(o=>o.text.startsWith(name));
@@ -433,29 +434,49 @@ test("wizards share verified routes without sharing prompts or bypassing eligibi
     assert.equal(a.mode,"standard");
     assert.equal(a.cap,1000);
   }
-  choose("Planning Wizard");
-  el("task").value="Organize a picnic";
-  await el("run").onclick();
-  assert.equal(actions[2].op,"assign");
-  assert.equal(actions[2].route,planning.route);
-  assert.match(confirmations[2],/timeline.*Planning Wizard/s);
+  assert.equal(find("Planning Wizard"),undefined);
+  assert.equal(find("Recipe Wizard"),undefined);
   const sonar={...planning,route:"inference-sonar-pro",model:"openrouter://perplexity/sonar-pro",max_tender:100000};
   context.snapshot.offers.push(sonar);
   workspace.choices();
-  assert.ok(picker.children.every(o=>!o.text.includes("OpenRouter") && !o.text.includes("Qwen")));
+  assert.equal(find("Market Research Wizard"),undefined);
   picker.value=sonar.route;
   await el("run").onclick();
-  assert.equal(actions.length,3);
-  choose("Market Research Wizard");
-  assert.equal(el("fixedCap").hidden,true);
-  assert.equal(el("meterBudget").hidden,true);
-  el("task").value="Survey pricing";
-  el("cap").value="6";
+  assert.equal(actions.length,2);
+  const recipe={...coding, model:planning.model, route:"metered-openrouter-mistral-small",
+    output_limit:4096, pricing:"metered-v2", input_per_million:0, cached_input_per_million:0,
+    output_per_million:1000000,rate_version:"recipe-version"};
+  context.fetch=async path=>({ok:true,json:async()=>path==="/balances/mistral"?recipe:coding});
+  await workspace.loadMetered();
+  assert.deepEqual(picker.children.slice(1).map(o=>o.text.split(" · ")[0]).sort(),
+    ["Game Wizard","Planning Wizard","Recipe Wizard","Web App Wizard"]);
+  choose("Planning Wizard");
+  assert.equal(el("meterModeLabel").hidden,true);
+  assert.doesNotMatch(el("risk").textContent,/allergens/);
+  el("task").value="Organize a picnic";
   await el("run").onclick();
-  assert.equal(actions[3].cap,1);
-  assert.equal(actions[3].route,sonar.route);
-  assert.equal(actions[3].max_tender,100000);
-  assert.match(confirmations[3],/1 credit\?/);
+  assert.equal(actions[2].op,"meter");
+  assert.equal(actions[2].route,recipe.route);
+  assert.equal(actions[2].mode,"standard");
+  assert.match(confirmations[2],/timeline.*Planning Wizard/s);
+  choose("Game Wizard");
+  el("meterMode").value="pass-through";
+  choose("Recipe Wizard");
+  assert.match(el("wizardGuide").children[2].text,/Metered · Free input · 1 credit per output token/);
+  assert.equal(el("meterModeLabel").hidden,true);
+  assert.equal(el("meterCap").value,1000);
+  assert.match(el("risk").textContent,/1 credit per output token/);
+  el("task").value="A soup for two";
+  el("meterMode").value="pass-through";
+  await el("run").onclick();
+  assert.equal(actions[3].mode,"standard");
+  assert.equal(actions[3].route,recipe.route);
+  assert.equal(actions[3].rate_version,recipe.rate_version);
+  assert.equal(actions[3].cap,1000);
+  assert.equal(actions[3].op,"meter");
+  assert.match(actions[3].title,/A soup for two.*Markdown recipe card/);
+  choose("Game Wizard");
+  assert.equal(el("meterModeLabel").hidden,false);
   b.reports=[{id:"research",model:sonar.model,title:"Survey",status:"complete",answers:[
     {step:"Final",answer:"Report [1]\n\nSources\n[1] https://example.org/price\n[2] javascript:bad\n[3] https://user@host/test"}]}];
   context.URL=URL;

@@ -64,7 +64,7 @@ async def command(request, site, user, paid=False, funding=False, metered=False)
             fields.update(("title", "cap", "route", "mode", "rate_version"))
             qwen.validate(data)
             allowed.add(op)
-        elif paid and op == "assign":
+        elif paid and not metered and op == "assign":
             from assignments import RESEARCH, INFERENCE_LIMIT, validate
             fields.update(("title","cap","route"))
             if "price" in data:
@@ -130,6 +130,10 @@ def install(app, site, session):
     paid = os.getenv("TASKWELL_ASSIGNMENTS", "").lower() == "true"
     template = template.replace("{{title}}", "My Taskwells" if paid else "Available Credits")
     metered = paid and os.getenv("TASKWELL_METERED_ASSIGNMENTS", "false").lower() == "true"
+    if metered:
+        notice = '<p>New Taskwells use Clear Brazil Inference Credits. Set a maximum budget and pay for actual usage.</p>'
+        template = template.replace('<!--work-start-->', '<!--work-start-->' + notice)
+        guest_template = guest_template.replace('<!--work-start-->', '<!--work-start-->' + notice)
     template = template.replace("{{metered}}", "yes" if metered else "no")
     if os.getenv("TASKWELL_TESTDRIVE", "false").lower() == "true":
         if not paid:
@@ -150,18 +154,25 @@ def install(app, site, session):
     if metered:
         import qwen
 
-        @app.get("/balances/qwen")
-        def qwen_rate(request: Request):
+        def meter_rate(request, route, name):
             if not access(request):
                 raise HTTPException(401)
             try:
-                offer = qwen.discover()
+                offer = qwen.discover(route)
             except Exception:
-                raise HTTPException(503, "Qwen rate unavailable") from None
+                raise HTTPException(503, f"{name} rate unavailable") from None
             # Older tabs label every offer as 1:1. Do not show them a different price.
             if offer["pricing"] == "metered-v2" and request.headers.get("X-Taskwell-Pricing") != "metered-v2":
-                raise HTTPException(409, "Reload Taskwell to see current Qwen pricing.")
+                raise HTTPException(409, f"Reload Taskwell to see current {name} pricing.")
             return offer
+
+        @app.get("/balances/qwen")
+        def qwen_rate(request: Request):
+            return meter_rate(request, qwen.ROUTE, "Qwen")
+
+        @app.get("/balances/mistral")
+        def mistral_rate(request: Request):
+            return meter_rate(request, qwen.MISTRAL_ROUTE, "Mistral")
 
     if not paid:
         template = template.split("<!--work-start-->")[0] + template.split("<!--work-end-->")[1]
@@ -221,7 +232,7 @@ def install(app, site, session):
         result = catalogue() if authorize else discover_fixed()
         if paid:
             for row in result["offers"]:
-                row["enabled"] = approved(row)
+                row["enabled"] = not metered and approved(row)
         return result
 
     @app.get("/balances.js")
@@ -298,7 +309,7 @@ def install(app, site, session):
                     raise InvalidToken from None
             elif paid and action["op"] in ("assign","meter","continue","cancel"):
                 if action["op"] == "meter":
-                    offer = await run_in_threadpool(qwen.discover)
+                    offer = await run_in_threadpool(qwen.discover, action["route"])
                     action["output_limit"] = offer["output_limit"]
                     if action["rate_version"] != offer["rate_version"] or action["cap"] > offer["max_charge"]:
                         raise Conflict
@@ -346,3 +357,4 @@ def install(app, site, session):
         expose("reports/{credit}/{report_id}/{kind}", saved_report)
         if metered:
             expose("qwen", qwen_rate)
+            expose("mistral", mistral_rate)

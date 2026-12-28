@@ -17,8 +17,19 @@ from vendor.clear402.protocol import decode, positive, request, require
 
 MODEL = "openrouter://qwen/qwen3-coder"
 ROUTE = "metered-openrouter-qwen3-coder"
-CHAT = "/v1/chat/completions?route=" + ROUTE
-CANCEL = "/v1/payments/cancel?route=" + ROUTE
+MISTRAL_MODEL = "openrouter://mistralai/mistral-small-3.2-24b-instruct"
+MISTRAL_ROUTE = "metered-openrouter-mistral-small"
+MISTRAL_OUTPUT = 4096
+# Clear402 conversation.messages prepends this text before binding the quote.
+# A gateway change must fail the unpaid check until the new digest is verified.
+CHAT_SYSTEM = (
+    "Answer briefly. This is Clear402. Each question requires payment in Clear Mint Notes "
+    "accepted by Acorn after HTTP 402. Repeating the same paid request returns the saved response."
+)
+MODELS = {ROUTE: MODEL, MISTRAL_ROUTE: MISTRAL_MODEL}
+ROUTES = {model: route for route, model in MODELS.items()}
+CHAT = "/v1/chat/completions?route="
+CANCEL = "/v1/payments/cancel?route="
 (CREDIT,) = (c for c in CREDITS.values() if identity(c) == (MINT, UNIT, KEYSET))
 PASS = "pass-through"
 MODE = "X-Clear402-Metering"
@@ -55,11 +66,12 @@ def digest(*parts):
     return sha(json.dumps(parts, sort_keys=True))
 
 
-def check_rates(offer):
-    row = metered.describe("Coding", offer, {(MINT, UNIT, KEYSET): CREDIT.name})
+def check_rates(offer, route=ROUTE):
+    chat = route == MISTRAL_ROUTE
+    row = metered.describe("Text" if chat else "Coding", offer, {(MINT, UNIT, KEYSET): CREDIT.name})
     require(
-        row["model"] == MODEL
-        and row["route_id"] == ROUTE
+        row["model"] == MODELS[route]
+        and row["route_id"] == route
         and row["provider"] == "openrouter"
         and (offer["pricing"] == "metered-v2"
              or row["input_per_million"] == row["output_per_million"] == metered.SCALE)
@@ -68,6 +80,11 @@ def check_rates(offer):
         and row["output_limit"] >= MIN_OUTPUT
         and positive(offer["prompt_overhead"])
     )
+    if chat:
+        require(offer["pricing"] == "metered-v2"
+                and row["input_per_million"] == row["cached_input_per_million"] == 0
+                and row["output_per_million"] == metered.SCALE
+                and row["output_limit"] <= MISTRAL_OUTPUT)
     return row["rate_version"]
 
 
@@ -77,19 +94,19 @@ def rate_fields(offer):
     ) if k in offer}
 
 
-def discover():
+def discover(route=ROUTE):
     paths = service_directory.metered(fetch("/info"))
-    path = paths.get("Coding")
+    path = paths.get("Text" if route == MISTRAL_ROUTE else "Coding")
     require(bool(path))
     data = fetch(path)
     require(data["object"] == "list" and isinstance(data["data"], list) and len(data["data"]) <= 256)
-    (offer,) = (r for r in data["data"] if isinstance(r, dict) and r.get("route_id") == ROUTE)
+    (offer,) = (r for r in data["data"] if isinstance(r, dict) and r.get("route_id") == route)
     return {
-        "model": MODEL,
-        "route": ROUTE,
+        "model": MODELS[route],
+        "route": route,
         "provider": "openrouter",
         "credit": CREDIT.id,
-        "rate_version": check_rates(offer),
+        "rate_version": check_rates(offer, route),
         **rate_fields(offer),
         "max_charge": min(CALL_LIMIT, offer.get("max_charge_limit", offer["max_tender"])),
         "max_tender": min(INFERENCE_LIMIT, offer["max_tender"]),
@@ -103,7 +120,8 @@ def validate(data):
     title = data["title"]
     if (
         data["credit"] != CREDIT.id
-        or data["route"] != ROUTE
+        or data["route"] not in (ROUTE, MISTRAL_ROUTE)
+        or (data["route"] == MISTRAL_ROUTE and data["mode"] != "standard")
         or data["mode"] not in ("standard", PASS)
         or not isinstance(title, str)
         or not title.strip()
@@ -121,16 +139,18 @@ def reserve(state, data):
     validate(data)
     if not state["tokens"]:
         raise Conflict
-    output = data.get("output_limit", OUTPUT)
-    require(positive(output) and MIN_OUTPUT <= output <= OUTPUT)
+    model = MODELS[data["route"]]
+    maximum = MISTRAL_OUTPUT if model == MISTRAL_MODEL else OUTPUT
+    output = data.get("output_limit", maximum)
+    require(positive(output) and MIN_OUTPUT <= output <= maximum)
     item = max(state["tokens"], key=lambda t: t["amount"])
     amount, _ = inspect_token(item["token"], CREDIT)
     if amount != item["amount"] or data["cap"] > amount:
         raise Conflict
     state["tokens"].remove(item)
     payload = {
-        "model": MODEL,
-        "max_tokens": output,
+        "model": model,
+        **({"max_tokens": output} if model == MODEL else {}),
         "messages": [
             {
                 "role": "user",
@@ -141,7 +161,7 @@ def reserve(state, data):
     return {
         "id": secrets.token_hex(16),
         "title": data["title"],
-        "model": MODEL,
+        "model": model,
         "provider": "openrouter",
         "cap": data["cap"],
         "reserved": amount,
@@ -168,7 +188,7 @@ def post(body, headers, *, unpaid=False):
     conn = HTTPSConnection(urlsplit(GATEWAY).netloc, timeout=10 if unpaid else 270)
     try:
         conn.request(
-            "POST", CHAT, json.dumps(body).encode(), {"Content-Type": "application/json", **headers}
+            "POST", CHAT + ROUTES[body["model"]], json.dumps(body).encode(), {"Content-Type": "application/json", **headers}
         )
         response = conn.getresponse()
         if response.status != (402 if unpaid else 200):
@@ -209,21 +229,32 @@ def prepare(job):
     fields.append("metering_mode" if job["mode"] == PASS else "input_bound")
     for key in fields:
         offer.pop(key)
-    require(check_rates(offer) == job["rate_version"])
+    model = m["body"]["model"]
+    require(check_rates(offer, ROUTES[model]) == job["rate_version"])
     require(job["cap"] <= min(CALL_LIMIT, offer.get("max_charge_limit", offer["max_tender"]))
             and job["reserved"] <= min(INFERENCE_LIMIT, offer["max_tender"]))
     payload = dict(m["body"])
     cap = payload.pop("max_charge")
     # Replay the saved request exactly, including pre-upgrade 512-token quotes.
-    output = payload["max_tokens"]
+    require(job.get("model", model) == model and cap == job["cap"])
+    chat = model == MISTRAL_MODEL
+    if chat:
+        require(job["mode"] == "standard")
+        canonical = [{"role": "system", "content": CHAT_SYSTEM}, *payload["messages"]]
+        output = offer["output_limit"]
+    else:
+        canonical = payload
+        output = payload["max_tokens"]
     require(positive(output) and output <= min(OUTPUT, offer["output_limit"]))
-    expected = dict(offer, request_digest=digest(payload), max_charge=cap, expires_at=expiry)
+    expected = dict(offer, request_digest=digest(canonical), max_charge=cap, expires_at=expiry)
     if job["mode"] == PASS:
         expected.update(metering_mode=PASS, max_tokens=output)
     else:
-        bound = offer["prompt_overhead"] + len(
-            json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
-        )
+        if chat:
+            size = sum(len(message["content"].encode()) for message in canonical)
+        else:
+            size = len(json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode())
+        bound = offer["prompt_overhead"] + size
         # Budget for a cache miss. Actual cache reads are known only at settlement.
         remaining = cap * metered.SCALE - bound * offer["input_per_million"]
         available = remaining // offer["output_per_million"]
@@ -250,7 +281,7 @@ def receipt(job, result):
     payload = dict(m["body"])
     cap = payload.pop("max_charge")
     operation = digest(
-        "metered-coding-v1",
+        "metered-v1" if job["model"] == MISTRAL_MODEL else "metered-coding-v1",
         sha(m["key"]),
         sha(m["token"]),
         m["quote"],
@@ -259,7 +290,7 @@ def receipt(job, result):
     )
     require(
         result["id"] == "chatcmpl-" + operation[:32]
-        and result["model"] == MODEL
+        and result["model"] == job["model"] == payload["model"]
         and result["object"] == "chat.completion"
         and result["settlement"] == "settled"
         and digest(result["metering"]) == digest(terms)
@@ -340,7 +371,8 @@ def cancel(journal, state):
     m = job["meter"]
     require(m["phase"] == "pay")
     binding = digest("cancel-metered-v1", sha(m["key"]), sha(m["token"]), m["quote"])
-    result = request(GATEWAY, CANCEL, body={}, headers=headers(job))
+    path = CANCEL + ROUTES[job["model"]]
+    result = request(GATEWAY, path, body={}, headers=headers(job))
     if digest(result) != digest({"status": "cancelled", "charged": 0, "binding": binding}):
         raise Conflict
     release(journal, job, "cancelled")
