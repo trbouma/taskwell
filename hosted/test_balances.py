@@ -183,6 +183,20 @@ class Balances(unittest.TestCase):
             result = self.detect(token("a", "b", amount=512, credit=credit))
             self.assertEqual(result.status_code, 200 if credit == A else 400)
 
+    def test_all_balances_can_cross_one_token_limit_and_cash_out(self):
+        for credit in credits.CREDITS.values():
+            size = 65536 if credit == A else 512
+            first = token(credit.id + "-first", credit=credit, amount=size)
+            for version, value in enumerate((first, token(credit.id + "-second", credit=credit, amount=size))):
+                result = self.post("fund", version, credit, token=value)
+                self.assertEqual(result.status_code, 200)
+            row = result.json()["balance"]
+            self.assertEqual(row["available"], 2 * size)
+            self.assertGreater(row["available"], row["qr_limit"])
+            self.assertEqual(self.post("withdraw", 2, credit).json()["token"], first)
+            self.assertEqual(self.post("resume", 3, credit).json()["token"], first)
+            self.assertEqual(self.post("ack", 3, credit).json()["balance"]["available"], size)
+
     def test_invalid_and_overlap_atomic(self):
         for bad in (token("x","x"),token("x",amount=3),token("x",amount=True),
                     token("x",credit=B),token("x",m="https://other"),token("x",u=B.unit),
@@ -191,8 +205,8 @@ class Balances(unittest.TestCase):
             self.assertEqual(self.post("fund",token=bad).status_code,400)
         self.assertEqual(self.post("fund",token=token("x",amount=65536)).status_code,200)
         self.assertEqual(self.post("fund",1,token=token("x","y")).status_code,409)
-        self.assertEqual(self.post("fund",1,token=token("y",amount=65536)).status_code,409)
-        self.assertEqual(self.post("fund",1,token=token("y")).status_code,200)
+        self.assertEqual(self.post("fund",1,token=token("y",amount=65536)).status_code,200)
+        self.assertEqual(self.post("fund",2,token=token("y")).status_code,409)
 
     def test_withdrawal_survives_restart_and_lost_reply(self):
         t = token("a")

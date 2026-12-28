@@ -86,9 +86,15 @@ without sharing your balance.
 
 ## Top up once and set a limit for each answer
 
-You can hold up to **100,000 Inference Credits** from Clear Brazil. With
-20,000 already in your balance, you can request up to 80,000 more by QR.
-Other credit types still hold up to 1,000 each.
+If you have **99,120 Inference Credits**, you can request another
+100,000 by QR. Once paid, your balance is **199,120**. The credits you
+already hold don’t reduce the size of your next top-up.
+
+This applies to all six credit types. Each QR request or pasted token
+can add up to 100,000 Inference Credits or 1,000 units of another credit.
+Taskwell stores up to 100 tokens per credit type. Each call uses one
+eligible token, so your total balance can exceed what a model accepts
+in a single payment.
 
 Qwen can receive one whole token worth up to 100,000 credits. You choose
 how much it can charge, up to **10,000 credits per call**. For example,

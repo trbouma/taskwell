@@ -15,7 +15,7 @@ from bech32 import bech32_encode, convertbits
 from identity import decode_key
 
 from change_refresh import funding_offer
-from credits import BRAZIL, CLEAR, CREDITS, DEFAULT_LIMIT, _decode_token, balance_limit, inspect_token
+from credits import BRAZIL, CLEAR, CREDITS, DEFAULT_LIMIT, _decode_token, token_limit, inspect_token
 from vault import Conflict
 
 # Same Beelink host over its private interface. Never accept an origin from a payment.
@@ -70,7 +70,7 @@ async def preflight(credit, amount):
     )
     check(all(offer.get(k) == v for k, v in expected.items()))
     limit = offer.get("max_quote_amount", offer["max_amount"])
-    check(type(limit) is int and type(amount) is int and 1 <= amount <= min(limit, balance_limit(credit)))
+    check(type(limit) is int and type(amount) is int and 1 <= amount <= min(limit, token_limit(credit)))
 
 
 def bundle(items, credit):
@@ -220,7 +220,6 @@ def deposit(vault, db, row, data, reply):
         state["pending"]
         or state.get("assignment")
         or len(state["tokens"]) >= 100
-        or sum(i["amount"] for i in state["tokens"]) + amount > balance_limit(credit)
     ):
         # Reuse the existing encrypted queue until the balance has room.
         return "ready", {"credit": credit.id, "amount": amount, "token": reply["token"]}

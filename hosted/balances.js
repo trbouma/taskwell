@@ -39,11 +39,16 @@ function compare() {
   for (const r of rows) {
     const b = balances.find(c => c.id === r.credit);
     const card = node("article", "");
+    let calls = Math.floor(b.available / r.price);
+    if (!r.external && r.enabled) {
+      if (r.price === 2) calls = b.pairs;
+      else if (r.price === 1) calls = r.max_tender ? (b.fixed_available ?? b.available) : b.singles;
+    }
     const terms = r.max_tender ? "Returns change · maximum payment " + r.max_tender : "Exact payment";
     card.append(node("strong", byModel ? b.name + " · " + r.provider : label(r)),
       node("p", r.service + (r.external ? " · Comparison only" : "")),
       node("p", r.price + (r.price === 1 ? " credit" : " credits") + " per call · " + terms),
-      node("p", b.available + " available · up to " + (!r.external && r.price === 2 && r.enabled ? b.pairs : Math.floor(b.available / r.price)) + " calls"));
+      node("p", b.available + " available · up to " + calls + " calls"));
     if (byModel) {
       const open = node("button", "View " + b.name);
       open.className = "secondary";
@@ -175,8 +180,8 @@ async function act(op) {
           " is reserved. Check Your assignments to resume or verify cancellation before topping up.");
         return;
       }
-      if (b.count >= 100 || b.available + review.amount > (b.balance_limit ?? 1000)) {
-        el("notice").textContent = b.name + " would exceed the limit of 100 tokens or " + (b.balance_limit ?? 1000).toLocaleString("en-US") + " credits.";
+      if (b.count >= 100) {
+        el("notice").textContent = b.name + " already holds 100 tokens. Spend or withdraw a token before adding another.";
         return;
       }
       if (!confirm("Add " + review.amount + " to " + b.name + "?\nMint: " + b.mint +
@@ -196,13 +201,13 @@ async function act(op) {
     } else el("notice").textContent = op === "ack" ? "Cash-out closed." : "Token stored in " + b.name + ".";
   } catch (status) {
     if (status === 400) {
-      el("notice").textContent = "Use a valid cashuB token for a supported credit. Maximum 100,000 Inference Credits or 1,000 for other credits.";
+      el("notice").textContent = "Use a valid cashuB token for a supported credit. Maximum per token is 100,000 Inference Credits or 1,000 for other credits.";
     } else {
       clearFields();
       el("wallet").hidden = true;
       window.assignments?.stop();
       el("notice").textContent = status === 401 || status === 403 ? "Sign in again and reload." :
-        status === 409 ? "Duplicate proof, changed balance or balance limit reached. Reload to check." :
+        status === 409 ? "Duplicate proof, changed balance or token count limit reached. Reload to check." :
         "Could not confirm the balance. Reload and check for pending cash-out before retrying.";
     }
   } finally {

@@ -20,7 +20,8 @@ DEFAULT_LIMIT = 1_000
 INFERENCE_LIMIT = 100_000
 
 
-def balance_limit(credit):
+def token_limit(credit):
+    """Maximum supported single envelope, independent of stored balance."""
     return INFERENCE_LIMIT if identity(credit) == (MINT, UNIT, KEYSET) else DEFAULT_LIMIT
 
 
@@ -83,7 +84,7 @@ def _decode_token(token):
 def detect_token(token):
     mint, unit, keyset, proofs = _decode_token(token)
     credit, = (c for c in CREDITS.values() if (c.mint, c.unit, c.keyset) == (mint, unit, keyset))
-    amount, _ = _inspect_proofs(proofs, balance_limit(credit))
+    amount, _ = _inspect_proofs(proofs, token_limit(credit))
     return dict(amount=amount, credit=credit.id)
 
 
@@ -91,7 +92,7 @@ def inspect_token(token, credit):
     mint, unit, keyset, proofs = _decode_token(token)
     if (credit.mint, credit.unit, credit.keyset) != (mint, unit, keyset):
         raise ValueError
-    return _inspect_proofs(proofs, balance_limit(credit))
+    return _inspect_proofs(proofs, token_limit(credit))
 
 
 def _inspect_proofs(proofs, limit):

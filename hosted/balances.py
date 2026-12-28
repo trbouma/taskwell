@@ -12,7 +12,7 @@ from starlette.concurrency import run_in_threadpool
 
 from credits import SERVICE, discover_fixed, metered_catalogue
 from metered import snapshot as metered_snapshot
-from credits import CREDITS, balance_limit, catalogue, comparison, comparison_origins, detect_token
+from credits import CREDITS, token_limit, catalogue, comparison, comparison_origins, detect_token
 from vault import Conflict, InvalidToken, Vault
 
 ROOT = Path(__file__).parent
@@ -48,7 +48,7 @@ async def command(request, site, user, paid=False, funding=False, metered=False)
             allowed.add(op)
             if op == "qr-create":
                 fields.add("amount")
-                if type(data["amount"]) is not int or not 1 <= data["amount"] <= balance_limit(CREDITS[data["credit"]]):
+                if type(data["amount"]) is not int or not 1 <= data["amount"] <= token_limit(CREDITS[data["credit"]]):
                     raise ValueError
         if paid and metered and op == "meter":
             import qwen

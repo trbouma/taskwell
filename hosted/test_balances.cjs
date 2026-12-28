@@ -82,7 +82,7 @@ async function page(approve, overrides = {}) {
 }
 
 test("paste confirms the detected destination and uses its version", async () => {
-  const {elements, calls, prompts} = await page(true);
+  const {elements, calls, prompts} = await page(true, {available:999});
   assert.match(prompts[0], /Add 2 to Clear Brazil.*\nMint: https:\/\/mint.example/);
   assert.deepEqual(calls, [{op:"detect", token:"cashuBsample"},
     {op:"fund", token:"cashuBsample", credit:"b", version:7}]);
@@ -99,7 +99,7 @@ test("cancellation keeps the original selection and makes no deposit", async () 
 });
 
 test("blocked destinations never prompt or fund", async () => {
-  for (const state of [{pending:2}, {assignment:{}}, {available:999}, {count:100}]) {
+  for (const state of [{pending:2}, {assignment:{}}, {count:100}]) {
     const {calls, prompts} = await page(true, state);
     assert.equal(prompts.length, 0);
     assert.deepEqual(calls.map(c => c.op), ["detect"]);
@@ -174,7 +174,7 @@ test("workspace lists all balances and binds resume and new work independently",
   await el("run").onclick();
   assert.deepEqual(actions[2], {op:"meter", credit:"a", version:5, route:qwen.route,
     title:"A short plan", cap:500, rate_version:qwen.rate_version, mode:"pass-through"});
-  Object.assign(balances[0], {largest:100000, available:100000, fixed_available:0, version:6});
+  Object.assign(balances[0], {largest:100000, available:200000, fixed_available:0, version:6});
   context.snapshot.offers.push({...row,credit:"a",route:"small"});
   workspace.choices();
   assert.equal(el("funding").children.some(o=>o.value==="small"), false);
@@ -196,7 +196,7 @@ test("QR funding follows the selected credit, displays a request and refreshes o
   const js = require("node:fs").readFileSync(__dirname + "/funding.js","utf8");
   const elements = {}, calls = [], timers = new Map();
   const el = id => elements[id] ??= {dataset:{},getContext:()=>({fillRect(){}})};
-  const balance = {name:"Inference Credits",id:"a",available:4,version:3,balance_limit:100000};
+  const balance = {name:"Inference Credits",id:"a",available:4,version:3,qr_limit:100000};
   let state = "idle", updated = false;
   const context = {
     window:{addEventListener(){}}, el, balances:[balance], busy:false, selected:()=>context.balances[0],
@@ -214,10 +214,10 @@ test("QR funding follows the selected credit, displays a request and refreshes o
   vm.runInNewContext(js,context);
   context.window.funding.show(balance);
   await tick();
-  assert.equal(el("qr-amount").max,99996);
-  el("qr-amount").value="99997";
+  assert.equal(el("qr-amount").max,100000);
+  el("qr-amount").value="100001";
   await el("qr-create").onclick();
-  assert.match(el("qr-status").textContent,/99,996/);
+  assert.match(el("qr-status").textContent,/100,000/);
   el("qr-amount").value="10";
   await el("qr-create").onclick();
   assert.equal(el("qr-image").hidden,false);

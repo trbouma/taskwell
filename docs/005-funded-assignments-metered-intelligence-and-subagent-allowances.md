@@ -47,10 +47,12 @@ balance supplies the tender. Phase 2 initially limited this to 1,000 credits.
 
 ### Phase 3B — Larger working balances
 
-Hosted Taskwell accepts up to 100,000 Clear Brazil Inference Credits in total.
-QR requests respect both remaining capacity and the gateway’s advertised
-quote limit. A claim above the 1,000-credit combined limit stays separate.
-Other credit identities retain their 1,000-credit balance limit.
+Hosted Taskwell stores up to 100 tokens per credit identity without
+imposing a separate limit on their total value. A single deposit can
+contain up to 100,000 Clear Brazil Inference Credits or 1,000 units for
+other credits. QR requests also respect the gateway’s advertised quote
+limit. When the combined amount exceeds 1,000, Taskwell stores the new
+claim separately. The existing tokens stay available for later payments.
 
 A Qwen call can reserve a single 100,000-credit token. The approved charge
 cannot exceed 10,000 credits. Taskwell checks that the gateway can refresh

@@ -104,9 +104,10 @@ Gemini allows budgets of 2, 4 or 6 ImagineIF Credits. Each call uses
 one token, so two separate single credits cannot cover one Gemini call.
 Fixed-price offers accept tokens up to 1,000 credits with mint-refreshed change.
 
-The hosted Clear Brazil Inference Credit balance holds up to 100,000 credits.
-Scan a QR request or paste a token to fill the remaining space. Other credit
-balances retain their 1,000-credit limit. Qwen3 Coder can take one token up
+Hosted Taskwell sets no credit ceiling on the sum of your tokens. Each
+credit identity can hold up to 100 tokens. A single QR request or pasted
+token can add up to 100,000 Clear Brazil Inference Credits or 1,000 units
+of any other supported credit. Qwen3 Coder can take one token up
 to 100,000 credits. Its maximum charge defaults to 1,000 credits or less
 and can be raised to 10,000 per call.
 **Clear402 receives the entire

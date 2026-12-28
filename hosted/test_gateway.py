@@ -133,8 +133,7 @@ class Gateway(unittest.TestCase):
 
     def test_top_up_preserves_small_token_above_combined_limit(self):
         self.offer["max_quote_amount"] = 100000
-        self.assertEqual(self.post("fund", token=envelope(99998, "old")).status_code, 200)
-        self.assertEqual(self.post("qr-create", version=1, amount=3).status_code, 409)
+        self.assertEqual(self.post("fund", token=envelope(100000, "old")).status_code, 200)
         self.start(version=1)
         self.step()
         self.status = "PAID"
@@ -142,7 +141,7 @@ class Gateway(unittest.TestCase):
         self.step()
         self.assertEqual(self.calls[-1][3], {"quote": self.ref})
         row = self.client.get("/balances/data").json()[0]
-        self.assertEqual((row["available"], row["fixed_available"], row["count"]), (100000, 2, 2))
+        self.assertEqual((row["available"], row["fixed_available"], row["count"]), (100002, 2, 2))
 
     def test_large_quote_and_claim(self):
         self.amount = 100000
@@ -161,7 +160,7 @@ class Gateway(unittest.TestCase):
         asyncio.run(gateway.advance(self.worker, claim))
         self.assertEqual(self.calls[-1][3], {"quote": self.ref})
         self.assertEqual(self.balance()["tokens"], [{"amount": self.amount, "token": self.result}])
-        self.assertEqual(self.post("qr-create", version=1, amount=1).status_code, 409)
+        self.assertEqual(self.post("qr-create", version=1, amount=100000).status_code, 200)
 
     def test_restart_replay_and_single_deposit(self):
         self.start()

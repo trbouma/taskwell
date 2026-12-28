@@ -266,6 +266,17 @@ class Qwen(unittest.TestCase):
         self.assertEqual(row["reports"][0]["charged"], 1000)
         self.assertFalse(self.refresh)
 
+    def test_over_limit_balance_only_reserves_one_token(self):
+        self.tender = envelope(100000, "second")
+        self.assertEqual(self.f.post("fund", self.row()["version"], token=self.tender).status_code, 200)
+        self.limits = {"max_refresh_amount": 100000}
+        self.fault = "lost"
+        self.assertEqual(self.start(cap=10000).status_code, 200)
+        row = self.wait("pending")
+        self.assertEqual((row["assignment"]["reserved"], row["available"]), (100000, 1000))
+        self.assertEqual(self.retry("cancel").status_code, 200)
+        self.assertEqual(self.row()["available"], 101000)
+
     def test_large_tender_recovery_and_independent_ceiling(self):
         for action in ("withdraw", "ack"):
             self.assertEqual(self.f.post(action, self.row()["version"]).status_code, 200)

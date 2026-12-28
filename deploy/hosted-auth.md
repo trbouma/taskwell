@@ -146,8 +146,9 @@ a keyed index of verified issuer, subject and credit identity. Redis holds
 sessions only. A transaction serializes each change and checks the balance
 version. A keyed proof index blocks duplicate deposits across accounts,
 including after a withdrawal. Redeem the original token and issue a fresh
-one before funding again. Each identity holds up to 100 tokens. Clear Brazil Inference Credits
-allow 100,000 credits in total. All other identities allow 1,000.
+one before funding again. Each identity holds up to 100 tokens without a separate
+aggregate credit limit. Per token or QR request, allow up to 100,000
+Clear Brazil Inference Credits or 1,000 units of any other credit.
 Check the gateway’s max_quote_amount and max_refresh_amount before
 large payments. Combined claims remain limited to 1,000 credits. Tokens must be unconditional cashuB envelopes up to 8,192 characters
 for a pinned identity in hosted/credits.py. Keep existing identities in the
