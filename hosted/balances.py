@@ -25,7 +25,7 @@ def unique(pairs):
     return result
 
 
-async def command(request, site, user, paid=False, funding=False):
+async def command(request, site, user, paid=False, funding=False, metered=False):
     if (request.headers.get("origin") != site or request.headers.get("content-type") != "application/json"
             or not secrets.compare_digest(request.headers.get("x-taskwell-csrf","").encode(),
                                           user["csrf"].encode())):
@@ -50,7 +50,12 @@ async def command(request, site, user, paid=False, funding=False):
                 fields.add("amount")
                 if type(data["amount"]) is not int or not 1 <= data["amount"] <= 1000:
                     raise ValueError
-        if paid and op == "assign":
+        if paid and metered and op == "meter":
+            import qwen
+            fields.update(("title", "cap", "route", "mode", "rate_version"))
+            qwen.validate(data)
+            allowed.add(op)
+        elif paid and op == "assign":
             from assignments import validate
             fields.update(("title","cap","route"))
             if "price" in data:
@@ -105,6 +110,20 @@ def install(app, site, session):
 
     paid = os.getenv("TASKWELL_ASSIGNMENTS", "").lower() == "true"
     template = template.replace("{{title}}", "Work Assignments" if paid else "Working balances")
+    metered = paid and os.getenv("TASKWELL_METERED_ASSIGNMENTS", "false").lower() == "true"
+    template = template.replace("{{metered}}", "yes" if metered else "no")
+    if metered:
+        import qwen
+
+        @app.get("/balances/qwen")
+        def qwen_rate(request: Request):
+            if not session(request):
+                raise HTTPException(401)
+            try:
+                return qwen.discover()
+            except Exception:
+                raise HTTPException(503, "Qwen rate unavailable") from None
+
     if not paid:
         template = template.split("<!--work-start-->")[0] + template.split("<!--work-end-->")[1]
     if paid:
@@ -176,7 +195,7 @@ def install(app, site, session):
         if not user:
             raise HTTPException(401)
         owner = (user["iss"], user["sub"])
-        action = await command(request, site, user, paid, qr_enabled) if request.method == "POST" else None
+        action = await command(request, site, user, paid, qr_enabled, metered) if request.method == "POST" else None
         if await run_in_threadpool(session, request) != user:
             raise HTTPException(401)
         try:
@@ -195,7 +214,13 @@ def install(app, site, session):
                     result = await run_in_threadpool(detect_token, action["token"])
                 except Exception:
                     raise InvalidToken from None
-            elif paid and action["op"] in ("assign","continue","cancel"):
+            elif paid and action["op"] in ("assign","meter","continue","cancel"):
+                if action["op"] == "meter":
+                    offer = await run_in_threadpool(qwen.discover)
+                    if action["rate_version"] != offer["rate_version"]:
+                        raise Conflict
+                    if await run_in_threadpool(session, request) != user:
+                        raise HTTPException(401)
                 if action["op"] == "assign":
                     rates = await run_in_threadpool(rates_snapshot, authorize=True)
                     matches = [r for r in rates["offers"] if r["enabled"]

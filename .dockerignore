@@ -19,6 +19,7 @@
 !hosted/vendor/clear402/client.py
 !hosted/vendor/clear402/protocol.py
 !hosted/assignments.py
+!hosted/qwen.py
 !taskwell/change_refresh.py
 !taskwell/metered.py
 !taskwell/service_directory.py

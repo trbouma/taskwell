@@ -10,6 +10,7 @@ import re
 import secrets
 from threading import BoundedSemaphore
 
+import qwen
 from credits import CREDITS, SERVICE, inspect_token
 from vault import Conflict, can_cancel
 from vendor.clear402 import protocol
@@ -175,7 +176,11 @@ class Journal:
             if state["version"] != data["version"] or state["pending"] or state.get("funding"):
                 raise Conflict
             job = state.get("assignment")
-            if data["op"] == "assign":
+            if data["op"] == "meter":
+                if job:
+                    raise Conflict
+                job = state["assignment"] = qwen.reserve(state, data)
+            elif data["op"] == "assign":
                 if job:
                     raise Conflict
                 validate(data)
@@ -240,6 +245,8 @@ class Journal:
         if (state["version"] != data["version"] or state["pending"] or not can_cancel(job)
                 or job["id"] != data["id"]):
             raise Conflict
+        if "meter" in job:
+            return qwen.cancel(self, state)
         sdk = job["sdk"]
         saved, pending = sdk["policy"], sdk["pending"]
         policy = policy_for(saved["route"], self.credit, tender=saved["max_tender"])
@@ -280,6 +287,8 @@ class Journal:
         try:
             while True:
                 job = self.current()
+                if "meter" in job:
+                    return qwen.run(self)
                 saved = job["sdk"]["policy"]
                 policy = policy_for(saved["route"], self.credit, tender=saved["max_tender"])
                 if asdict(policy) != saved:
@@ -300,6 +309,9 @@ class Journal:
             status = "pending"
         with self.edit() as (_, state):
             job = state["assignment"]
+            if "meter" in job:
+                job["status"] = "pending"
+                return
             sdk = job["sdk"]
             if status == "preflight" and not sdk["pending"] and not sdk["completed"]:
                 state["tokens"].append(dict(amount=sdk["balance"], token=sdk["token"]))

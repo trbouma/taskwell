@@ -84,13 +84,12 @@ from the rate comparison.
 Enter a short task, choose a spending limit and review the payment before
 confirming. One call buys a direct answer. Two buy a draft and answer.
 With three or more calls, Taskwell plans, drafts and synthesizes within
-the six-credit assignment limit.
+the six-credit assignment limit for fixed-price work.
 
 | Model | Working balances | Credits per call |
 | --- | --- | ---: |
 | Gemma 3 via Ollama | Satellite Shares, Compute Credits, Clear Credits, ImagineIF Credits | 1 |
 | Mistral Small via OpenRouter | Inference Credits, Clear Brazil | 1 |
-| DeepSeek V4.1 Flash via Numes | Inference Credits, Clear Brazil | 1 |
 | Mistral Small 24B (2501) via Numes BTC | Inference Credits | 1 |
 | Llama 3.1 8B Instruct via Numes BTC | Inference Credits | 1 |
 | GPT-4.1 Nano via OpenRouter | ImagineIF Credits | 1 |
@@ -143,7 +142,7 @@ introduces read-only rate comparisons. The [visitor overview](website/milestone-
 eight credits could buy at two different rates.
 
 [005 — Funded Assignments, Metered Intelligence and Subagent Allowances](docs/005-funded-assignments-metered-intelligence-and-subagent-allowances.md)
-proposes spending limits for metered work and individual allowances for
+introduces spending limits for metered work and proposes individual allowances for
 helpers. The [visitor overview](website/milestone-005.md) follows a coffee
 shop business plan from budget to final receipt.
 
@@ -182,7 +181,11 @@ directory or invalid link is reported without guessing another endpoint.
 Taskwell reads the public Clear402 model catalogues and shows separate input
 and output prices, spending limits and the sample cost for 1,000 input and
 250 output tokens. This comparison never submits a token or reserves funds.
-Metered models stay out of the assignment picker.
+The hosted [Qwen pilot](deploy/hosted-auth.md#metered-qwen-assignments)
+can separately enable one metered answer from the primary gateway.
+Choose **Qwen3 Coder** under **New assignment**, set a whole-credit cap
+and review the mode and token value before approving. The local apps
+and additional comparison providers remain read-only for metered rates.
 
 The fixed-price check fetches public offers from `https://compute.safebox.dev` and
 compares them locally with a sample of ten Clear Brazil Inference Credits.

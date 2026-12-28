@@ -1,6 +1,6 @@
 # 005 — Funded Assignments, Metered Intelligence and Subagent Allowances
 
-**Phase 1 implemented · Metered spending and subagent allowances remain proposed**
+**Phases 1 and 2 implemented · Hosted Qwen pilot disabled by default**
 
 Each comparison starts with `GET /info` at each configured Clear402 gateway.
 Taskwell reads version 1 of the directory and follows the same-origin
@@ -30,12 +30,27 @@ to its assignment.
 Hosted Taskwell accepts prepaid credits, keeps working balances separate
 by credit identity and records completed work and pending purchases.
 A fixed price lets the planner divide the assignment budget by the price
-per call. Hosted assignments currently have a six-credit limit. The local
+per call. Hosted fixed-price assignments have a six-credit limit. The local
 prototype has its own storage and limits.
 
 Keep those offers, limits and recovery paths intact. Introduce metered
 assignments as an explicit choice. Never reinterpret an existing balance,
 saved quote or pending fixed-price purchase as a metered one.
+
+## Phase 2 pilot
+
+The [hosted pilot](../deploy/hosted-auth.md#metered-qwen-assignments) buys one
+answer through the primary gateway’s Qwen3 Coder route. A plain user message
+works on that coding endpoint. No tools run. The cap covers one call and
+the whole assignment. The largest token in the selected Inference Credit
+balance supplies the tender, subject to the existing 1,000-credit limit.
+
+A synthetic integration check with Clear402 used 100 input and 60 output
+tokens. Both standard and pass-through settled 160 credits and returned
+840 from a 1,000-credit token. Replaying the original purchase returned
+the same receipt. Tests also cover a capped pass-through charge, exact
+payment, verified cancellation and interrupted change refresh. Live paid
+accounting and larger multi-step allowances remain future phases.
 
 ## What Goose demonstrated
 

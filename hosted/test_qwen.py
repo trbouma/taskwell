@@ -1,0 +1,303 @@
+"""Metered assignments against simulated Clear402 and encrypted temporary vaults."""
+
+import base64
+import json
+import os
+import time
+import unittest
+from unittest.mock import patch
+
+import cbor2
+import qwen as q
+import server
+import test_balances as fixtures
+from test_assignments import envelope
+
+
+class Qwen(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(
+            patch.dict(os.environ, TASKWELL_ASSIGNMENTS="true", TASKWELL_METERED_ASSIGNMENTS="true")
+        )
+        self.f = fixtures.Balances()
+        self.f.setUp()
+        self.addCleanup(self.f.doCleanups)
+        self.client = self.f.client
+        self.asset = {"mint": q.MINT, "unit": q.UNIT, "keyset_id": q.KEYSET}
+        self.rate = {
+            "model": q.MODEL,
+            "route_id": q.ROUTE,
+            "mint": q.MINT,
+            "unit": q.UNIT,
+            "keyset": q.KEYSET,
+            "provider": "openrouter",
+            "pricing": "metered-v1",
+            "input_per_million": 1000000,
+            "output_per_million": 1000000,
+            "denominator": 1000000,
+            "rounding": "ceil_total",
+            "max_tender": 100000,
+            "output_limit": 16384,
+            "max_charge_limit": 10000,
+            "prompt_overhead": 256,
+            "usage_fields": ["prompt_tokens", "completion_tokens"],
+            "coding": {"version": 1, "tools": True, "max_tokens": 16384},
+        }
+        self.rate["rate_version"] = q.digest(self.rate)
+        self.enterContext(patch("qwen.fetch", side_effect=self.fetch))
+        self.enterContext(patch("qwen.post", side_effect=self.post))
+        self.enterContext(patch("qwen.request", side_effect=self.request))
+        self.fault = None
+        self.paid, self.refresh = [], []
+        self.tender = envelope(1000, "first")
+        self.assertEqual(self.f.post("fund", token=self.tender).status_code, 200)
+
+    def fetch(self, path):
+        if path == "/info":
+            return {
+                "name": "Clear402",
+                "discovery_version": 1,
+                "services": {"metered-coding": {"catalogue": "/v1/models?operation=metered-coding"}},
+                "funding_credits": [
+                    dict(self.asset, fee=0, max_amount=1000, recovery_seconds=86400, refresh=q.REFRESH)
+                ],
+            }
+        self.assertEqual(path, "/v1/models?operation=metered-coding")
+        return {"object": "list", "data": [self.rate]}
+
+    def post(self, body, headers, *, unpaid=False):
+        payload = dict(body)
+        cap = payload.pop("max_charge")
+        self.assertNotIn("cashuB", str(body))
+        if unpaid:
+            self.assertNotIn("X-Cashu", headers)
+            expiry = int(time.time()) + 300
+            self.terms = dict(
+                self.rate, expires_at=expiry, request_digest=q.digest(payload), max_charge=cap
+            )
+            if headers.get(q.MODE) == q.PASS:
+                self.terms.update(metering_mode=q.PASS, max_tokens=512)
+            else:
+                bound = 256 + len(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode())
+                self.terms.update(input_bound=bound, max_tokens=min(512, cap - bound))
+            if self.fault == "quote":
+                self.terms["max_charge"] += 1
+            h = cbor2.dumps({"a": cap, "u": q.UNIT, "m": [q.MINT]})
+            return "creqA" + base64.urlsafe_b64encode(h).decode(), {
+                "terms": self.terms,
+                "quote": str(expiry) + "." + "b" * 64,
+            }
+        self.paid.append((body, headers))
+        if self.fault == "lost":
+            raise TimeoutError
+        self.assertEqual(headers["X-Cashu"], self.tender)
+        op = q.digest(
+            "metered-coding-v1",
+            q.sha(headers["Idempotency-Key"]),
+            q.sha(self.tender),
+            headers[q.QUOTE],
+            json.dumps(payload, sort_keys=True),
+            cap,
+        )
+        i, o = (800, 350) if q.MODE in headers else (90, 70)
+        charge = min(i + o, cap)
+        pay = {
+            "mint": q.MINT,
+            "keyset": q.KEYSET,
+            "unit": q.UNIT,
+            "received": 1000,
+            "charged": charge,
+            "change": 1000 - charge,
+        }
+        if charge < 1000:
+            pay["change_token"] = envelope(1000 - charge, "change")
+        if self.fault == "charge":
+            pay["charged"] += 1
+        if self.fault == "asset":
+            pay["change_token"] = envelope(1000 - charge, "change", fixtures.B)
+        if self.fault == "reused":
+            pay["change_token"] = envelope(1000 - charge, "first")
+        return {
+            "id": "chatcmpl-" + op[:32],
+            "object": "chat.completion",
+            "model": q.MODEL,
+            "usage": {"prompt_tokens": i, "completion_tokens": o, "total_tokens": i + o},
+            "choices": [
+                {
+                    "index": 0,
+                    "finish_reason": "stop",
+                    "message": {"role": "assistant", "content": "Done"},
+                }
+            ],
+            "settlement": "settled",
+            "payment": pay,
+            "metering": self.terms,
+        }
+
+    def request(self, origin, path, *, body, headers):
+        self.assertEqual(origin, q.GATEWAY)
+        if path == q.CANCEL:
+            self.assertEqual(headers, self.paid[-1][1])
+            binding = q.digest(
+                "cancel-metered-v1",
+                q.sha(headers["Idempotency-Key"]),
+                q.sha(self.tender),
+                headers[q.QUOTE],
+            )
+            return {
+                "charged": 0,
+                "status": "cancelled",
+                "binding": "wrong" if self.fault == "binding" else binding,
+            }
+        self.assertEqual(path, q.REFRESH)
+        self.refresh.append((body, headers))
+        if self.fault == "refresh":
+            raise TimeoutError
+        n = q.inspect_token(body["token"], q.CREDIT)[0]
+        return dict(self.asset, amount=n, token=envelope(n, "safe"))
+
+    def row(self):
+        return next(b for b in self.client.get("/balances/data").json() if b["id"] == q.CREDIT.id)
+
+    def start(self, **changes):
+        fields = {
+            "cap": 800,
+            "mode": "standard",
+            "title": "A short plan",
+            "route": q.ROUTE,
+            "rate_version": self.rate["rate_version"],
+        }
+        return self.f.post("meter", self.row()["version"], **dict(fields, **changes))
+
+    def wait(self, status=None):
+        for _ in range(300):
+            row = self.row()
+            if (row["assignment"] or {}).get("status") == status:
+                self.assertNotIn("cashuB", str(row))
+                return row
+            time.sleep(0.01)
+        self.fail(str(row.get("assignment")))
+
+    def retry(self, op="continue"):
+        row = self.row()
+        return self.f.post(op, row["version"], id=row["assignment"]["id"], client=self.client)
+
+    def restart(self):
+        with patch.dict(os.environ, TASKWELL_METERED_ASSIGNMENTS="false"):
+            self.f.app = server.create_app(self.f.cache, "test")
+            self.client = self.f.login()
+        self.assertEqual(self.client.get("/balances/qwen").status_code, 404)
+
+    def test_gates_and_quote(self):
+        self.assertEqual(self.f.login(None).get("/balances/qwen").status_code, 401)
+        self.assertEqual(self.client.get("/balances/qwen").json()["route"], q.ROUTE)
+        for data in [
+            {"cap": True},
+            {"cap": 1001},
+            {"mode": "auto"},
+            {"credit": fixtures.B},
+            {"title": "cashuBsecret"},
+            {"route": "other"},
+        ]:
+            self.assertEqual(self.start(**data).status_code, 400)
+        self.assertEqual(self.start(rate_version="f" * 64).status_code, 409)
+        self.fault = "quote"
+        self.assertEqual(self.start().status_code, 200)
+        self.assertEqual(self.wait()["available"], 1000)
+        self.assertFalse(self.paid)
+
+    def test_disabled_blocks_new_spending(self):
+        self.restart()
+        self.assertEqual(
+            self.f.post(
+                "meter",
+                self.row()["version"],
+                client=self.client,
+                mode="standard",
+                title="Plan",
+                route=q.ROUTE,
+                cap=800,
+                rate_version=self.rate["rate_version"],
+            ).status_code,
+            400,
+        )
+        self.assertEqual(self.row()["available"], 1000)
+        self.assertFalse(self.paid)
+
+    def test_multiple_tokens_are_never_combined_or_double_reserved(self):
+        self.assertEqual(self.f.post("withdraw", self.row()["version"]).status_code, 200)
+        self.assertEqual(self.f.post("ack", self.row()["version"]).status_code, 200)
+        for amount in (300, 600):
+            self.assertEqual(
+                self.f.post(
+                    "fund", self.row()["version"], token=envelope(amount, str(amount))
+                ).status_code,
+                200,
+            )
+        self.assertEqual(self.start(cap=700).status_code, 409)
+        self.tender = envelope(600, "600")
+        self.fault = "lost"
+        self.assertEqual(self.start(cap=500, mode=q.PASS).status_code, 200)
+        row = self.wait("pending")
+        self.assertEqual((row["assignment"]["reserved"], row["available"]), (600, 300))
+        self.assertEqual(self.retry("cancel").status_code, 200)
+        self.assertEqual(self.row()["available"], 900)
+
+    def test_standard_and_replay(self):
+        self.fault = "lost"
+        self.assertEqual(self.start().status_code, 200)
+        row = self.wait("pending")
+        self.assertEqual(row["available"], 0)
+        self.assertEqual(self.start().status_code, 409)
+        self.restart()
+        self.fault = None
+        self.assertEqual(self.retry().status_code, 200)
+        row = self.wait()
+        self.assertEqual(self.paid[0], self.paid[1])
+        self.assertNotIn(q.MODE, self.paid[0][1])
+        self.assertEqual((row["spent"], row["available"]), (160, 840))
+        self.assertEqual(row["reports"][0]["answers"][0]["input_tokens"], 90)
+
+    def test_pass_exact(self):
+        self.assertEqual(self.start(mode=q.PASS, cap=1000).status_code, 200)
+        row = self.wait()
+        self.assertEqual((row["spent"], row["available"]), (1000, 0))
+        self.assertEqual(row["reports"][0]["charged"], 1000)
+        self.assertFalse(self.refresh)
+
+    def test_refresh_only(self):
+        self.fault = "refresh"
+        self.assertEqual(self.start(mode=q.PASS, cap=500).status_code, 200)
+        row = self.wait("pending")
+        self.assertEqual(row["assignment"]["reserved"], 500)
+        self.assertFalse(row["assignment"]["can_cancel"])
+        self.assertEqual(self.retry("cancel").status_code, 409)
+        self.restart()
+        self.fault = None
+        self.assertEqual(self.retry().status_code, 200)
+        row = self.wait()
+        self.assertEqual((row["spent"], row["available"]), (500, 500))
+        self.assertEqual(self.refresh[0], self.refresh[1])
+        self.assertEqual(len(self.paid), 1)
+
+    def test_verified_cancel(self):
+        self.fault = "lost"
+        self.assertEqual(self.start(mode=q.PASS).status_code, 200)
+        self.assertTrue(self.wait("pending")["assignment"]["can_cancel"])
+        self.fault = "binding"
+        self.assertEqual(self.retry("cancel").status_code, 409)
+        self.assertEqual(self.row()["available"], 0)
+        self.fault = None
+        self.assertEqual(self.retry("cancel").status_code, 200)
+        row = self.wait()
+        self.assertEqual((row["available"], row["spent"]), (1000, 0))
+
+    def test_invalid_receipt_or_change_never_releases(self):
+        self.fault = "charge"
+        self.assertEqual(self.start().status_code, 200)
+        for fault in ("asset", "reused", None):
+            row = self.wait("pending")
+            self.assertEqual((row["available"], row["spent"]), (0, 0))
+            self.fault = fault
+            self.assertEqual(self.retry().status_code, 200)
+        self.assertEqual(self.wait()["available"], 840)

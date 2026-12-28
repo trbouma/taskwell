@@ -151,6 +151,29 @@ test("workspace lists all balances and binds resume and new work independently",
   await el("run").onclick();
   assert.deepEqual(actions[1],{op:"assign", credit:"b", version:7, route:"gemma",
     title:"Draft a menu", cap:3, price:1, max_tender:1000});
+  const qwen = {credit:"a", route:"metered-openrouter-qwen3-coder", model:"openrouter://qwen/qwen3-coder",
+    provider:"openrouter", enabled:true, metered:true, rate_version:"b".repeat(64)};
+  context.fetch = async path => {
+    assert.equal(path, "/balances/qwen");
+    return {ok:true, json:async()=>qwen};
+  };
+  el("funding").dataset.metered = "yes";
+  Object.assign(balances[0], {assignment:null, largest:700, available:900, version:5});
+  await workspace.loadMetered();
+  el("funding").value = qwen.route;
+  el("funding").onchange();
+  assert.equal(el("meterMode").value, "standard");
+  assert.equal(el("meterCap").max, 700);
+  assert.equal(el("fixedCap").hidden, true);
+  el("task").value = "A short plan";
+  el("meterCap").value = "701";
+  await el("run").onclick();
+  assert.equal(actions.length, 2);
+  el("meterMode").value = "pass-through";
+  el("meterCap").value = "500";
+  await el("run").onclick();
+  assert.deepEqual(actions[2], {op:"meter", credit:"a", version:5, route:qwen.route,
+    title:"A short plan", cap:500, rate_version:qwen.rate_version, mode:"pass-through"});
 });
 
 test("QR funding follows the selected credit, displays a request and refreshes only on receipt", async () => {

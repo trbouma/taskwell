@@ -356,3 +356,29 @@ resume its original settlement. Never unlock or edit the vault manually.
 Pending settlement tickets, change refresh and operations
 requiring review retain their existing recovery procedures. A provider
 availability message never grants permission to spend again.
+
+## Metered Qwen assignments
+
+With hosted balances and assignments already enabled, set
+`TASKWELL_METERED_ASSIGNMENTS=true` and recreate the app to allow new
+metered work. The flag defaults to false. No new database or key is needed.
+Keep the existing vault, balance key and session settings. Disable new
+purchases by reverting this flag while leaving hosted assignments enabled
+for recovery. Resolve pending purchases before rolling back to older code.
+
+The authenticated `/balances/qwen` endpoint verifies the primary Clear402
+catalogue. Only `metered-openrouter-qwen3-coder` with Clear Brazil Inference
+Credits and a one-credit rate per input and output token is eligible.
+The caller confirms a rate version, a mode and a maximum charge. Taskwell
+reserves the largest single token (up to 1,000 credits) and requests one
+answer of at most 512 output tokens. Standard quotes use an input bound
+and may fail before payment. Pass-through requires explicit selection.
+It allows a longer reply while limiting the charge to the approved cap.
+
+An unpaid quote failure releases the reservation. After tender, resume
+the saved request or verify cancellation through Clear402. A timeout
+alone never releases credits. Once settled, Taskwell records usage and
+the charge, stores change encrypted and retries only the saved gateway
+refresh within its recovery window. Keep the vault intact for review
+if the window expires. Never resubmit the assignment to clear a pending
+payment. No direct mint access or OpenRouter key is needed.

@@ -5,6 +5,7 @@ window.assignments = (() => {
   const modelNames = new Map([
     ["openrouter://google/gemini-2.5-flash-lite", "Gemini 2.5 Flash-Lite"],
     ["openrouter://openai/gpt-4.1-nano", "GPT-4.1 Nano"],
+    ["openrouter://qwen/qwen3-coder", "Qwen3 Coder"],
     ["gemma3:1b", "Gemma 3 1B"],
     ["openrouter://mistralai/mistral-small-3.2-24b-instruct", "Mistral Small 3.2"],
     ["numes-btc://mistralai/mistral-small-24b-instruct-2501", "Mistral Small 24B (2501)"],
@@ -15,8 +16,24 @@ window.assignments = (() => {
   const providerName = r => ({ollama:"Ollama", openrouter:"OpenRouter", numes:"Numes", "numes-btc":"Numes (BTC)"})[r.provider] || r.provider;
   const balanceFor = row => balances.find(b => b.id === row.credit);
   const capacity = (b, row) => !b || b.pending || b.assignment || !row.enabled ? 0 :
+    row.metered ? (b.funding ? 0 : b.largest) :
     row.price === 2 ? Math.min(3, b.pairs || 0) : Math.min(6, row.max_tender ? b.available : b.singles);
-  const eligible = () => (snapshot?.offers || []).filter(r => capacity(balanceFor(r), r));
+  let qwen;
+  async function loadMetered() {
+    if (el("funding").dataset?.metered !== "yes") return;
+    try {
+      const response = await fetch("/balances/qwen", {cache:"no-store"});
+      if (!response.ok) throw Error();
+      qwen = await response.json();
+      el("meterStatus").textContent = "";
+    } catch {
+      qwen = null;
+      el("meterStatus").textContent = "Qwen metered rates unavailable. Refresh rates to check again.";
+    }
+    choices();
+  }
+  const eligible = () => [...(snapshot?.offers || []), ...(qwen ? [qwen] : [])]
+    .filter(r => capacity(balanceFor(r), r));
   const chosen = () => eligible().find(r => r.route === el("funding").value);
 
   function budget(reset) {
@@ -26,6 +43,20 @@ window.assignments = (() => {
     if (!row) return;
     const b = balanceFor(row);
     const cap = capacity(b, row);
+    el("meterBudget").hidden = !row.metered;
+    el("fixedCap").hidden = !!row.metered;
+    if (row.metered) {
+      el("meterCap").max = cap;
+      if (reset || !el("meterCap").value || Number(el("meterCap").value) > cap) {
+        el("meterCap").value = cap;
+        el("meterMode").value = "standard";
+      }
+      el("risk").textContent = "One answer through Clear402 and OpenRouter. Each input and output token costs 1 credit. " +
+        "Standard reserves space for the prompt and may stop before payment if the cap is too small. " +
+        "Pass-through allows up to 512 output tokens even if usage exceeds your cap. " +
+        "Clear402 receives the entire " + cap + "-credit token and returns change. Keep secrets out of assignments.";
+      return;
+    }
     const price = row.price;
     const prior = Number(el("cap").value) / price;
     el("cap").replaceChildren(...Array.from({length:cap}, (_, i) =>
@@ -50,7 +81,7 @@ window.assignments = (() => {
     picker.replaceChildren(new Option(rows.length ? "Choose a funded model" :
       snapshot ? "No eligible balance · check rates below" : "Rates unavailable", ""),
       ...rows.map(r => new Option(modelName(r) + " · " + providerName(r) + " · " + balanceFor(r).name +
-        " (" + balanceFor(r).available + ") · " + r.price + " per call", r.route)));
+        " (" + balanceFor(r).available + ") · " + (r.metered ? "Metered · 1 credit per token" : r.price + " per call"), r.route)));
     if (rows.some(r => r.route === prior)) picker.value = prior;
     budget(false);
   }
@@ -97,6 +128,8 @@ window.assignments = (() => {
       badge.className = "state";
       article.append(badge, node("h3", job.title), describe(job,b),
         node("p", job.reserved + " reserved for this step."));
+      if (job.phase === "refresh" && job.status !== "review")
+        article.append(node("p","Answer paid. Resume to refresh the change without buying another answer."));
       if (job.failure === "provider_unavailable")
         article.append(node("p", job.can_cancel ?
           "Provider temporarily unavailable. Resume later or cancel and verify release to use this balance with another model." :
@@ -110,7 +143,7 @@ window.assignments = (() => {
         article.append(cancel);
       }
       if (["pending","interrupted"].includes(job.status) && job.failure !== "purchase_cancelled") {
-        const resume = node("button","Resume saved purchase");
+        const resume = node("button", job.phase === "refresh" ? "Resume change refresh" : "Resume saved purchase");
         resume.onclick = () => submitPaid("continue", b);
         article.append(resume);
       }
@@ -143,12 +176,18 @@ window.assignments = (() => {
       badge.className = r.status === "complete" ? "state complete" : "state";
       title.append(badge, describe(r,b));
       report.append(title, node("p", "Model ID · " + r.model));
+      if (r.mode) report.append(node("p","Metered · " + r.mode + " · 1 credit per input or output token"));
       if (r.status === "cancelled") report.append(node("p","Unused credits released. Completed steps remain charged. Choose a model to start a new assignment."));
-      if (r.status === "stopped") report.append(node("p","Stopped before the next payment. Check rates and remaining credits."));
+      if (r.status === "stopped") report.append(node("p", r.mode ?
+        "No payment submitted. Check the rate and available budget. Try a shorter prompt or a larger cap." :
+        "Stopped before the next payment. Check rates and remaining credits."));
       for (const a of [...r.answers].reverse()) {
         const details = node("details","");
         details.open = a.step === "Final";
-        details.append(node("summary",a.step),node("pre",a.answer));
+        details.append(node("summary",a.step));
+        if (r.mode) details.append(node("p", a.input_tokens + " input tokens · " +
+          a.output_tokens + " output tokens · " + a.charged + " credits charged"));
+        details.append(node("pre",a.answer));
         report.append(details);
       }
       list.append(report);
@@ -190,14 +229,25 @@ window.assignments = (() => {
       data.title = el("task").value.trim();
       data.cap = Number(el("cap").value);
       data.route = row.route;
-      data.price = row.price;
-      if (row.max_tender) data.max_tender = row.max_tender;
+      if (row.metered) {
+        data.op = "meter";
+        data.cap = Number(el("meterCap").value);
+        data.mode = el("meterMode").value;
+        data.rate_version = row.rate_version;
+        if (!Number.isSafeInteger(data.cap) || data.cap < 1 || data.cap > b.largest) {
+          message.textContent = "Enter a whole-credit limit up to " + b.largest + ".";
+          return;
+        }
+      } else {
+        data.price = row.price;
+        if (row.max_tender) data.max_tender = row.max_tender;
+      }
       if (!data.title || /cashu[AB]/i.test(data.title)) {
         message.textContent = "Enter an assignment without a token.";
         return;
       }
       if (!confirm(data.title + "\n\n" + label(row) + " · " + b.name +
-        "\nSpend up to " + data.cap + " credits?\n" + el("risk").textContent)) return;
+        (row.metered ? " · " + data.mode : "") + "\nSpend up to " + data.cap + " credits?\n" + el("risk").textContent)) return;
     } else if (op === "cancel") {
       if (!b.assignment?.can_cancel || !confirm("Cancel “" + b.assignment.title +
         "”? Completed steps stay charged. Release " + b.assignment.reserved +
@@ -209,7 +259,7 @@ window.assignments = (() => {
       data.id = b.assignment.id;
     }
     busy = true;
-    const controls = document.querySelectorAll("#newWork select, #newWork textarea, #active button, #credit, #run");
+    const controls = document.querySelectorAll("#newWork select, #newWork input, #newWork textarea, #active button, #credit, #run");
     controls.forEach(c => c.disabled = true);
     message.textContent = "Checking saved balance…";
     try {
@@ -233,5 +283,5 @@ window.assignments = (() => {
   }
   document.getElementById("funding").onchange = () => budget(true);
   document.getElementById("run").onclick = () => submitPaid("assign");
-  return {offer, render:show, choices, stop};
+  return {offer, render:show, choices, stop, loadMetered};
 })();

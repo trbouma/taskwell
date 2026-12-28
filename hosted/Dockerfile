@@ -8,7 +8,7 @@ COPY --chmod=0644 hosted/server.py hosted/index.html hosted/preview.css assets/t
 RUN mkdir -p -m 0755 vendor
 COPY --chmod=0644 hosted/balances.py hosted/credits.py hosted/vault.py hosted/balances.html hosted/balances.js ./
 COPY --chmod=0644 hosted/vendor/clear402/client.py hosted/vendor/clear402/protocol.py ./vendor/clear402/
-COPY --chmod=0644 hosted/assignments.py hosted/assignments.js ./
+COPY --chmod=0644 hosted/qwen.py hosted/assignments.py hosted/assignments.js ./
 COPY --chmod=0644 taskwell/change_refresh.py taskwell/metered.py taskwell/service_directory.py ./
 RUN chmod 0755 vendor/clear402
 USER 10001:10001

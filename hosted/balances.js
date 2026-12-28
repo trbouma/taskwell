@@ -89,6 +89,7 @@ async function loadComparisons() {
 
 async function refresh() {
   el("refresh").disabled = true;
+  window.assignments?.loadMetered?.();
   const previous = el("model").value;
   el("snapshot").textContent = "Checking Clear402…";
   snapshot = null;

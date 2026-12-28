@@ -59,9 +59,9 @@ the return before counting those credits as available again.
 
 Taskwell already supports [prepaid assignments](milestone-002.md),
 [comparing offers](milestone-004.md) and recovering interrupted payments
-at fixed prices. Hosted assignments currently have a six-credit limit.
-The larger budgets, metered assignments and independently funded helpers
-on this page are proposed features.
+at fixed prices. Hosted fixed-price work has a six-credit limit.
+An optional Qwen pilot now supports one metered answer. Larger budgets
+and independently funded helpers remain proposals.
 
 We tested the underlying payment approach with Goose, a coding assistant.
 It built an Inference Cost Calculator in six calls using Qwen3 Coder
@@ -82,8 +82,20 @@ input and generate its answer.
 For example, at one credit per token in both directions, a request with
 1,000 input tokens and a 250-token answer would cost **1,250 credits**.
 Taskwell uses that same example across models so you can compare prices
-without sharing your balance. This first phase only displays rates.
-Assignments still use fixed prices.
+without sharing your balance. That example exceeds the pilot’s current
+1,000-credit token limit.
+
+## Buy one metered answer
+
+When enabled, choose **Qwen3 Coder** in **New assignment**. Set the most
+you’ll spend from one Inference Credit token. Standard mode limits the
+reply to fit your budget. You can opt into pass-through for a longer
+answer while keeping the same spending limit.
+
+In a simulation, Taskwell sent a 1,000-credit token. Qwen read 100 tokens
+and wrote 60, so the answer cost 160 credits. Taskwell refreshed the 840
+credits in change for the next assignment. If the refresh is interrupted,
+resume it without paying for the answer again.
 
 [Read the full design](005-funded-assignments-metered-intelligence-and-subagent-allowances.md){ .md-button .md-button--primary }
 [Explore funded subagents in Clear402](https://trbouma.github.io/clear402/milestone-022/){ .md-button }

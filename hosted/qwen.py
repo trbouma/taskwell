@@ -1,0 +1,375 @@
+"""One metered answer per assignment. Only the encrypted vault holds bearer state."""
+
+import hashlib
+import json
+import re
+import secrets
+import time
+from http.client import HTTPSConnection
+from urllib.parse import urlsplit
+
+import metered
+import service_directory
+from change_refresh import GATEWAY, KEYSET, MINT, REFRESH, UNIT, funding_offer, identity
+from credits import CREDITS, fetch, inspect_token
+from vault import Conflict
+from vendor.clear402.protocol import decode, positive, request, require
+
+MODEL = "openrouter://qwen/qwen3-coder"
+ROUTE = "metered-openrouter-qwen3-coder"
+CHAT = "/v1/chat/completions?route=" + ROUTE
+CANCEL = "/v1/payments/cancel?route=" + ROUTE
+(CREDIT,) = (c for c in CREDITS.values() if identity(c) == (MINT, UNIT, KEYSET))
+PASS = "pass-through"
+MODE = "X-Clear402-Metering"
+QUOTE = "X-Clear402-Metered"
+LIMIT = 1000
+OUTPUT = 512
+
+
+def sha(value):
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+def digest(*parts):
+    return sha(json.dumps(parts, sort_keys=True))
+
+
+def check_rates(offer):
+    row = metered.describe("Coding", offer, {(MINT, UNIT, KEYSET): CREDIT.name})
+    require(
+        row["model"] == MODEL
+        and row["route_id"] == ROUTE
+        and row["provider"] == "openrouter"
+        and row["input_per_million"] == row["output_per_million"] == 1_000_000
+        and row["max_tender"] >= LIMIT
+        and row["max_charge_limit"] >= LIMIT
+        and row["output_limit"] >= OUTPUT
+        and positive(offer["prompt_overhead"])
+    )
+    return row["rate_version"]
+
+
+def discover():
+    paths = service_directory.metered(fetch("/info"))
+    path = paths.get("Coding")
+    require(bool(path))
+    data = fetch(path)
+    require(data["object"] == "list" and isinstance(data["data"], list) and len(data["data"]) <= 256)
+    (offer,) = (r for r in data["data"] if isinstance(r, dict) and r.get("route_id") == ROUTE)
+    return {
+        "model": MODEL,
+        "route": ROUTE,
+        "provider": "openrouter",
+        "credit": CREDIT.id,
+        "rate_version": check_rates(offer),
+        "metered": True,
+        "enabled": True,
+    }
+
+
+def validate(data):
+    title = data["title"]
+    if (
+        data["credit"] != CREDIT.id
+        or data["route"] != ROUTE
+        or data["mode"] not in ("standard", PASS)
+        or not isinstance(title, str)
+        or not title.strip()
+        or not title.isprintable()
+        or len(title) > 320
+        or re.search("cashu[AB]", title, re.IGNORECASE)
+        or not positive(data["cap"])
+        or data["cap"] > LIMIT
+        or not re.fullmatch("[a-f0-9]{64}", data["rate_version"])
+    ):
+        raise ValueError
+
+
+def reserve(state, data):
+    validate(data)
+    if not state["tokens"]:
+        raise Conflict
+    item = max(state["tokens"], key=lambda t: t["amount"])
+    amount, _ = inspect_token(item["token"], CREDIT)
+    if amount != item["amount"] or data["cap"] > amount:
+        raise Conflict
+    state["tokens"].remove(item)
+    payload = {
+        "model": MODEL,
+        "max_tokens": OUTPUT,
+        "messages": [
+            {
+                "role": "user",
+                "content": data["title"] + "\nGive one concise answer. No external actions.",
+            }
+        ],
+    }
+    return {
+        "id": secrets.token_hex(16),
+        "title": data["title"],
+        "model": MODEL,
+        "provider": "openrouter",
+        "cap": data["cap"],
+        "reserved": amount,
+        "status": "running",
+        "mode": data["mode"],
+        "rate_version": data["rate_version"],
+        "charged": 0,
+        "answers": [],
+        "meter": {
+            "phase": "quote",
+            "token": item["token"],
+            "body": dict(payload, max_charge=data["cap"]),
+        },
+    }
+
+
+def mode_headers(job):
+    return {MODE: PASS} if job["mode"] == PASS else {}
+
+
+def post(body, headers, *, unpaid=False):
+    # The fixed-price SDK reads just the 402 header. Metered quotes also bind
+    # the request and rates in the JSON body and need a longer coding timeout.
+    conn = HTTPSConnection(urlsplit(GATEWAY).netloc, timeout=10 if unpaid else 270)
+    try:
+        conn.request(
+            "POST", CHAT, json.dumps(body).encode(), {"Content-Type": "application/json", **headers}
+        )
+        response = conn.getresponse()
+        require(response.status == (402 if unpaid else 200))
+        size = response.length
+        raw = response.read(1_048_577)
+        require(len(raw) <= 1_048_576 and (size is None or size == len(raw)))
+        data = json.loads(raw)
+        return (response.getheader("X-Cashu"), data) if unpaid else data
+    finally:
+        conn.close()
+
+
+def prepare(job):
+    m = job["meter"]
+    funding = funding_offer(fetch("/info"), CREDIT)
+    window = funding["recovery_seconds"]
+    require(
+        funding["refresh"] == REFRESH
+        and positive(window)
+        and window <= 86400
+        and positive(funding["max_amount"])
+        and funding["max_amount"] >= job["reserved"] - 1
+    )
+    header, data = post(m["body"], mode_headers(job), unpaid=True)
+    challenge = decode(header, "creqA")
+    require(positive(challenge["a"]) and challenge == {"a": job["cap"], "u": UNIT, "m": [MINT]})
+    terms, quote = data["terms"], data["quote"]
+    expiry = terms["expires_at"]
+    require(
+        positive(expiry)
+        and time.time() < expiry <= time.time() + 330
+        and re.fullmatch(str(expiry) + r"\.[a-f0-9]{64}", quote)
+    )
+    offer = dict(terms)
+    fields = ["max_charge", "max_tokens", "expires_at", "request_digest"]
+    fields.append("metering_mode" if job["mode"] == PASS else "input_bound")
+    for key in fields:
+        offer.pop(key)
+    require(check_rates(offer) == job["rate_version"])
+    payload = dict(m["body"])
+    cap = payload.pop("max_charge")
+    expected = dict(offer, request_digest=digest(payload), max_charge=cap, expires_at=expiry)
+    if job["mode"] == PASS:
+        expected.update(metering_mode=PASS, max_tokens=OUTPUT)
+    else:
+        bound = offer["prompt_overhead"] + len(
+            json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+        )
+        require(bound < cap)
+        expected.update(input_bound=bound, max_tokens=min(OUTPUT, cap - bound))
+    require(digest(expected) == digest(terms))
+    return {
+        "phase": "pay",
+        "quote": quote,
+        "terms": terms,
+        "key": secrets.token_hex(32),
+        "window": window,
+    }
+
+
+def headers(job):
+    m = job["meter"]
+    return {**mode_headers(job), QUOTE: m["quote"], "X-Cashu": m["token"], "Idempotency-Key": m["key"]}
+
+
+def receipt(job, result):
+    m = job["meter"]
+    terms = m["terms"]
+    payload = dict(m["body"])
+    cap = payload.pop("max_charge")
+    operation = digest(
+        "metered-coding-v1",
+        sha(m["key"]),
+        sha(m["token"]),
+        m["quote"],
+        json.dumps(payload, sort_keys=True),
+        cap,
+    )
+    require(
+        result["id"] == "chatcmpl-" + operation[:32]
+        and result["model"] == MODEL
+        and result["object"] == "chat.completion"
+        and result["settlement"] == "settled"
+        and digest(result["metering"]) == digest(terms)
+    )
+    (choice,) = result["choices"]
+    msg = choice["message"]
+    text = msg["content"]
+    require(
+        choice["finish_reason"] == "stop"
+        and msg["role"] == "assistant"
+        and not msg.get("tool_calls")
+        and not msg.get("function_call")
+        and isinstance(text, str)
+        and text.strip()
+    )
+    text = re.sub(r"cashu[AB][A-Za-z0-9_-]{40,}={0,2}", "[token omitted]", text)
+    usage = result["usage"]
+    i, o = usage["prompt_tokens"], usage["completion_tokens"]
+    require(
+        positive(i)
+        and positive(o)
+        and i <= terms.get("input_bound", 1048576)
+        and o <= terms["max_tokens"]
+        and positive(usage["total_tokens"])
+        and usage["total_tokens"] == i + o
+    )
+    charge = min(i + o, cap) if job["mode"] == PASS else i + o
+    change = job["reserved"] - charge
+    pay = result["payment"]
+    expected = {
+        "mint": MINT,
+        "unit": UNIT,
+        "keyset": KEYSET,
+        "received": job["reserved"],
+        "charged": charge,
+        "change": change,
+    }
+    if change:
+        expected["change_token"] = pay["change_token"]
+    require(0 < charge <= cap and digest(pay) == digest(expected))
+    return {
+        "step": "Final",
+        "answer": text,
+        "input_tokens": i,
+        "output_tokens": o,
+        "charged": charge,
+    }, change
+
+
+def finish(state, job, status):
+    report = {
+        k: job[k]
+        for k in (
+            "id",
+            "title",
+            "model",
+            "provider",
+            "cap",
+            "mode",
+            "rate_version",
+            "answers",
+            "charged",
+        )
+    }
+    report["status"] = status
+    state["reports"] = [report, *state.get("reports", [])][:10]
+    state.pop("assignment")
+
+
+def cancel(journal, state):
+    job = state["assignment"]
+    m = job["meter"]
+    require(m["phase"] == "pay")
+    binding = digest("cancel-metered-v1", sha(m["key"]), sha(m["token"]), m["quote"])
+    result = request(GATEWAY, CANCEL, body={}, headers=headers(job))
+    if digest(result) != digest({"status": "cancelled", "charged": 0, "binding": binding}):
+        raise Conflict
+    release(journal, job, "cancelled")
+    return {"id": job["id"]}
+
+
+def release(journal, job, status):
+    with journal.edit() as (_, state):
+        if state["assignment"] != job:
+            raise Conflict
+        state["tokens"].append({"amount": job["reserved"], "token": job["meter"]["token"]})
+        finish(state, job, status)
+
+
+def run(journal):
+    job = journal.current()
+    if job["meter"]["phase"] == "quote":
+        try:
+            prepared = prepare(job)
+        except Exception:  # noqa: BLE001 - never expose transport errors or prompt data.
+            # Only the unpaid request has left the process.
+            release(journal, job, "stopped")
+            return
+        with journal.edit() as (_, state):
+            state["assignment"]["meter"].update(prepared)
+        job = journal.current()
+    try:
+        m = job["meter"]
+        if m["phase"] == "pay":
+            result = post(m["body"], headers(job))
+            answer, amount = receipt(job, result)
+            with journal.edit() as (db, state):
+                live = state["assignment"]
+                live["answers"].append(answer)
+                live["charged"] = answer["charged"]
+                state["spent"] += answer["charged"]
+                if not amount:
+                    finish(state, live, "complete")
+                    return
+                token = result["payment"]["change_token"]
+                journal.vault.register_proofs(db, CREDIT, checked(token, amount))
+                live.update(
+                    reserved=amount,
+                    meter={
+                        "phase": "refresh",
+                        "token": token,
+                        "key": secrets.token_hex(32),
+                        "deadline": int(time.time()) + m["window"],
+                    },
+                )
+            job = journal.current()
+        m = job["meter"]
+        require(m["phase"] == "refresh" and time.time() < m["deadline"])
+        result = request(
+            GATEWAY, REFRESH, body={"token": m["token"]}, headers={"Idempotency-Key": m["key"]}
+        )
+        amount = job["reserved"]
+        require(
+            (result["mint"], result["unit"], result["keyset_id"]) == identity(CREDIT)
+            and positive(result["amount"])
+            and result["amount"] == amount
+        )
+        token = result["token"]
+        with journal.edit() as (db, state):
+            journal.vault.deposit(db, CREDIT, state["tokens"], token, amount, checked(token, amount))
+            finish(state, state["assignment"], "complete")
+    except Exception:  # noqa: BLE001 - all ambiguous outcomes must remain reserved.
+        # Never free a tender on a failed response or retry a settled purchase.
+        with journal.edit() as (_, state):
+            live = state["assignment"]
+            live["status"] = (
+                "review"
+                if (live["meter"]["phase"] == "refresh" and time.time() >= live["meter"]["deadline"])
+                else "pending"
+            )
+
+
+def checked(token, amount):
+    value, proofs = inspect_token(token, CREDIT)
+    require(value == amount)
+    return proofs

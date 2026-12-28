@@ -24,6 +24,8 @@ class InvalidToken(Exception):
 def can_cancel(job):
     if not job or job["status"] != "pending":
         return False
+    if "meter" in job:
+        return job["meter"]["phase"] == "pay"
     sdk = job["sdk"]
     pending = sdk.get("pending") or {}
     policy = sdk["policy"]
@@ -87,11 +89,14 @@ class Vault:
         if job:
             visible = {k: job[k] for k in ("id", "title", "model", "provider", "cap", "status", "reserved")}
             visible["can_cancel"] = can_cancel(job)
-            pending = job["sdk"].get("pending") or {}
-            if pending.get("phase") == "pay" and pending.get("failure") in (
-                    "provider_unavailable", "purchase_cancelled"):
-                visible["failure"] = pending["failure"]
-            visible["charged"] = len(job["answers"]) * job["sdk"]["policy"]["price"]
+            if "meter" in job:
+                visible.update(charged=job["charged"], mode=job["mode"], phase=job["meter"]["phase"])
+            else:
+                pending = job["sdk"].get("pending") or {}
+                if pending.get("phase") == "pay" and pending.get("failure") in (
+                        "provider_unavailable", "purchase_cancelled"):
+                    visible["failure"] = pending["failure"]
+                visible["charged"] = len(job["answers"]) * job["sdk"]["policy"]["price"]
         return dict(credit.public(), assignment=visible, funding=state.get("funding", {}).get("amount", 0),
                     reports=state.get("reports", []),
                     pairs=sum(t["amount"] // 2 for t in tokens),
@@ -109,12 +114,15 @@ class Vault:
     def deposit(self, db, credit, items, token, amount, proofs):
         if len(items) >= 100 or sum(t["amount"] for t in items) + amount > 1000:
             raise Conflict
+        self.register_proofs(db, credit, proofs)
+        items.append(dict(token=token, amount=amount))
+
+    def register_proofs(self, db, credit, proofs):
         try:
             db.executemany("INSERT INTO used VALUES (?)",
                            [(self.tag("proof", credit.mint, s),) for s in proofs])
         except sqlite3.IntegrityError:
             raise Conflict from None
-        items.append(dict(token=token, amount=amount))
 
     def apply(self, owner, command):
         credit = CREDITS[command["credit"]]
