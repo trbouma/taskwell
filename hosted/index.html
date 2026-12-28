@@ -13,22 +13,49 @@
     <strong><img src="/taskwell-logo.svg" alt="" width="42" height="42">Taskwell</strong>
     <nav><a href="https://trbouma.github.io/taskwell/">Documentation ↗</a><!--account--></nav>
   </header>
-  <main>
-    <div>
-      <small>Hosted preview</small><!--welcome-->
-      <h1>Stop prompting.<br><span>Start assigning.</span></h1>
-      <p>A Taskwell is a piece of work with a budget. Describe the result you want and choose how many credits to spend. You keep the change.</p>
+  <main class="home">
+    <div class="headline">
+      <div>
+        <small>Stop prompting. Start assigning.</small>
+        <h1>Do a <span>Taskwell.</span></h1>
+      </div>
+      <div>
+        <!--welcome-->
+        <p>Give someone a project and the AI credits to do it. They choose a model, set a budget and keep the change.</p>
+      </div>
     </div>
-    <section class="allowance" aria-labelledby="garden">
-      <small>Sample Taskwell</small>
-      <h2 id="garden">Compare two garden proposals</h2>
-      <strong id="balance" aria-live="polite">2 credits left</strong>
-      <p id="progress" role="status">Each summary costs one credit. A comparison costs one more.</p>
-      <button id="advance" hidden>Summarize proposal A</button>
-      <button id="restart" hidden>Reset</button>
-      <noscript>Enable JavaScript to try the sample.</noscript>
-      <p class="note">This simulation uses pretend credits. No money changes hands. Progress resets when you reload.</p>
-    </section>
+    <div class="comic" role="group" aria-label="A new homepage for the flower shop">
+      <figure>
+        <figcaption>I need a new homepage for the shop. Can you do a Taskwell?</figcaption>
+        <img src="/flower-shop.jpg" alt="A florist asks a young developer for help beside a display of sunflowers.">
+      </figure>
+      <figure>
+        <figcaption>Here, I’ve sent you 5,000 Inference Credits to build it.</figcaption>
+        <img src="/flower-shop.jpg" alt="The florist sends credits from her phone to his.">
+      </figure>
+      <figure>
+        <figcaption>Take a look! I put your sunflowers front and centre.</figcaption>
+        <img src="/flower-shop.jpg" alt="He proudly shows her the homepage preview on his laptop. She claps at the bright sunflower design.">
+      </figure>
+    </div>
+    <div class="try-it">
+      <div>
+        <small>Try it for free</small>
+        <h2>What could you do with a few credits?</h2>
+        <p>Build a homepage or research a decision. A Taskwell is a piece of work with a budget.</p>
+        <p>Try comparing two plans for a community garden. Watch the balance change as you buy each answer.</p>
+      </div>
+      <section class="allowance" aria-labelledby="garden">
+        <small>Sample Taskwell</small>
+        <h2 id="garden">Compare two garden proposals</h2>
+        <strong id="balance" aria-live="polite">2 credits left</strong>
+        <p id="progress" role="status">Each summary costs one credit. A comparison costs one more.</p>
+        <button id="advance" hidden>Summarize proposal A</button>
+        <button id="restart" hidden>Reset</button>
+        <noscript>Enable JavaScript to try the sample.</noscript>
+        <p class="note">This simulation uses pretend credits. No money changes hands. Progress resets when you reload.</p>
+      </section>
+    </div>
   </main>
   <footer>Part of the <a href="https://mainstay.safebox.dev/product-family/">Mainstay family</a></footer>
 </body>

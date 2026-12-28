@@ -76,6 +76,17 @@ class Auth(unittest.TestCase):
         with patch.object(s.httpx, "Client", return_value=api):
             return self.browser.get(self.callback)
 
+    def test_home_story_and_demo(self):
+        page = self.browser.get("/")
+        self.assertIn("Can you do a Taskwell?", page.text)
+        self.assertEqual(page.text.count('src="/flower-shop.jpg"'), 3)
+        self.assertIn('id="advance"', page.text)
+        self.assertIn('href="/login"', page.text)
+        art = self.browser.get("/flower-shop.jpg")
+        self.assertEqual(art.status_code, 200)
+        self.assertEqual(art.headers["content-type"], "image/jpeg")
+        self.assertTrue(art.content.startswith(b"\xff\xd8"))
+
     def test_sign_in_isolation_logout(self):
         self.assertEqual(self.browser.get("/account").status_code, 303)
         self.start()

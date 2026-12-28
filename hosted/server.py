@@ -224,6 +224,10 @@ def create_app(cache=None, secret=None):
         response.delete_cookie(SESSION, **COOKIE)
         return response
 
+    @app.get("/flower-shop.jpg")
+    def flower_shop():
+        return FileResponse(ROOT / "flower-shop.jpg", media_type="image/jpeg")
+
     @app.get("/preview.css")
     def style():
         return FileResponse(ROOT / "preview.css")
