@@ -54,7 +54,8 @@ window.assignments = (() => {
       }
       el("risk").textContent = "One answer through Clear402 and OpenRouter. Each input and output token costs 1 credit. " +
         "Standard reserves space for the prompt and may stop before payment if the cap is too small. " +
-        "Pass-through allows up to 512 output tokens even if usage exceeds your cap. " +
+        "Pass-through allows up to " + row.output_limit.toLocaleString("en-US") +
+        " output tokens. Your charge stays within your selected limit in either mode. " +
         "Clear402 receives the entire " + b.largest.toLocaleString("en-US") + "-credit token and returns change. " +
         "Maximum charge for this call is " + cap.toLocaleString("en-US") + " credits. Keep secrets out of assignments.";
       return;
@@ -110,7 +111,8 @@ window.assignments = (() => {
 
   function describe(job, b) {
     const info = node("span", modelName(job) + " · " + providerName(job) + " · " + b.name +
-      " · " + job.charged + " of " + job.cap + (job.cap === 1 ? " credit spent" : " credits spent"));
+      (job.mode && job.phase === "pay" ? " · Charge unconfirmed" :
+        " · " + job.charged + " of " + job.cap + (job.cap === 1 ? " credit spent" : " credits spent")));
     info.className = "meta";
     return info;
   }
@@ -130,8 +132,26 @@ window.assignments = (() => {
       const badge = node("span", status[job.status] || job.status);
       badge.className = "state";
       article.append(badge, node("h3", job.title), describe(job,b),
-        node("p", job.reserved + " reserved for this step."));
-      if (job.phase === "refresh" && job.status !== "review")
+        node("p", job.mode && job.phase === "pay" ?
+          job.reserved.toLocaleString("en-US") + "-credit token reserved · maximum charge " +
+          job.cap.toLocaleString("en-US") + " credits · " + job.mode :
+          job.reserved + (job.phase === "refresh" ? " credits in change awaiting refresh." : " reserved for this step.")));
+      if (job.mode && job.failure && job.phase === "pay") {
+        const messages = {
+          coding_output_limit: "Qwen reached its output limit before finishing. Cancel and verify release before requesting a shorter answer" +
+            (job.mode === "standard" ? " or choosing pass-through." : "."),
+          coding_timeout: "Clear402 timed out waiting for Qwen. Resume the saved purchase or verify cancellation.",
+          request_timeout: "Taskwell timed out waiting for Clear402. Resume the saved purchase or verify cancellation.",
+          coding_invalid_response: "Clear402 could not validate the model response. Resume the saved purchase or verify cancellation.",
+          gateway_error: "The gateway returned an error. Resume the saved purchase or verify cancellation.",
+          unconfirmed: "Taskwell could not verify the payment result. Resume the saved purchase or verify cancellation."
+        };
+        if (messages[job.failure]) article.append(node("p", messages[job.failure]));
+        const counts = ["limit", "input", "output"].filter(k => Number.isInteger(job.counts?.[k]));
+        if (counts.length) article.append(node("p", "Tokens · " +
+          counts.map(k => k + " " + job.counts[k].toLocaleString("en-US")).join(" · ")));
+      }
+      if (job.phase === "refresh" && job.status === "pending")
         article.append(node("p","Answer paid. Resume to refresh the change without buying another answer."));
       if (job.failure === "provider_unavailable")
         article.append(node("p", job.can_cancel ?

@@ -196,7 +196,9 @@ and output prices, spending limits and the sample cost for 1,000 input and
 The hosted [Qwen pilot](deploy/hosted-auth.md#metered-qwen-assignments)
 can separately enable one metered answer from the primary gateway.
 Choose **Qwen3 Coder** under **New assignment**, set a whole-credit cap
-and review the mode and token value before approving. The local apps
+and review the mode and token value before approving. Standard mode budgets
+for the prompt first. Pass-through permits up to 16,384 output tokens
+within the same approved charge ceiling. The local apps
 and additional comparison providers remain read-only for metered rates.
 
 The fixed-price check fetches public offers from `https://compute.safebox.dev` and

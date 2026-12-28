@@ -105,8 +105,15 @@ in change. Fixed-price models still need tokens of 1,000 credits or less.
 
 When enabled, choose **Qwen3 Coder** in **New assignment**. Set the most
 you’ll spend from one Inference Credit token. Standard mode limits the
-reply to fit your budget. You can opt into pass-through for a longer
-answer while keeping the same spending limit.
+reply to fit your budget after allowing for the prompt. For longer
+answers, pass-through allows up to **16,384 output tokens**. Both modes
+respect your selected limit of at most **10,000 credits**.
+
+If you see a 100,000-credit token reserved for a 2,000-credit answer,
+2,000 is the most you can be charged. If Qwen runs out of output tokens,
+choose **Cancel and verify release** before starting a shorter assignment.
+If only the change refresh is pending, resume that refresh to collect
+the change without buying another answer.
 
 In a simulation, Taskwell sent a 1,000-credit token. Qwen read 100 tokens
 and wrote 60, so the answer cost 160 credits. Taskwell refreshed the 840

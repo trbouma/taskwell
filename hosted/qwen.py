@@ -24,7 +24,27 @@ PASS = "pass-through"
 MODE = "X-Clear402-Metering"
 QUOTE = "X-Clear402-Metered"
 CALL_LIMIT = 10_000
-OUTPUT = 512
+OUTPUT = 16_384
+MIN_OUTPUT = 512
+FAILURES = {
+    502: {"coding_output_limit", "coding_invalid_response", "provider_unavailable"},
+    504: {"coding_timeout"},
+    409: {"purchase_cancelled"},
+}
+
+
+class CodingFailure(Exception):
+    """Only expose known gateway codes and bounded token counts."""
+
+    def __init__(self, response):
+        code = response.getheader("X-Clear402-Failure")
+        self.code = code if code in FAILURES.get(response.status, ()) else "gateway_error"
+        super().__init__(self.code)
+        self.counts = {}
+        for label in ("Limit", "Input", "Output"):
+            value = response.getheader("X-Clear402-Coding-" + label)
+            if value and re.fullmatch(r"[0-9]{1,7}", value) and int(value) <= 1_048_576:
+                self.counts[label.lower()] = int(value)
 
 
 def sha(value):
@@ -44,7 +64,7 @@ def check_rates(offer):
         and row["input_per_million"] == row["output_per_million"] == 1_000_000
         and row["max_tender"] >= DEFAULT_LIMIT
         and row["max_charge_limit"] >= DEFAULT_LIMIT
-        and row["output_limit"] >= OUTPUT
+        and row["output_limit"] >= MIN_OUTPUT
         and positive(offer["prompt_overhead"])
     )
     return row["rate_version"]
@@ -65,6 +85,7 @@ def discover():
         "rate_version": check_rates(offer),
         "max_charge": min(CALL_LIMIT, offer.get("max_charge_limit", offer["max_tender"])),
         "max_tender": min(INFERENCE_LIMIT, offer["max_tender"]),
+        "output_limit": min(OUTPUT, offer["output_limit"]),
         "metered": True,
         "enabled": True,
     }
@@ -92,6 +113,8 @@ def reserve(state, data):
     validate(data)
     if not state["tokens"]:
         raise Conflict
+    output = data.get("output_limit", OUTPUT)
+    require(positive(output) and MIN_OUTPUT <= output <= OUTPUT)
     item = max(state["tokens"], key=lambda t: t["amount"])
     amount, _ = inspect_token(item["token"], CREDIT)
     if amount != item["amount"] or data["cap"] > amount:
@@ -99,7 +122,7 @@ def reserve(state, data):
     state["tokens"].remove(item)
     payload = {
         "model": MODEL,
-        "max_tokens": OUTPUT,
+        "max_tokens": output,
         "messages": [
             {
                 "role": "user",
@@ -140,7 +163,8 @@ def post(body, headers, *, unpaid=False):
             "POST", CHAT, json.dumps(body).encode(), {"Content-Type": "application/json", **headers}
         )
         response = conn.getresponse()
-        require(response.status == (402 if unpaid else 200))
+        if response.status != (402 if unpaid else 200):
+            raise CodingFailure(response)
         size = response.length
         raw = response.read(1_048_577)
         require(len(raw) <= 1_048_576 and (size is None or size == len(raw)))
@@ -182,15 +206,18 @@ def prepare(job):
             and job["reserved"] <= min(INFERENCE_LIMIT, offer["max_tender"]))
     payload = dict(m["body"])
     cap = payload.pop("max_charge")
+    # Replay the saved request exactly, including pre-upgrade 512-token quotes.
+    output = payload["max_tokens"]
+    require(positive(output) and output <= min(OUTPUT, offer["output_limit"]))
     expected = dict(offer, request_digest=digest(payload), max_charge=cap, expires_at=expiry)
     if job["mode"] == PASS:
-        expected.update(metering_mode=PASS, max_tokens=OUTPUT)
+        expected.update(metering_mode=PASS, max_tokens=output)
     else:
         bound = offer["prompt_overhead"] + len(
             json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
         )
         require(bound < cap)
-        expected.update(input_bound=bound, max_tokens=min(OUTPUT, cap - bound))
+        expected.update(input_bound=bound, max_tokens=min(output, cap - bound))
     require(digest(expected) == digest(terms))
     return {
         "phase": "pay",
@@ -363,10 +390,16 @@ def run(journal):
         with journal.edit() as (db, state):
             journal.vault.deposit(db, CREDIT, state["tokens"], token, amount, checked(token, amount))
             finish(state, state["assignment"], "complete")
-    except Exception:  # noqa: BLE001 - all ambiguous outcomes must remain reserved.
+    except Exception as exc:  # All ambiguous outcomes must remain reserved.
         # Never free a tender on a failed response or retry a settled purchase.
         with journal.edit() as (_, state):
             live = state["assignment"]
+            if live["meter"]["phase"] == "pay":
+                if isinstance(exc, CodingFailure):
+                    live["failure"] = exc.code
+                    live["counts"] = exc.counts
+                else:
+                    live["failure"] = "request_timeout" if isinstance(exc, TimeoutError) else "unconfirmed"
             live["status"] = (
                 "review"
                 if (live["meter"]["phase"] == "refresh" and time.time() >= live["meter"]["deadline"])

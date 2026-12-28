@@ -152,7 +152,7 @@ test("workspace lists all balances and binds resume and new work independently",
   assert.deepEqual(actions[1],{op:"assign", credit:"b", version:7, route:"gemma",
     title:"Draft a menu", cap:3, price:1, max_tender:1000});
   const qwen = {credit:"a", route:"metered-openrouter-qwen3-coder", model:"openrouter://qwen/qwen3-coder",
-    provider:"openrouter", enabled:true, metered:true, max_charge:10000, max_tender:100000, rate_version:"b".repeat(64)};
+    provider:"openrouter", enabled:true, metered:true, output_limit:16384, max_charge:10000, max_tender:100000, rate_version:"b".repeat(64)};
   context.fetch = async path => {
     assert.equal(path, "/balances/qwen");
     return {ok:true, json:async()=>qwen};
@@ -190,6 +190,16 @@ test("workspace lists all balances and binds resume and new work independently",
   el("meterCap").value = "10000";
   await el("run").onclick();
   assert.equal(actions[3].cap,10000);
+  assert.match(el("risk").textContent, /16,384 output tokens/);
+  balances[0].assignment = {id:"meter", title:"Calc", model:qwen.model, provider:qwen.provider,
+    mode:"standard", phase:"pay", charged:0, reserved:100000, cap:10000, status:"pending",
+    failure:"coding_output_limit", counts:{input:60,output:512,limit:512},can_cancel:true};
+  workspace.render();
+  const text = el("active").children[0].children.map(n => n.text).join(" ");
+  assert.match(text, /100,000-credit token reserved · maximum charge 10,000/);
+  assert.match(text, /reached its output limit/);
+  assert.match(text, /limit 512 · input 60 · output 512/);
+  assert.match(text, /Cancel and verify release/);
 });
 
 test("QR funding follows the selected credit, displays a request and refreshes only on receipt", async () => {

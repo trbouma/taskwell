@@ -217,6 +217,7 @@ def install(app, site, session):
             elif paid and action["op"] in ("assign","meter","continue","cancel"):
                 if action["op"] == "meter":
                     offer = await run_in_threadpool(qwen.discover)
+                    action["output_limit"] = offer["output_limit"]
                     if action["rate_version"] != offer["rate_version"] or action["cap"] > offer["max_charge"]:
                         raise Conflict
                     if await run_in_threadpool(session, request) != user:

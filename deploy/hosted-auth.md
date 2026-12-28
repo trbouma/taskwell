@@ -374,10 +374,18 @@ catalogue. Only `metered-openrouter-qwen3-coder` with Clear Brazil Inference
 Credits and a one-credit rate per input and output token is eligible.
 The caller confirms a rate version, a mode and a maximum charge. Taskwell
 reserves the largest single token (up to 100,000 credits), enforces a
-10,000-credit per-call ceiling and requests one
-answer of at most 512 output tokens. Standard quotes use an input bound
-and may fail before payment. Pass-through requires explicit selection.
-It allows a longer reply while limiting the charge to the approved cap.
+10,000-credit per-call ceiling and requests up to 16,384 output tokens
+or the lower published route limit. Standard subtracts a conservative
+input bound from the budget before allocating output and may stop before
+payment. Opt-in pass-through keeps the same charge cap while allowing
+the full output limit. Recovery keeps the exact saved body and quote,
+including older 512-token requests.
+
+For pending purchases, Taskwell displays recognized Clear402 failure codes
+as messages and reports numeric token counts when supplied. Output cutoff,
+timeout, provider outage and invalid response are diagnostic information.
+None proves a zero charge. Use **Cancel and verify release** before starting
+a replacement assignment. A change refresh resumes independently.
 
 An unpaid quote failure releases the reservation. After tender, resume
 the saved request or verify cancellation through Clear402. A timeout

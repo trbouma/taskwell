@@ -202,6 +202,9 @@ class Journal:
                   or job["status"] not in ("running", "pending")):
                 raise Conflict
             else:
+                if "meter" in job:
+                    job.pop("failure", None)
+                    job.pop("counts", None)
                 job["status"] = "running"
             return job["id"]
 

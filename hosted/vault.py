@@ -91,6 +91,8 @@ class Vault:
             visible["can_cancel"] = can_cancel(job)
             if "meter" in job:
                 visible.update(charged=job["charged"], mode=job["mode"], phase=job["meter"]["phase"])
+                if job.get("failure"):
+                    visible.update(failure=job["failure"], counts=job.get("counts", {}))
             else:
                 pending = job["sdk"].get("pending") or {}
                 if pending.get("phase") == "pay" and pending.get("failure") in (

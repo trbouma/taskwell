@@ -5,13 +5,33 @@ import json
 import os
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import cbor2
 import qwen as q
 import server
 import test_balances as fixtures
 from test_assignments import envelope
+
+
+class Transport(unittest.TestCase):
+    def test_only_known_failure_headers_are_used(self):
+        with patch("qwen.HTTPSConnection") as conn:
+            response = conn.return_value.getresponse.return_value
+            fields = {"X-Clear402-Failure": "coding_output_limit",
+                      "X-Clear402-Coding-Limit": "16384", "X-Clear402-Coding-Input": "private",
+                      "X-Clear402-Coding-Output": "99999999"}
+            response.getheader.side_effect = fields.get
+            for status, code in [(502, "coding_output_limit"), (504, "coding_timeout"),
+                                 (502, "coding_invalid_response"), (502, "provider_unavailable"),
+                                 (409, "purchase_cancelled"), (500, "private")]:
+                response.status = status
+                fields["X-Clear402-Failure"] = code
+                with self.assertRaises(q.CodingFailure) as caught:
+                    q.post({}, {})
+                self.assertEqual(caught.exception.code, code if status != 500 else "gateway_error")
+                self.assertEqual(caught.exception.counts, {"limit": 16384})
+            response.read.assert_not_called()
 
 
 class Qwen(unittest.TestCase):
@@ -76,10 +96,10 @@ class Qwen(unittest.TestCase):
                 self.rate, expires_at=expiry, request_digest=q.digest(payload), max_charge=cap
             )
             if headers.get(q.MODE) == q.PASS:
-                self.terms.update(metering_mode=q.PASS, max_tokens=512)
+                self.terms.update(metering_mode=q.PASS, max_tokens=payload["max_tokens"])
             else:
                 bound = 256 + len(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode())
-                self.terms.update(input_bound=bound, max_tokens=min(512, cap - bound))
+                self.terms.update(input_bound=bound, max_tokens=min(payload["max_tokens"], cap - bound))
             if self.fault == "quote":
                 self.terms["max_charge"] += 1
             h = cbor2.dumps({"a": cap, "u": q.UNIT, "m": [q.MINT]})
@@ -88,6 +108,14 @@ class Qwen(unittest.TestCase):
                 "quote": str(expiry) + "." + "b" * 64,
             }
         self.paid.append((body, headers))
+        if self.fault == "cutoff":
+            response = Mock(status=502)
+            response.getheader.side_effect = {
+                "X-Clear402-Failure": "coding_output_limit",
+                "X-Clear402-Coding-Limit": "16384",
+                "X-Clear402-Coding-Output": "16384",
+            }.get
+            raise q.CodingFailure(response)
         if self.fault == "lost":
             raise TimeoutError
         self.assertEqual(headers["X-Cashu"], self.tender)
@@ -249,6 +277,7 @@ class Qwen(unittest.TestCase):
         self.assertEqual(self.start().status_code, 200)
         row = self.wait("pending")
         self.assertEqual(row["available"], 0)
+        self.assertEqual(row["assignment"]["failure"], "request_timeout")
         self.assertEqual(self.start().status_code, 409)
         self.restart()
         self.fault = None
@@ -314,6 +343,40 @@ class Qwen(unittest.TestCase):
         self.assertEqual((row["spent"], row["available"]), (500, 500))
         self.assertEqual(self.refresh[0], self.refresh[1])
         self.assertEqual(len(self.paid), 1)
+
+    def test_lower_advertised_limit_is_respected(self):
+        self.rate.pop("rate_version")
+        self.rate["coding"]["max_tokens"] = self.rate["output_limit"] = 2048
+        self.rate["rate_version"] = q.digest(self.rate)
+        self.assertEqual(self.start(mode=q.PASS).status_code, 200)
+        self.wait()
+        self.assertEqual(self.paid[0][0]["max_tokens"], 2048)
+
+    def test_full_output_is_capped_and_change_recovered(self):
+        self.usage = (60, 16384)
+        self.assertEqual(self.start(mode=q.PASS, cap=800).status_code, 200)
+        row = self.wait()
+        self.assertEqual(self.paid[0][0]["max_tokens"], 16384)
+        self.assertEqual((row["spent"], row["available"]), (800, 200))
+
+    def test_cutoff_preserves_reservation_until_verified_cancel(self):
+        self.fault = "cutoff"
+        self.assertEqual(self.start(mode=q.PASS).status_code, 200)
+        row = self.wait("pending")
+        self.assertEqual(row["assignment"]["failure"], "coding_output_limit")
+        self.assertEqual(row["assignment"]["counts"], {"limit": 16384, "output": 16384})
+        self.assertEqual((row["spent"], row["available"]), (0, 0))
+        self.restart()
+        self.assertEqual(self.retry("cancel").status_code, 200)
+        self.assertEqual(self.row()["available"], 1000)
+
+    def test_saved_legacy_quote_and_standard_budget(self):
+        for mode, output in ((q.PASS, 512), ("standard", 16384)):
+            job = dict(mode=mode, reserved=1000, cap=1000, rate_version=self.rate["rate_version"],
+                       meter={"body": dict(model=q.MODEL, max_tokens=output, max_charge=1000,
+                                           messages=[dict(role="user", content="Hello")])})
+            terms = q.prepare(job)["terms"]
+            self.assertEqual(terms["max_tokens"], min(output, 1000 - terms.get("input_bound", 0)))
 
     def test_verified_cancel(self):
         self.fault = "lost"
