@@ -52,3 +52,53 @@
 .credit-strip span:first-child, .live-balance strong:first-of-type { color: #a8c8ff; }
 .credit-strip span:nth-child(2), .live-balance strong:nth-of-type(2) { color: #63e1c6; }
 .credit-strip span:last-child, .live-balance strong:last-of-type { color: #ffbe4e; }
+
+/* The three legs of a QR top-up. */
+.md-typeset .tw-payment {
+  display: block;
+  margin: 1.25rem 0;
+  padding: 1rem;
+  background: #0a203e;
+  color: white;
+  border-radius: 1rem;
+  text-align: left;
+}
+.md-typeset .tw-payment h3 {
+  margin: 0 0 .45rem;
+  color: #a8c8ff;
+  font-size: .74rem;
+  font-weight: 600;
+}
+.md-typeset .tw-payment ol {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.6rem;
+  margin: 0 0 1rem;
+  list-style: none;
+}
+.md-typeset .tw-payment li {
+  position: relative;
+  margin: 0;
+  padding: .55rem .2rem;
+  background: #15375e;
+  border-radius: .45rem;
+  font-weight: 650;
+  text-align: center;
+}
+.tw-payment li + li::before {
+  content: "→";
+  position: absolute;
+  right: 100%;
+  width: 1.6rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #63e1c6;
+}
+.tw-payment small { display: block; font-size: .66rem; font-weight: 400; color: #deebff; }
+.md-typeset .tw-payment figcaption { margin: 0 auto; font-style: normal; text-align: center; }
+.tw-payment strong { color: #63e1c6; }
+@media (max-width: 36em) {
+  .md-typeset .tw-payment ol { grid-template-columns: 1fr; gap: 1.15rem; }
+  .md-typeset .tw-payment li { padding: .3rem; }
+  .tw-payment li + li::before { content: "↓"; right: 0; width: 100%; top: -.575rem; }
+}

@@ -13,7 +13,10 @@ def on_files(files, config):
         "003-prepaid-knowledge-work-and-sponsored-intelligence.md",
         "004-provider-independence-credit-acceptance-and-inference-rate-discovery.md",
         "005-funded-assignments-metered-intelligence-and-subagent-allowances.md",
+        "006-qr-funding-and-nostr-payment-settlement.md",
     ):
         brief = docs / name
         content = brief.read_text(encoding="utf-8").replace("](../website/", "](")
+        # Deployment guides stay in the repository, outside the published site.
+        content = content.replace("](../deploy/", f"]({config.repo_url}/blob/main/deploy/")
         files.append(File.generated(config, brief.name, content=content))

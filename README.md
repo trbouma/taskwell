@@ -153,6 +153,11 @@ introduces spending limits for metered work and proposes individual allowances f
 helpers. The [visitor overview](website/milestone-005.md) follows a coffee
 shop business plan from budget to final receipt.
 
+[006 — QR Funding and Nostr Payment Settlement](docs/006-qr-funding-and-nostr-payment-settlement.md)
+traces a 99,000-credit OakGate payment from the QR request to the stored
+token. [Follow the payment](website/milestone-006.md) through Spurline,
+Clear Brazil and Clear402.
+
 ### If a hosted provider is unavailable
 
 Under **Your assignments**, retry the saved purchase later or choose
