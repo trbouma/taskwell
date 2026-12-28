@@ -195,7 +195,7 @@ header nav { min-width: 0 }
 /* Signed-in workspace and per-credit spending history */
 .workspace-links { margin: 1.15rem 0; gap: .5rem 1.2rem }
 .workspace-links a { font-weight: 600 }
-.funds:has(#work):not(.drive) #rates { grid-column: 1 / -1 }
+.funds:has(#work):not(.drive) :is(#newWork, #work, #rates) { grid-column: 1 / -1 }
 #historyTotals { display: flex; flex-wrap: wrap; gap: 1rem 2rem; margin: 1rem 0; color: #495e78 }
 #historyTotals strong { display: block; color: #102848; font-size: 1.6rem }
 #months > div { display: flex; justify-content: space-between; gap: 1rem; padding: .45rem 0 }
