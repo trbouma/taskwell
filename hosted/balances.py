@@ -83,6 +83,14 @@ async def command(request, site, user, paid=False, funding=False, metered=False)
 
 def install(app, site, session):
     vault = Vault()
+    drive = None
+
+    def is_guest(request):
+        return drive is not None and request.scope["route"].path.startswith("/testdrive/")
+
+    def access(request):
+        return drive.user(request) if is_guest(request) else session(request)
+
     template = (ROOT / "balances.html").read_text()
 
     from identity import Identity
@@ -96,6 +104,7 @@ def install(app, site, session):
     if mode not in ("true", "false"):
         raise RuntimeError("Unsupported Taskwell gateway setting")
     qr_enabled = mode == "true"
+    guest_template = template.split("<!--qr-start-->")[0] + template.split("<!--qr-end-->")[1]
     if qr_enabled:
         from funding import Funding, gateway
         funding = app.state.funding = Funding(vault)
@@ -114,12 +123,28 @@ def install(app, site, session):
     template = template.replace("{{title}}", "My Taskwells" if paid else "Available Credits")
     metered = paid and os.getenv("TASKWELL_METERED_ASSIGNMENTS", "false").lower() == "true"
     template = template.replace("{{metered}}", "yes" if metered else "no")
+    if os.getenv("TASKWELL_TESTDRIVE", "false").lower() == "true":
+        if not paid:
+            raise RuntimeError("Test Drive requires hosted assignments")
+        from testdrive import Drive, guest_page
+        guest_template = guest_template.replace("{{compare}}","no").replace("{{metered}}","yes" if metered else "no")
+        drive = Drive(guest_page(guest_template))
+        app.state.testdrive = drive
+
+        @app.get("/testdrive")
+        def test_drive(request: Request):
+            return drive.page(request)
+
+        @app.post("/testdrive/finish")
+        def finish_drive(request: Request):
+            return drive.finish(request, site)
+
     if metered:
         import qwen
 
         @app.get("/balances/qwen")
         def qwen_rate(request: Request):
-            if not session(request):
+            if not access(request):
                 raise HTTPException(401)
             try:
                 offer = qwen.discover()
@@ -144,7 +169,7 @@ def install(app, site, session):
 
         @app.get("/balances/reports/{credit}/{report_id}/{kind}")
         def saved_report(request: Request, credit: str, report_id: str, kind: str):
-            user = session(request)
+            user = access(request)
             if not user:
                 raise HTTPException(401)
             if credit not in CREDITS or kind not in ("formatted", "pdf"):
@@ -163,7 +188,7 @@ def install(app, site, session):
             result = items if kind == "formatted" else Response(
                 reports.pdf(items), media_type="application/pdf",
                 headers={"Content-Disposition": 'attachment; filename="taskwell-report.pdf"'})
-            if session(request) != user:
+            if access(request) != user:
                 raise HTTPException(401)
             return result
 
@@ -176,8 +201,8 @@ def install(app, site, session):
         def assignment_script():
             return FileResponse(ROOT / "assignments.js", media_type="text/javascript")
 
-    def snapshot(owner):
-        rows = vault.balances(owner)
+    def snapshot(owner, ledger):
+        rows = ledger.balances(owner)
         for row in rows:
             job = row["assignment"]
             if job and job["status"] == "running" and paid and recoverable(vault, owner, row["id"]):
@@ -222,7 +247,7 @@ def install(app, site, session):
 
     @app.get("/balances/rates")
     def rates(request: Request):
-        if not session(request):
+        if not access(request):
             raise HTTPException(401)
         try:
             return rates_snapshot()
@@ -231,27 +256,33 @@ def install(app, site, session):
 
     @app.api_route("/balances/data", methods=["GET","POST"])
     async def data(request: Request):
-        user = await run_in_threadpool(session, request)
+        user = await run_in_threadpool(access, request)
         if not user:
             raise HTTPException(401)
+        guest = is_guest(request)
+        ledger = drive.vault if guest else vault
         owner = (user["iss"], user["sub"])
-        action = await command(request, site, user, paid, qr_enabled, metered) if request.method == "POST" else None
-        if await run_in_threadpool(session, request) != user:
+        action = await command(request, site, user, paid, qr_enabled and not guest, metered) if request.method == "POST" else None
+        if await run_in_threadpool(access, request) != user:
             raise HTTPException(401)
+        if guest and action and action["op"] in ("fund","assign","meter"):
+            import time
+            if user["until"] - time.time() < 600:
+                raise HTTPException(409, "Only recovery and cash-out are available near expiry.")
         try:
             if action is None:
-                result = await run_in_threadpool(snapshot, owner)
+                result = await run_in_threadpool(snapshot, owner, ledger)
             elif qr_enabled and action["op"] in ("qr-status", "qr-create"):
                 credit = CREDITS[action["credit"]]
                 if action["op"] == "qr-create":
                     await gateway.preflight(credit, action["amount"])
-                    if await run_in_threadpool(session, request) != user:
+                    if await run_in_threadpool(access, request) != user:
                         raise HTTPException(401)
                 result = await run_in_threadpool(funding.status, owner, credit,
                                                  action["version"], action.get("amount"))
             elif action["op"] in ("fund", "resume-deposit"):
                 from funding import accept_deposit
-                result = await accept_deposit(vault, owner, action)
+                result = await accept_deposit(ledger, owner, action, before_deposit=ledger.before_deposit if guest else None)
             elif action["op"] == "detect":
                 try:
                     result = await run_in_threadpool(detect_token, action["token"])
@@ -263,7 +294,7 @@ def install(app, site, session):
                     action["output_limit"] = offer["output_limit"]
                     if action["rate_version"] != offer["rate_version"] or action["cap"] > offer["max_charge"]:
                         raise Conflict
-                    if await run_in_threadpool(session, request) != user:
+                    if await run_in_threadpool(access, request) != user:
                         raise HTTPException(401)
                 if action["op"] == "assign":
                     rates = await run_in_threadpool(rates_snapshot, authorize=True)
@@ -272,11 +303,11 @@ def install(app, site, session):
                     if len(matches) != 1 or ("max_tender" in action and
                                              action["max_tender"] != matches[0]["max_tender"]):
                         raise Conflict
-                    if await run_in_threadpool(session, request) != user:
+                    if await run_in_threadpool(access, request) != user:
                         raise HTTPException(401)
-                result = await run_in_threadpool(submit, vault, owner, action)
+                result = await run_in_threadpool(submit, ledger, owner, action)
             else:
-                result = await run_in_threadpool(vault.apply, owner, action)
+                result = await run_in_threadpool(ledger.apply, owner, action)
         except HTTPException:
             raise
         except Conflict:
@@ -285,6 +316,22 @@ def install(app, site, session):
             raise HTTPException(400, "Unsupported token or credit mismatch.") from None
         except Exception:
             raise HTTPException(503, "Balance unavailable") from None
-        if await run_in_threadpool(session, request) != user:
+        if await run_in_threadpool(access, request) != user:
             raise HTTPException(401)
         return result
+
+    if drive:
+        from fastapi import Depends
+
+        def throttle(request: Request):
+            drive.limit(request)
+
+        def expose(path, handler, methods=("GET",)):
+            app.add_api_route("/testdrive/" + path, handler, methods=list(methods),
+                              dependencies=[Depends(throttle)])
+
+        expose("data", data, ("GET","POST"))
+        expose("rates", rates)
+        expose("reports/{credit}/{report_id}/{kind}", saved_report)
+        if metered:
+            expose("qwen", qwen_rate)

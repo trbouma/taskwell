@@ -39,6 +39,23 @@ Try the garden example here for free or [open Taskwell](https://taskwell.safebox
 3. Select **Do a Taskwell**. Review the wizard, credit type and maximum charge before confirming.
 4. Open **Taskwell History** to check progress, read the result or resume a pending purchase.
 
+## Test Drive without an account
+
+When **Test Drive** is available on the homepage, you can try one real Taskwell
+without signing in. Paste one Cashu Credit Key, check the amount and mint,
+then confirm the exchange. The original token becomes unusable. Choose a
+funded wizard and approve the cost. You can also return the credits before
+starting.
+
+Use **Copy change** to collect any remaining credits. Redeem them in your
+wallet before confirming the handoff. Save the result before ending the visit.
+A fully spent token leaves no change.
+
+The 24-hour window starts when you open Test Drive. Use the same browser
+on a private device to return before the deadline. Clearing cookies, ending
+a private browsing session or missing the deadline loses access. If payment
+is interrupted, resume it here instead of submitting another request.
+
 ### Read and save your report
 
 In **Taskwell History**, open a completed text answer to see formatted

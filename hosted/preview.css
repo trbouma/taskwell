@@ -177,3 +177,17 @@ header nav { min-width: 0 }
 #work .formatted-answer blockquote { border-left: 3px solid #255bd6; padding-left: 1em; margin: .8em 0 }
 #work .formatted-answer :is(pre,code) { font: .88rem/1.5 monospace; background: #e8edf5; border-radius: .3rem; padding: .15rem }
 #work .formatted-answer pre { padding: .75rem }
+
+/* Guest Test Drive */
+.library.funds.drive:has(#work) { max-width: 760px; margin: auto; grid-template-columns: minmax(0,1fr); gap: 1rem }
+.drive .intro { order: -1 }
+.drive #work { order: 1 }
+.drive #funds { order: 2 }
+.drive #newWork { order: 3 }
+.drive #rates { order: 4; display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; padding: .85rem 1.2rem }
+.drive #rates[hidden], .drive #totals[hidden] { display: none }
+.drive #rates p { margin: 0 }
+.drive #refresh { margin: 0 0 0 auto; width: auto }
+.drive .drive-warning { background: #fff5dc; border-radius: .6rem; padding: .9rem 1rem; font-size: .92rem; color: #683c00 }
+.drive #reports { max-height: none }
+.drive #wallet #output { font: .85rem monospace; overflow-wrap: anywhere }

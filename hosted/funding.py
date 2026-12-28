@@ -237,7 +237,7 @@ async def deposit_window(credit, amount):
     return window
 
 
-async def accept_deposit(vault, owner, action):
+async def accept_deposit(vault, owner, action, *, before_deposit=None):
     """Journal before tender. A replay always uses the original input and retry key."""
     credit = CREDITS[action["credit"]]
     first = action["op"] == "fund"
@@ -265,6 +265,8 @@ async def accept_deposit(vault, owner, action):
             if state["version"] != action["version"]:
                 raise Conflict
             if first:
+                if before_deposit:
+                    before_deposit(db, owner)
                 if (job or state["pending"] or state.get("assignment")
                         or state.get("funding") or len(state["tokens"]) >= 100):
                     raise Conflict

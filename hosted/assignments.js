@@ -1,6 +1,7 @@
 "use strict";
 // The workspace reads summaries only. Each action stays bound to one balance.
 window.assignments = (() => {
+  const api = document.body?.dataset?.drive ? "/testdrive" : "/balances";
   let timer, generation = 0, stopped = false, previousOptions, previousReports;
   const sonar = "openrouter://perplexity/sonar-pro";
   const research = row => row.route === "inference-sonar-pro" && row.model === sonar;
@@ -35,7 +36,7 @@ window.assignments = (() => {
   async function loadMetered() {
     if (el("funding").dataset?.metered !== "yes") return;
     try {
-      const response = await fetch("/balances/qwen", {cache:"no-store", headers:{"X-Taskwell-Pricing":"metered-v2"}});
+      const response = await fetch(api + "/qwen", {cache:"no-store", headers:{"X-Taskwell-Pricing":"metered-v2"}});
       if (!response.ok) throw Error();
       qwen = await response.json();
       el("meterStatus").textContent = "";
@@ -205,7 +206,7 @@ window.assignments = (() => {
   }
 
   function reportActions(report, credit, id, details, original) {
-    const path = "/balances/reports/" + encodeURIComponent(credit) + "/" + encodeURIComponent(id) + "/";
+    const path = api + "/reports/" + encodeURIComponent(credit) + "/" + encodeURIComponent(id) + "/";
     const buttons = node("div", "");
     buttons.className = "report-actions";
     const download = node("a", "Download PDF");
@@ -436,6 +437,7 @@ window.assignments = (() => {
         report.append(details);
       }
       list.append(report);
+      if (api === "/testdrive") report.open = true;
     }
   }
 

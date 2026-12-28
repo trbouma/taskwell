@@ -1,6 +1,8 @@
 "use strict";
 const el = id => document.getElementById(id);
 const csrf = document.querySelector('meta[name="taskwell-csrf"]').content;
+const driveDeadline = Number(document.body?.dataset?.drive || 0);
+const workspaceApi = driveDeadline ? "/testdrive" : "/balances";
 let balances = [], snapshot, busy = false;
 const selected = () => balances.find(b => b.id === el("credit").value);
 // Keep comparison offers out of snapshot, the assignment picker's only source.
@@ -133,7 +135,7 @@ async function refresh() {
   const extra = !el("rateDetails").hidden && el("comparisons").dataset?.enabled === "yes"
     ? loadComparisons().then(() => updateModels(previousSelection())) : null;
   try {
-    const response = await fetch("/balances/rates");
+    const response = await fetch(workspaceApi + "/rates");
     if (!response.ok) throw Error();
     snapshot = await response.json();
     el("snapshot").textContent = snapshot.service + " · " + snapshot.checked;
@@ -145,6 +147,11 @@ async function refresh() {
   el("refresh").disabled = false;
 }
 function render(id = el("credit").value, polling = false) {
+  if (driveDeadline) {
+    const active = balances.find(row => row.deposit || row.assignment || row.available ||
+      row.pending || row.returned || row.reports.length);
+    if (active) id = active.id;
+  }
   const recovering = balances.find(row => row.deposit && !row.deposit.expired);
   if (recovering) id = recovering.id;
   if (!polling) clearFields();
@@ -180,11 +187,12 @@ function render(id = el("credit").value, polling = false) {
   el("withdraw").textContent = "Cash out " + b.next + " · token 1 of " + b.count;
   if (!polling) el("notice").textContent = b.pending ? "Finish the pending cash-out to top up this balance." : "";
   if (window.assignments) window.assignments.render();
+  if (driveDeadline) showDrive(b);
   window.funding?.show?.(b); // Without QR funding, #funding can be a named window property.
   compare();
 }
 async function request(data) {
-  const response = await fetch("/balances/data", data ? {
+  const response = await fetch(workspaceApi + "/data", data ? {
     method:"POST", headers:{"Content-Type":"application/json","X-Taskwell-CSRF":csrf},
     body:JSON.stringify(data)
   } : {});
@@ -197,7 +205,7 @@ async function act(op) {
   if (op === "fund" && !deposit) return;
   if (op === "resume-deposit" && (!b?.deposit || b.deposit.expired)) return;
   const exchanging = op === "fund" || op === "resume-deposit";
-  if (op === "withdraw" && !confirm("Move the next " + b.next + " credits to pending cash-out?")) return;
+  if (op === "withdraw" && !driveDeadline && !confirm("Move the next " + b.next + " credits to pending cash-out?")) return;
   if (op === "ack" && !confirm("Has your wallet accepted this token? Confirming removes your access to this copy.")) return;
   busy = true;
   const controls = document.querySelectorAll("#wallet button, #wallet select, #wallet textarea");
@@ -270,6 +278,10 @@ async function act(op) {
     if (result.token) {
       el("output").value = result.token;
       el("reveal").hidden = false;
+      if (driveDeadline) {
+        el("resume").hidden = true;
+        if (op === "resume") await el("copy").onclick();
+      }
     } else if (exchanging) {
       const messages = {
         complete: "Token exchanged. " + b.name + " available: " + result.balance.available.toLocaleString("en-US") + ".",
@@ -288,7 +300,8 @@ async function act(op) {
       clearFields();
       el("wallet").hidden = true;
       window.assignments?.stop();
-      el("notice").textContent = status === 401 || status === 403 ? "Sign in again and reload." :
+      el("notice").textContent = status === 401 || status === 403 ? (driveDeadline ? "Visit unavailable. Reload in the original browser with cookies enabled." : "Sign in again and reload.") :
+        status === 429 ? "Please wait a minute and reload this page." :
         status === 409 ? "Duplicate proof, changed balance or token count limit reached. Reload to check." :
         exchanging ? "Deposit unconfirmed. Reload and check the destination balance before trying again." :
         "Could not confirm the balance. Reload and check for pending cash-out before retrying.";
@@ -301,6 +314,62 @@ async function act(op) {
     compare();
   }
 }
+function showDrive(b) {
+  const done = b.reports.length > 0;
+  const closed = done || b.returned || b.pending;
+  const ready = !!b.available && !b.assignment && !closed;
+  const empty = !closed && !b.available && !b.assignment && !b.deposit;
+  el("driveHeading").textContent = b.pending ? b.pending.toLocaleString("en-US") + " " + b.name + " to collect" :
+    closed ? "Test Drive complete" : empty ? "Bring a Credit Key" : b.name;
+  el("work").hidden = !done && !b.assignment;
+  el("newWork").hidden = !ready;
+  el("rates").hidden = !ready;
+  el("totals").hidden = el("driveIdentity").hidden = empty;
+  el("deposit").hidden = !empty && !b.deposit;
+  el("withdraw").textContent = "Return my credits without starting";
+  el("resume").textContent = "Copy change";
+  el("driveFinish").hidden = !closed || !!b.pending;
+  el("driveResult").hidden = !closed || !!b.pending;
+  el("driveResult").textContent = b.returned ? "Token handoff confirmed." : "All credits spent. No change is due.";
+  if (b.pending) {
+    el("notice").textContent = "Your token is ready. Copy it and redeem it in your wallet.";
+    el("resume").hidden = !el("reveal").hidden;
+  }
+  if (b.assignment) el("reserved").textContent = b.assignment.reserved + " credits reserved. Your unused credits will be returned after settlement.";
+  if (b.deposit) el("deposit-message").textContent = "Exchange pending. Resume before your visit ends. Do not paste the original again.";
+  if (Date.now()/1000 >= driveDeadline - 600 && !closed) {
+    el("newWork").hidden = el("deposit-entry").hidden = true;
+    el("notice").textContent = "This visit ends soon. Recover pending work and collect any remaining credits now.";
+  }
+}
+
+if (driveDeadline) {
+  const expiry = driveDeadline * 1000 - Date.now();
+  if (expiry > 0 && expiry <= 86400000) {
+    setTimeout(() => {
+      clearFields();
+      window.assignments?.stop();
+      el("wallet").hidden = true;
+      el("notice").textContent = "This visit has ended. Reload for a new Test Drive.";
+    }, expiry);
+  }
+  for (const date of document.querySelectorAll(".drive-time"))
+    date.textContent = new Date(driveDeadline * 1000).toLocaleString();
+  el("driveFinish").onclick = async () => {
+    if (busy || !confirm("Save your result first. This closes access to the current Test Drive. Continue?")) return;
+    busy = true;
+    try {
+      const r = await fetch("/testdrive/finish", {method:"POST", headers:{"X-Taskwell-CSRF":csrf}});
+      if (!r.ok) throw Error();
+      clearFields();
+      location.replace("/testdrive");
+    } catch {
+      busy = false;
+      el("notice").textContent = "Reload to check your return token before starting again.";
+    }
+  };
+}
+
 el("confirm-deposit").onclick = () => act("fund");
 el("cancel-deposit").onclick = () => {
   if (busy) return;

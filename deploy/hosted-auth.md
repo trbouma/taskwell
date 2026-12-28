@@ -440,3 +440,26 @@ Clear402 must support refreshing Inference Credit change up to this limit.
 No Perplexity or OpenRouter secret belongs in Taskwell. The wizard buys one
 report with no separate paid outline or draft. Check its links in history.
 If service is interrupted, use the original Taskwell recovery controls.
+
+### Anonymous Test Drive
+
+Set `TASKWELL_TESTDRIVE=true` alongside hosted balances and assignments
+to enable the homepage link and `/testdrive`. This opt-in uses the same
+Clear402 gateway, encrypted ledger and proof registry. Guest owners have
+a separate namespace and no Keycloak session. Keep the vault key stable.
+The default is off. Do not disable the guest routes while visitors have
+outstanding funds or work.
+
+A signed Secure, HttpOnly cookie grants access in the original browser for
+24 hours from opening the page. The deadline is absolute. The last ten
+minutes are reserved for recovery and returning funds. Use a trusted proxy
+that overwrites X-Forwarded-For. The per-process throttle allows 30 writes
+and 120 reads per address per minute. Apply public traffic controls at the
+proxy as well. Avoid logging request bodies, cookies or responses.
+
+One successful deposit funds one Taskwell. QR funding and account transfers
+are unavailable. The final token is reserved for collection once work ends.
+Never acknowledge until the receiving wallet confirms redemption. Finishing
+removes the report from the active ledger only after remaining credits are
+accounted for. Cookie expiry ends access, not encrypted record retention.
+Unfinished records and proof reuse protections remain in the ledger.

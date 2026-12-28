@@ -6,7 +6,7 @@ RUN pip install --no-cache-dir --only-binary=:all: --require-hashes -r requireme
 COPY --chmod=0644 hosted/identity.py hosted/gateway.py hosted/funding.py hosted/funding.js ./
 COPY --chmod=0644 hosted/server.py hosted/index.html hosted/preview.css hosted/flower-shop.jpg assets/taskwell-logo.svg website/assets/allowance.js ./
 RUN mkdir -p -m 0755 vendor
-COPY --chmod=0644 hosted/balances.py hosted/credits.py hosted/vault.py hosted/balances.html hosted/balances.js ./
+COPY --chmod=0644 hosted/testdrive.py hosted/balances.py hosted/credits.py hosted/vault.py hosted/balances.html hosted/balances.js ./
 COPY --chmod=0644 hosted/vendor/clear402/client.py hosted/vendor/clear402/protocol.py ./vendor/clear402/
 COPY --chmod=0644 hosted/qwen.py hosted/assignments.py hosted/reports.py hosted/assignments.js hosted/html-preview.html ./
 COPY --chmod=0644 taskwell/change_refresh.py taskwell/metered.py taskwell/service_directory.py ./

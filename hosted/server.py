@@ -205,6 +205,8 @@ def create_app(cache=None, secret=None):
             if balances_enabled:
                 title = "My Taskwells" if os.getenv("TASKWELL_ASSIGNMENTS", "").lower() == "true" else "Available Credits"
                 control = f'<a href="/balances">{title}</a>' + control
+        if getattr(app.state, "testdrive", None):
+            control = '<a href="/testdrive">Test Drive</a>' + control
         page = template.replace("<!--account-->", control)
         if user:
             page = page.replace("<!--welcome-->", f'<p>Welcome, {html.escape(user["name"])}.</p>')
