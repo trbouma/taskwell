@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import secrets
 import sqlite3
+import time
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
@@ -99,9 +100,12 @@ class Vault:
                         "provider_unavailable", "purchase_cancelled"):
                     visible["failure"] = pending["failure"]
                 visible["charged"] = len(job["answers"]) * job["sdk"]["policy"]["price"]
+        swap = state.get("deposit")
         fixed = [t["amount"] for t in tokens if t["amount"] <= DEFAULT_LIMIT]
         return dict(credit.public(), qr_limit=token_limit(credit),
                     fixed_available=sum(fixed), fixed_largest=max(fixed, default=0), assignment=visible, funding=state.get("funding", {}).get("amount", 0),
+                    deposit=(dict(amount=swap["amount"], expired=time.time() >= swap["deadline"])
+                             if swap else None),
                     reports=state.get("reports", []),
                     pairs=sum(amount // 2 for amount in fixed),
                     singles=sum(t["amount"] == 1 for t in tokens),
@@ -131,13 +135,12 @@ class Vault:
     def apply(self, owner, command):
         credit = CREDITS[command["credit"]]
         op = command["op"]
-        if op in ("review", "fund"):
+        if op == "review":
             try:
-                amount, proofs = inspect_token(command["token"], credit)
+                amount, _ = inspect_token(command["token"], credit)
             except Exception:
                 raise InvalidToken from None
-            if op == "review":
-                return dict(amount=amount, credit=credit.id)
+            return dict(amount=amount, credit=credit.id)
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
             key, state = self.read(db, owner, credit)
@@ -145,9 +148,7 @@ class Vault:
                 raise Conflict
             items = state["tokens"]
             pending = state["pending"]
-            if op == "fund" and not pending:
-                self.deposit(db, credit, items, command["token"], amount, proofs)
-            elif op == "withdraw" and items and not pending:
+            if op == "withdraw" and items and not pending:
                 state["pending"] = items.pop(0)
             elif op == "resume" and pending:
                 return dict(balance=self.summary(credit, state), token=pending["token"])

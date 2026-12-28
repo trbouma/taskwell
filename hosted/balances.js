@@ -15,8 +15,36 @@ function node(tag, text) {
   n.textContent = text;
   return n;
 }
+// Keep live feedback and recovery accessible while other actions are locked.
+// Inert also covers dynamically rendered controls without overriding disabled flags.
+function redemptionLock(active) {
+  const pending = balances.find(row => row.deposit && !row.deposit.expired);
+  const locked = active || !!pending;
+  for (const panel of document.querySelectorAll(
+    ".funds > section:not(#funds), #wallet > :not(#deposit), #deposit-entry, #deposit-review"
+  )) panel.inert = locked;
+  el("redeeming").hidden = !active;
+  el("deposit-recovery").inert = active;
+  for (const nav of document.querySelectorAll("header nav")) nav.inert = active;
+  if (active) {
+    el("deposit-status").textContent = "";
+    el("redeeming").focus({preventScroll:true});
+    el("redeeming").scrollIntoView({block:"center"});
+  }
+}
+
+// Bind a confirmation to the exact token and destination version reviewed.
+let deposit = null;
+function resetDeposit(message = "") {
+  deposit = null;
+  el("input").value = "";
+  el("deposit-review").hidden = true;
+  el("deposit-entry").hidden = false;
+  el("deposit-status").textContent = message;
+}
 function clearFields() {
-  el("input").value = el("output").value = "";
+  resetDeposit();
+  el("output").value = "";
   el("reveal").hidden = true;
 }
 window.addEventListener("pagehide", clearFields);
@@ -116,10 +144,15 @@ async function refresh() {
   el("refresh").disabled = false;
 }
 function render(id = el("credit").value, polling = false) {
+  const recovering = balances.find(row => row.deposit && !row.deposit.expired);
+  if (recovering) id = recovering.id;
   if (!polling) clearFields();
+  else if (deposit && balances.find(row => row.id === deposit.credit)?.version !== deposit.version) {
+    resetDeposit("Balance changed. Paste the token again to review the new balance.");
+  }
   el("wallet").hidden = false;
   el("credit").replaceChildren(...balances.map(b => new Option(
-    b.name + " · " + b.available + (b.assignment ? " · Taskwell in progress" : b.pending ? " · cash-out pending" : ""), b.id)));
+    b.name + " · " + b.available + (b.deposit ? " · deposit pending" : b.assignment ? " · Taskwell in progress" : b.pending ? " · cash-out pending" : ""), b.id)));
   if (id) el("credit").value = id;
   const b = selected();
   el("totals").replaceChildren(...["available","pending","spent"].map(k => {
@@ -132,12 +165,21 @@ function render(id = el("credit").value, polling = false) {
   if (b.funding) el("reserved").textContent = b.funding + " reserved while Clear402 combines your top-up.";
   if (b.assignment) el("reserved").textContent = b.assignment.reserved + " reserved for a Taskwell. " +
     (window.assignments ? "See Taskwell History above." : "Contact the operator to restore access to your Taskwells.");
+  el("deposit-recovery").hidden = !b.deposit;
+  if (!deposit) el("deposit-entry").hidden = !!recovering;
+  redemptionLock(false);
+  if (b.deposit) {
+    el("deposit-message").textContent = b.deposit.amount + " " + b.name + " pending. " +
+      (b.deposit.expired ? "Recovery window expired. Contact the operator for review." :
+        "Resume the saved exchange within 24 hours of confirmation. Do not spend or paste the original again.");
+    el("resume-deposit").hidden = b.deposit.expired;
+  }
   el("handoff").hidden = !b.pending;
   el("withdraw").hidden = !b.count || !!b.pending || !!b.assignment;
   el("withdraw").textContent = "Cash out " + b.next + " · token 1 of " + b.count;
   if (!polling) el("notice").textContent = b.pending ? "Finish the pending cash-out to top up this balance." : "";
   if (window.assignments) window.assignments.render();
-  window.funding?.show(b);
+  window.funding?.show?.(b); // Without QR funding, #funding can be a named window property.
   compare();
 }
 async function request(data) {
@@ -151,6 +193,9 @@ async function request(data) {
 async function act(op) {
   if (busy) return;
   let b = selected();
+  if (op === "fund" && !deposit) return;
+  if (op === "resume-deposit" && (!b?.deposit || b.deposit.expired)) return;
+  const exchanging = op === "fund" || op === "resume-deposit";
   if (op === "withdraw" && !confirm("Move the next " + b.next + " credits to pending cash-out?")) return;
   if (op === "ack" && !confirm("Has your wallet accepted this token? Confirming removes your access to this copy.")) return;
   busy = true;
@@ -160,63 +205,110 @@ async function act(op) {
   try {
     if (!op) {
       balances = await request();
-      render((balances.find(c => c.assignment || c.pending) || balances.find(c => c.available) || balances.find(c => c.reports?.length))?.id);
+      render((balances.find(c => c.deposit || c.assignment || c.pending) || balances.find(c => c.available) || balances.find(c => c.reports?.length))?.id);
       return;
     }
     let data = {op, credit:b.id, version:b.version};
     if (op === "review") {
       const token = el("input").value.trim();
+      el("deposit-status").textContent = "Checking token…";
       const review = await request({op:"detect", token});
       if (token !== el("input").value.trim()) return;
       b = balances.find(row => row.id === review.credit);
       if (!b) throw 400;
+      if (b.deposit) {
+        resetDeposit("Select " + b.name + " to check the pending deposit before adding another.");
+        return;
+      }
       if (b.funding) {
-        el("notice").textContent = "Finish the current QR top-up before adding more credits.";
+        el("deposit-status").textContent = "Finish the current QR top-up before adding more credits.";
         return;
       }
       if (b.pending || b.assignment) {
-        el("notice").textContent = b.name + (b.pending ?
+        el("deposit-status").textContent = b.name + (b.pending ?
           " has a pending cash-out. Finish it before topping up." :
           " is reserved. Check Taskwell History to resume or verify cancellation before topping up.");
         return;
       }
       if (b.count >= 100) {
-        el("notice").textContent = b.name + " already holds 100 tokens. Spend or withdraw a token before adding another.";
+        el("deposit-status").textContent = b.name + " already holds 100 tokens. Spend or withdraw a token before adding another.";
         return;
       }
-      if (!confirm("Add " + review.amount + " to " + b.name + "?\nMint: " + b.mint +
-                   "\nUnit: " + b.unit + "\nBalance: " + b.available + " → " + (b.available + review.amount))) {
-        el("input").value = "";
-        el("notice").textContent = "Cancelled. No token was stored.";
-        return;
-      }
-      data = {op:"fund", token, credit:b.id, version:b.version};
+      deposit = {op:"fund", token, credit:b.id, version:b.version};
+      el("input").value = "";
+      el("deposit-status").textContent = "";
+      el("deposit-entry").hidden = true;
+      el("deposit-title").textContent = "Add " + review.amount.toLocaleString("en-US") + " to " + b.name + "?";
+      el("deposit-mint").textContent = b.mint;
+      el("deposit-unit").textContent = b.unit;
+      el("deposit-total").textContent = b.available.toLocaleString("en-US") + " → " +
+        (b.available + review.amount).toLocaleString("en-US");
+      el("deposit-review").hidden = false;
+      el("deposit-review").focus({preventScroll:true});
+      el("deposit-review").scrollIntoView({block:"center"});
+      return;
     }
+    if (op === "fund") {
+      data = deposit;
+      deposit = null;
+      b = balances.find(row => row.id === data.credit);
+      if (!b || b.version !== data.version) {
+        resetDeposit("Balance changed. Review the token again.");
+        return;
+      }
+    }
+    if (exchanging) redemptionLock(true);
     const result = await request(data);
+    if (result.deposit_status === "unavailable" && !result.balance) {
+      resetDeposit("Could not verify exchange terms. No token was sent to Clear402. Try again later.");
+      el("deposit-status").focus();
+      return;
+    }
     balances[balances.indexOf(b)] = result.balance;
     render(b.id);
     if (result.token) {
       el("output").value = result.token;
       el("reveal").hidden = false;
-    } else el("notice").textContent = op === "ack" ? "Cash-out closed." : "Token stored in " + b.name + ".";
+    } else if (exchanging) {
+      const messages = {
+        complete: "Token exchanged. " + b.name + " available: " + result.balance.available.toLocaleString("en-US") + ".",
+        rejected: "The mint could not exchange this token. It may already be spent or invalid. No credits were added.",
+        unavailable: "The mint is unavailable. No credits were added. Try again later.",
+        pending: "Exchange unconfirmed. Your deposit is saved for recovery."
+      };
+      el("deposit-status").textContent = messages[result.deposit_status] || "Reload to check your balance.";
+      el("deposit-status").focus();
+    } else el("notice").textContent = "Cash-out closed.";
   } catch (status) {
     if (status === 400) {
-      el("notice").textContent = "Use a valid cashuB token for a supported credit. Maximum per token is 100,000 Inference Credits or 1,000 for other credits.";
+      if (op === "fund") resetDeposit();
+      el(op === "review" || op === "fund" ? "deposit-status" : "notice").textContent = "Use a valid cashuB token for a supported credit. Maximum per token is 100,000 Inference Credits or 1,000 for other credits.";
     } else {
       clearFields();
       el("wallet").hidden = true;
       window.assignments?.stop();
       el("notice").textContent = status === 401 || status === 403 ? "Sign in again and reload." :
         status === 409 ? "Duplicate proof, changed balance or token count limit reached. Reload to check." :
+        exchanging ? "Deposit unconfirmed. Reload and check the destination balance before trying again." :
         "Could not confirm the balance. Reload and check for pending cash-out before retrying.";
+      el("notice").scrollIntoView({block:"center"});
     }
   } finally {
     busy = false;
+    if (exchanging) redemptionLock(false);
     controls.forEach(c => c.disabled = false);
     compare();
   }
 }
+el("confirm-deposit").onclick = () => act("fund");
+el("cancel-deposit").onclick = () => {
+  if (busy) return;
+  resetDeposit("Cancelled. No token was stored.");
+  el("deposit-status").focus();
+};
 el("input").oninput = event => {
+  if (deposit) resetDeposit();
+  el("deposit-status").textContent = "";
   if (event.inputType === "insertFromPaste" && el("input").value.trim()) act("review");
 };
 el("credit").onchange = () => render();
@@ -253,7 +345,7 @@ el("metered").onclick = async () => {
     button.disabled = false;
   }
 };
-for (const op of ["review","withdraw","resume","ack"]) el(op).onclick = () => act(op);
+for (const op of ["review","resume-deposit","withdraw","resume","ack"]) el(op).onclick = () => act(op);
 el("copy").onclick = async () => {
   try {
     await navigator.clipboard.writeText(el("output").value);

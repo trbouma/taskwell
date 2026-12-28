@@ -18,6 +18,9 @@ from vault import Conflict, Vault
 A = fixture.A
 
 
+REAL_REFRESH = funding.refresh
+
+
 class QR(unittest.TestCase):
     setUp = fixture.Balances.setUp
     post = fixture.Balances.post
@@ -96,7 +99,7 @@ class QR(unittest.TestCase):
             return httpx.Response(200, json=dict(funding.gateway.terms(A),
                                   token=fixture.token("fresh"), amount=2))
         client = httpx.AsyncClient(transport=httpx.MockTransport(respond))
-        with patch.object(httpx, "AsyncClient", return_value=client):
+        with patch.object(httpx, "AsyncClient", return_value=client), patch.object(funding, "refresh", REAL_REFRESH):
             asyncio.run(self.worker.settle(row))
         self.assertEqual(self.row()["state"], "complete")
 
@@ -139,9 +142,9 @@ class QR(unittest.TestCase):
         self.assertEqual(
             self.post("fund", token=fixture.token("original")).status_code, 200
         )
-        self.assertEqual(self.post("qr-create", version=1, amount=2).status_code, 200)
+        self.assertEqual(self.post("qr-create", version=2, amount=2).status_code, 200)
         self.stage()
-        self.assertEqual(self.post("withdraw", 1).status_code, 200)
+        self.assertEqual(self.post("withdraw", 2).status_code, 200)
         result = dict(
             token=fixture.token("fresh"),
             amount=2,
@@ -154,7 +157,7 @@ class QR(unittest.TestCase):
         ) as refresh:
             asyncio.run(self.worker.settle(self.row()))
             self.assertEqual(self.row()["state"], "ready")
-            self.assertEqual(self.post("ack", 2).status_code, 200)
+            self.assertEqual(self.post("ack", 3).status_code, 200)
             asyncio.run(self.worker.settle(self.row()))
             self.assertEqual(refresh.await_count, 1)
             self.assertEqual(self.row()["state"], "complete")

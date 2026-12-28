@@ -41,8 +41,14 @@ Try the garden example here for free or [open Taskwell](https://taskwell.safebox
 
 ## One token can fund several answers
 
-Under **Available Credits**, paste a [Credit Key](https://trbouma.github.io/clear402/milestone-025/) (a prepaid Cashu token) or, when QR funding is enabled,
-select a credit type and amount and choose **Show payment QR**. Scan the
+Under **Available Credits**, paste a [Credit Key](https://trbouma.github.io/clear402/milestone-025/) (a prepaid Cashu token).
+Check the amount and mint, then choose **Confirm and exchange**. The mint
+replaces your token through Clear402. Once exchanged, your original copy
+cannot be redeemed again. If interrupted, select **Resume deposit** within
+24 hours.
+
+If QR funding is enabled, you can instead select a credit type and amount
+and choose **Show payment QR**. Scan the
 request with OakGate and approve it once. When the Clear402 Funding Gateway
 is enabled, the same steps work for Inference Credits, Clear Brazil,
 ImagineIF Credits, Compute Credits, Clear Credits and Satellite Shares.

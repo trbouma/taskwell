@@ -63,7 +63,7 @@
       <label>Credit balance<select id="credit"></select></label>
       <div id="totals"></div>
       <details><summary>Credit identity</summary><p id="identity"></p></details>
-      <p>Amounts are face value. Taskwell checks the token format and credit identity. Only the mint can confirm redemption.</p>
+      <p>New Credit Keys are exchanged before credits become available. Older deposits may still contain the original token.</p>
       <div id="reserved" role="status" hidden></div>
       <!--qr-start-->
       <div id="topup">
@@ -93,12 +93,33 @@
       <!--qr-end-->
       <div id="deposit">
         <h3>Add Credits with a Credit Key</h3>
-        <p>Paste a fresh Credit Key (cashuB token) for a supported credit. Taskwell checks it on the server and shows the matching balance before you confirm.</p>
-        <label>Credit Key
-          <textarea id="input" rows="3" maxlength="8192" autocomplete="off" spellcheck="false" autocapitalize="off"></textarea>
-        </label>
-        <p class="note">Taskwell will hold the original token encrypted on the server. Anyone with a copy can spend it. Use small test amounts and keep a secure backup.</p>
-        <button id="review">Review token</button>
+        <div id="redeeming" role="status" tabindex="-1" hidden>
+          <strong>Redeeming credits…</strong>
+          <p>Waiting for the mint. Keep this page open and don’t spend the original token.</p>
+        </div>
+        <p id="deposit-status" role="status" tabindex="-1"></p>
+        <div id="deposit-recovery" hidden>
+          <p id="deposit-message" role="status"></p>
+          <button type="button" id="resume-deposit">Resume deposit</button>
+        </div>
+        <div id="deposit-entry">
+          <p>Paste a fresh cashuB token. Taskwell will find the matching balance. If the review doesn’t open, tap Review token.</p>
+          <label>Credit Key
+            <textarea id="input" rows="3" maxlength="8192" autocomplete="off" spellcheck="false" autocapitalize="off"></textarea>
+          </label>
+          <button type="button" id="review">Review token</button>
+        </div>
+        <div id="deposit-review" role="group" aria-labelledby="deposit-title" tabindex="-1" hidden>
+          <h4 id="deposit-title"></h4>
+          <dl>
+            <dt>Mint</dt><dd id="deposit-mint"></dd>
+            <dt>Unit</dt><dd id="deposit-unit"></dd>
+            <dt>Balance after adding</dt><dd id="deposit-total"></dd>
+          </dl>
+          <p>Confirming sends this token through Clear402 to the mint for a new token of equal value. The original can no longer be used in OakGate after the exchange.</p>
+          <button type="button" id="confirm-deposit">Confirm and exchange</button>
+          <button type="button" id="cancel-deposit" class="secondary">Cancel</button>
+        </div>
       </div>
       <button id="withdraw" class="secondary" hidden></button>
       <div id="handoff" hidden>

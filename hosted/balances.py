@@ -43,7 +43,7 @@ async def command(request, site, user, paid=False, funding=False, metered=False)
         fields = {"op","credit","version"}
         if op in ("fund","review"):
             fields.add("token")
-        allowed = {"review","fund","withdraw","resume","ack"}
+        allowed = {"review","fund","resume-deposit","withdraw","resume","ack"}
         if funding and op in ("qr-create", "qr-status"):
             allowed.add(op)
             if op == "qr-create":
@@ -218,6 +218,9 @@ def install(app, site, session):
                         raise HTTPException(401)
                 result = await run_in_threadpool(funding.status, owner, credit,
                                                  action["version"], action.get("amount"))
+            elif action["op"] in ("fund", "resume-deposit"):
+                from funding import accept_deposit
+                result = await accept_deposit(vault, owner, action)
             elif action["op"] == "detect":
                 try:
                     result = await run_in_threadpool(detect_token, action["token"])

@@ -71,6 +71,7 @@ class Qwen(unittest.TestCase):
         self.paid, self.refresh = [], []
         self.tender = envelope(1000, "first")
         self.assertEqual(self.f.post("fund", token=self.tender).status_code, 200)
+        self.tender = fixtures.swapped(self.tender)
 
     def fetch(self, path):
         if path == "/info":
@@ -268,7 +269,7 @@ class Qwen(unittest.TestCase):
                 200,
             )
         self.assertEqual(self.start(cap=700).status_code, 409)
-        self.tender = envelope(600, "600")
+        self.tender = fixtures.swapped(envelope(600, "600"))
         self.fault = "lost"
         self.assertEqual(self.start(cap=500, mode=q.PASS).status_code, 200)
         row = self.wait("pending")
@@ -302,6 +303,7 @@ class Qwen(unittest.TestCase):
     def test_over_limit_balance_only_reserves_one_token(self):
         self.tender = envelope(100000, "second")
         self.assertEqual(self.f.post("fund", self.row()["version"], token=self.tender).status_code, 200)
+        self.tender = fixtures.swapped(self.tender)
         self.limits = {"max_refresh_amount": 100000}
         self.fault = "lost"
         self.assertEqual(self.start(cap=10000).status_code, 200)
@@ -315,6 +317,7 @@ class Qwen(unittest.TestCase):
             self.assertEqual(self.f.post(action, self.row()["version"]).status_code, 200)
         self.tender = envelope(100000, "large")
         self.assertEqual(self.f.post("fund", self.row()["version"], token=self.tender).status_code, 200)
+        self.tender = fixtures.swapped(self.tender)
         self.assertEqual(self.row()["fixed_available"], 0)
         self.assertEqual(self.start(cap=10001).status_code, 400)
         self.assertEqual(self.start(cap=10000).status_code, 200)

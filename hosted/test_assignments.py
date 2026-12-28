@@ -577,7 +577,7 @@ class Assignments(unittest.TestCase):
 
     def test_flag_off_and_cashout_exclusion(self):
         self.fund()
-        self.post("withdraw",1)
+        self.assertEqual(self.post("withdraw", self.get()["version"]).status_code, 200)
         self.assertEqual(self.start().status_code,409)
         with patch.dict(os.environ,TASKWELL_ASSIGNMENTS="false"):
             self.f.app=server.create_app(self.f.cache,"test")
@@ -588,4 +588,4 @@ class Assignments(unittest.TestCase):
             self.assertIn("<h1>Available Credits</h1>", page)
             self.assertNotIn('id="newWork"', page)
             self.assertNotIn('src="/assignments.js"', page)
-            self.assertEqual(self.post("resume",2).status_code,200)
+            self.assertEqual(self.post("resume",3).status_code,200)

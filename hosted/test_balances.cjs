@@ -51,57 +51,82 @@ test("compare by credit and model without adding remote offers to paid choices",
   assert.equal(vm.runInContext("snapshot.offers.length",context),1);
 });
 
-async function page(approve, overrides = {}) {
-  const elements = {}, calls = [], prompts = [];
-  const element = () => ({value:"", append(){}, prepend(){}, replaceChildren(){}});
+async function page(overrides = {}, paste = true, exchange = null) {
+  const elements = {}, calls = [], events = {}, workspace = {};
+  const element = () => ({value:"", focus(){}, scrollIntoView(){}, append(){}, prepend(){}, replaceChildren(){}});
   const current = {id:"a", name:"Inference Credits", version:3, available:10, count:1};
   const target = {id:"b", name:"Clear Brazil", mint:"https://mint.example", unit:"cmu-test",
                   version:7, available:4, count:1, ...overrides};
   vm.runInNewContext(script, {
-    window:{addEventListener(){}}, Option:function(){},
+    window:{funding:{}, addEventListener(name, fn){events[name]=fn}}, Option:function(){},
     document:{
       getElementById:id => elements[id] ??= element(), createElement:element,
-      querySelector:() => ({content:"csrf"}), querySelectorAll:() => []
+      querySelector:() => ({content:"csrf"}), querySelectorAll:s => s.includes(".funds") ? [workspace] : []
     },
-    confirm(message) { prompts.push(message); return approve; },
+    confirm() { assert.fail("Unexpected pop-up"); },
     async fetch(url, options) {
       if (url.endsWith("/rates")) return {ok:false};
       if (!options.body) return {ok:true, json:() => [current,target]};
       const data = JSON.parse(options.body);
       calls.push(data);
+      if (exchange && data.op !== "detect") return {ok:true, json:() => exchange(data, target)};
       return {ok:true, json:() => data.op === "detect" ? {amount:2, credit:"b"} :
-        {balance:{...target, available:6, version:8}}};
+        {deposit_status:"complete",balance:{...target, available:target.available + 2, version:9}}};
     }
   });
   await tick();
   elements.credit.value = "a"; elements.credit.onchange();
   elements.input.value = " cashuBsample ";
-  elements.input.oninput({inputType:"insertFromPaste"});
+  elements.input.oninput({inputType:paste ? "insertFromPaste" : "insertText"});
   await tick();
-  return {elements, calls, prompts};
+  return {elements, calls, events, target, workspace};
 }
 
-test("paste confirms the detected destination and uses its version", async () => {
-  const {elements, calls, prompts} = await page(true, {available:999});
-  assert.match(prompts[0], /Add 2 to Clear Brazil.*\nMint: https:\/\/mint.example/);
-  assert.deepEqual(calls, [{op:"detect", token:"cashuBsample"},
-    {op:"fund", token:"cashuBsample", credit:"b", version:7}]);
-  assert.equal(elements.credit.value, "b");
+test("inline review shows the detected destination before a single confirmed deposit", async () => {
+  const {elements, calls} = await page({available:999});
+  assert.deepEqual(calls, [{op:"detect", token:"cashuBsample"}]);
+  assert.equal(elements["deposit-review"].hidden, false);
+  assert.equal(elements["deposit-title"].textContent, "Add 2 to Clear Brazil?");
+  assert.equal(elements["deposit-mint"].textContent, "https://mint.example");
+  assert.equal(elements["deposit-unit"].textContent, "cmu-test");
+  assert.equal(elements["deposit-total"].textContent, "999 → 1,001");
   assert.equal(elements.input.value, "");
+  await Promise.all([elements["confirm-deposit"].onclick(), elements["confirm-deposit"].onclick()]);
+  assert.deepEqual(calls.slice(1), [{op:"fund", token:"cashuBsample", credit:"b", version:7}]);
+  assert.equal(elements.credit.value, "b");
+  assert.equal(elements["deposit-review"].hidden, true);
+  assert.match(elements["deposit-status"].textContent, /1,001/);
 });
 
-test("cancellation keeps the original selection and makes no deposit", async () => {
-  const {elements, calls, prompts} = await page(false);
-  assert.equal(prompts.length, 1);
+test("manual review also waits for confirmation and cancellation clears the token", async () => {
+  const {elements, calls} = await page({}, false);
+  assert.equal(calls.length, 0);
+  await elements.review.onclick();
+  assert.equal(elements["deposit-review"].hidden, false);
+  elements["cancel-deposit"].onclick();
+  await elements["confirm-deposit"].onclick();
   assert.deepEqual(calls.map(c => c.op), ["detect"]);
   assert.equal(elements.credit.value, "a");
   assert.equal(elements.input.value, "");
+  assert.equal(elements["deposit-review"].hidden, true);
 });
 
-test("blocked destinations never prompt or fund", async () => {
-  for (const state of [{pending:2}, {assignment:{}}, {count:100}]) {
-    const {calls, prompts} = await page(true, state);
-    assert.equal(prompts.length, 0);
+test("switching balance, leaving the page or a changed version invalidates a review", async () => {
+  for (const action of ["switch", "leave", "stale"]) {
+    const {elements, calls, events, target} = await page();
+    if (action === "switch") elements.credit.onchange();
+    if (action === "leave") events.pagehide();
+    if (action === "stale") target.version++;
+    await elements["confirm-deposit"].onclick();
+    assert.equal(elements["deposit-review"].hidden, true);
+    assert.deepEqual(calls.map(c => c.op), ["detect"]);
+  }
+});
+
+test("blocked destinations never offer confirmation or fund", async () => {
+  for (const state of [{pending:2}, {assignment:{}}, {count:100}, {funding:2}, {deposit:{amount:2}}]) {
+    const {elements, calls} = await page(state);
+    assert.equal(elements["deposit-review"].hidden, true);
     assert.deepEqual(calls.map(c => c.op), ["detect"]);
   }
 });
@@ -333,4 +358,33 @@ test("HTML actions are opt-in, local and limited to completed final documents", 
   delete context.navigator.clipboard;
   await copy.onclick();
   assert.match(rows[1].children.find(c=>c.tag==="small").textContent,/manually/);
+});
+
+test("redemption locks the workspace until recovery or a definitive rejection", async () => {
+  let finish;
+  const {elements, calls, workspace, target} = await page({}, true,
+    () => new Promise(resolve => { finish = resolve; }));
+  const sending = elements["confirm-deposit"].onclick();
+  await tick();
+  assert.equal(elements.redeeming.hidden, false);
+  assert.equal(workspace.inert, true);
+  await elements["confirm-deposit"].onclick();
+  finish({deposit_status:"pending", balance:{...target, version:8, deposit:{amount:2}}});
+  await sending;
+  assert.equal(workspace.inert, true);
+  assert.equal(elements.redeeming.hidden, true);
+  assert.equal(elements["deposit-recovery"].hidden, false);
+  const replay = elements["resume-deposit"].onclick();
+  await tick();
+  assert.equal(elements.redeeming.hidden, false);
+  assert.deepEqual(calls[2], {op:"resume-deposit", credit:"b", version:8});
+  finish({deposit_status:"complete", balance:{...target, version:9, available:6}});
+  await replay;
+  assert.equal(workspace.inert, false);
+  assert.equal(elements.redeeming.hidden, true);
+  assert.equal(elements["deposit-recovery"].hidden, true);
+  const rejected = await page({}, true, (_, b) => ({deposit_status:"rejected", balance:b}));
+  await rejected.elements["confirm-deposit"].onclick();
+  assert.equal(rejected.workspace.inert, false);
+  assert.match(rejected.elements["deposit-status"].textContent, /No credits were added/);
 });

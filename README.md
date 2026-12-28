@@ -66,13 +66,18 @@ enabled, sign in and choose **My Taskwells** → **Manage credits**
 (or **Available Credits** when Taskwells are disabled). Paste a fresh
 cashuB token for a supported credit. Taskwell detects the matching credit on the server,
 regardless of the balance on screen. Check the amount, mint and destination
-before confirming. Use **Review token** if the prompt does not open. Repeat
-to top up. A balance follows the mint URL, unit and full keyset across
-sessions. Start with a credit to find models or start with a model
-to compare accepted credits, prices and estimated calls.
+before choosing **Confirm and exchange**. Tap **Review token** if the
+inline review does not appear. Review alone never spends the token.
 
-Taskwell holds the original tokens. It cannot tell whether someone has
-already spent a copy. Use small test amounts. **Cash out** returns one
+On confirmation, Taskwell exchanges the token through the Clear402 Funding
+Gateway. The mint spends the original proofs and returns a fresh token of
+equal value. Taskwell verifies the replacement before adding it to your
+balance. The original copy can no longer be redeemed in OakGate.
+
+If interrupted, reopen **Available Credits**, select the pending balance
+and choose **Resume deposit** promptly, within 24 hours of confirmation.
+Do not paste or spend the original again. Older deposits are unchanged
+and may include tokens already redeemed elsewhere. **Cash out** returns one
 stored token at a time. Redeem it in a compatible wallet before
 confirming removal. Reopen a pending cash-out after an interruption.
 

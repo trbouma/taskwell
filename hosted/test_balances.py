@@ -17,6 +17,7 @@ from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from fastapi.testclient import TestClient
 
 import credits
+import funding
 import server
 from test_server import Cache
 from vault import Vault
@@ -33,10 +34,26 @@ def token(*names, credit=A, amount=2, **options):
     return "cashuB" + base64.urlsafe_b64encode(cbor2.dumps(payload)).decode().rstrip("=")
 
 
+def swapped(value):
+    obj = cbor2.loads(base64.urlsafe_b64decode(value[6:] + "==="))
+    for proof in obj["t"][0]["p"]:
+        proof["s"] = "new-" + proof["s"]
+    return "cashuB" + base64.urlsafe_b64encode(cbor2.dumps(obj)).decode().rstrip("=")
+
+
+async def swap(credit, value, retry):
+    return dict(funding.gateway.terms(credit), amount=credits.inspect_token(value, credit)[0],
+                token=swapped(value))
+
+
 DIRECTORY = dict(name="Clear402", discovery_version=1, services={
     "fixed": {"catalogue": "/v1/models"},
     "chat": {"endpoints": [{"method": "GET", "path": "/api/terms"}]},
 })
+
+
+real_window = funding.deposit_window
+real_refresh = funding.refresh
 
 
 class Balances(unittest.TestCase):
@@ -47,6 +64,8 @@ class Balances(unittest.TestCase):
                          TASKWELL_BALANCE_KEY=secrets.token_hex(32))
         env.start()
         self.addCleanup(env.stop)
+        self.window = self.enterContext(patch("funding.deposit_window", return_value=86400))
+        self.exchange = self.enterContext(patch("funding.refresh", side_effect=swap))
         self.vault = Vault(initialize=True)
         self.cache = Cache()
         self.app = server.create_app(self.cache, "test")
@@ -142,13 +161,13 @@ class Balances(unittest.TestCase):
         self.assertEqual(review["credit"], B.id)
         self.assertEqual(self.post("fund", credit=A, token=value).status_code, 400)
         self.assertEqual(self.post("fund", 0, B, token=value).status_code, 409)
-        self.assertEqual(self.post("fund", 1, B, token=value).status_code, 200)
-        self.assertEqual(self.post("fund", 2, B, token=value).status_code, 409)
-        self.assertEqual(self.post("withdraw", 2, B).status_code, 200)
+        self.assertEqual(self.post("fund", 2, B, token=value).status_code, 200)
+        self.assertEqual(self.post("fund", 4, B, token=value).status_code, 409)
+        self.assertEqual(self.post("withdraw", 4, B).status_code, 200)
         fresh = token("third", credit=B)
         self.assertEqual(self.detect(fresh).json()["credit"], B.id)
-        self.assertEqual(self.post("fund", 3, B, token=fresh).status_code, 409)
-        self.assertEqual(self.post("resume", 3, B).json()["token"], token("first", credit=B))
+        self.assertEqual(self.post("fund", 5, B, token=fresh).status_code, 409)
+        self.assertEqual(self.post("resume", 5, B).json()["token"], swapped(token("first", credit=B)))
         self.assertEqual(self.client.get("/balances/data").json()[0]["available"], 0)
 
     def test_detect_rejects_untrusted_identity_and_invalid_proofs(self):
@@ -166,7 +185,7 @@ class Balances(unittest.TestCase):
         self.assertEqual(self.post("review",token=t).json()["amount"],4)
         self.assertEqual(self.client.get("/balances/data").json()[0]["available"],0)
         self.assertEqual(self.post("fund",token=t).status_code,200)
-        self.assertEqual(self.post("fund",1,token=token("three")).status_code,200)
+        self.assertEqual(self.post("fund",2,token=token("three")).status_code,200)
         self.assertEqual(self.post("fund",credit=B,token=token("four",credit=B)).status_code,200)
         result = self.login().get("/balances/data")
         self.assertEqual([r["available"] for r in result.json()][:2],[6,2])
@@ -188,14 +207,14 @@ class Balances(unittest.TestCase):
             size = 65536 if credit == A else 512
             first = token(credit.id + "-first", credit=credit, amount=size)
             for version, value in enumerate((first, token(credit.id + "-second", credit=credit, amount=size))):
-                result = self.post("fund", version, credit, token=value)
+                result = self.post("fund", version*2, credit, token=value)
                 self.assertEqual(result.status_code, 200)
             row = result.json()["balance"]
             self.assertEqual(row["available"], 2 * size)
             self.assertGreater(row["available"], row["qr_limit"])
-            self.assertEqual(self.post("withdraw", 2, credit).json()["token"], first)
-            self.assertEqual(self.post("resume", 3, credit).json()["token"], first)
-            self.assertEqual(self.post("ack", 3, credit).json()["balance"]["available"], size)
+            self.assertEqual(self.post("withdraw", 4, credit).json()["token"], swapped(first))
+            self.assertEqual(self.post("resume", 5, credit).json()["token"], swapped(first))
+            self.assertEqual(self.post("ack", 5, credit).json()["balance"]["available"], size)
 
     def test_invalid_and_overlap_atomic(self):
         for bad in (token("x","x"),token("x",amount=3),token("x",amount=True),
@@ -204,31 +223,31 @@ class Balances(unittest.TestCase):
                     token("[locked]"),"cashuBbad",token("x")+"AA",token("x","y",amount=65536)):
             self.assertEqual(self.post("fund",token=bad).status_code,400)
         self.assertEqual(self.post("fund",token=token("x",amount=65536)).status_code,200)
-        self.assertEqual(self.post("fund",1,token=token("x","y")).status_code,409)
-        self.assertEqual(self.post("fund",1,token=token("y",amount=65536)).status_code,200)
-        self.assertEqual(self.post("fund",2,token=token("y")).status_code,409)
+        self.assertEqual(self.post("fund",2,token=token("x","y")).status_code,409)
+        self.assertEqual(self.post("fund",2,token=token("y",amount=65536)).status_code,200)
+        self.assertEqual(self.post("fund",4,token=token("y")).status_code,409)
 
     def test_withdrawal_survives_restart_and_lost_reply(self):
         t = token("a")
         self.post("fund",token=t)
-        self.post("fund",1,token=token("b"))
+        self.post("fund",2,token=token("b"))
         with ThreadPoolExecutor(2) as pool:
-            replies = list(pool.map(lambda c:self.post("withdraw",2,client=c),[self.login(),self.login()]))
+            replies = list(pool.map(lambda c:self.post("withdraw",4,client=c),[self.login(),self.login()]))
         self.assertEqual(sorted(r.status_code for r in replies),[200,409])
         self.app = server.create_app(self.cache,"test")
         self.client = self.login()
         summary = self.client.get("/balances/data").json()[0]
         self.assertEqual((summary["pending"],summary["available"],summary["spent"]),(2,2,0))
-        self.assertEqual(self.post("fund",3,token=token("c")).status_code,409)
-        self.assertEqual(self.post("resume",3,client=self.login("other")).status_code,409)
+        self.assertEqual(self.post("fund",5,token=token("c")).status_code,409)
+        self.assertEqual(self.post("resume",5,client=self.login("other")).status_code,409)
         for _ in range(2):
-            response = self.post("resume",3)
-            self.assertEqual(response.json()["token"],t)
+            response = self.post("resume",5)
+            self.assertEqual(response.json()["token"],swapped(t))
             self.assertEqual(response.headers["cache-control"],"no-store")
-        self.assertEqual(self.post("ack",3).status_code,200)
-        self.assertEqual(self.post("fund",4,token=t).status_code,409)
-        self.assertEqual(self.post("withdraw",4).json()["token"],token("b"))
-        self.assertEqual(self.post("ack",3).status_code,409)
+        self.assertEqual(self.post("ack",5).status_code,200)
+        self.assertEqual(self.post("fund",6,token=t).status_code,409)
+        self.assertEqual(self.post("withdraw",6).json()["token"],swapped(token("b")))
+        self.assertEqual(self.post("ack",5).status_code,409)
 
     def test_storage_errors_fail_closed(self):
         with self.assertRaises(FileExistsError):
@@ -326,4 +345,87 @@ class Balances(unittest.TestCase):
         with patch("credits.fetch",side_effect=OSError):
             self.assertEqual(self.client.get("/balances/rates").status_code,503)
             self.assertEqual(self.post("fund",token=token("secret")).status_code,200)
-            self.assertEqual(self.post("withdraw",1).status_code,200)
+            self.assertEqual(self.post("withdraw",2).status_code,200)
+
+    def test_confirm_swaps_through_pinned_gateway_before_credit(self):
+        original = token("incoming")
+        replacement = swapped(original)
+        self.window.side_effect = real_window
+        self.exchange.side_effect = real_refresh
+        terms = funding.gateway.terms(A)
+        offer = dict(terms, fee=0, max_amount=1000, recovery_seconds=86400,
+                     refresh="/v1/funding/refresh")
+        calls = []
+        def respond(request):
+            calls.append(str(request.url))
+            if request.method == "GET":
+                return httpx.Response(200, json={"funding_credits": [offer]})
+            self.assertEqual(json.loads(request.content), {"token": original})
+            self.assertRegex(request.headers["idempotency-key"], "^[0-9a-f]{64}$")
+            return httpx.Response(200, json=dict(terms, amount=2, token=replacement))
+        client = httpx.AsyncClient
+        with patch.object(httpx, "AsyncClient", side_effect=lambda **kw:
+                          client(transport=httpx.MockTransport(respond), **kw)):
+            self.detect(original)
+            self.assertFalse(calls)
+            offer["fee"] = 1
+            self.assertEqual(self.post("fund", token=original).json()["deposit_status"], "unavailable")
+            offer["fee"] = 0
+            result = self.post("fund", token=original)
+        self.assertEqual(calls, ["https://compute.safebox.dev/info"]*2 +
+                         ["https://compute.safebox.dev/v1/funding/refresh"])
+        self.assertEqual(result.json()["deposit_status"], "complete")
+        self.assertNotIn("cashuB", result.text)
+        self.assertEqual(self.post("withdraw", 2).json()["token"], replacement)
+
+    def test_spent_input_not_credited(self):
+        response = httpx.Response(400, json={"error":"mint_rejected"})
+        self.exchange.side_effect = httpx.HTTPStatusError("spent", request=None, response=response)
+        result = self.post("fund", token=token("spent")).json()
+        self.assertEqual(result["deposit_status"], "rejected")
+        self.assertEqual(result["balance"]["available"], 0)
+        self.assertIsNone(result["balance"]["deposit"])
+        self.assertEqual(self.post("resume-deposit", 2).status_code, 409)
+        self.exchange.side_effect = swap
+        self.assertEqual(self.post("fund", 2, token=token("new")).json()["balance"]["available"], 2)
+
+    def test_lost_refresh_reply_survives_restart_and_replays_once(self):
+        original = token("timeout")
+        self.exchange.side_effect = httpx.ReadTimeout("lost")
+        res = self.post("fund", token=original)
+        self.assertEqual(res.json()["deposit_status"], "pending")
+        key = self.exchange.await_args.args[2]
+        for secret in (key, original):
+            self.assertNotIn(secret, res.text)
+            self.assertNotIn(secret.encode(), self.vault.path.read_bytes())
+        self.app = server.create_app(self.cache, "test")
+        self.client = self.login()
+        row = self.client.get("/balances/data").json()[0]
+        self.assertEqual(row["available"], 0)
+        self.assertEqual(row["deposit"], {"amount":2,"expired":False})
+        self.assertEqual(self.post("resume-deposit", 1, client=self.login("other")).status_code, 409)
+        self.assertEqual(self.post("fund", 1, token=original).status_code, 409)
+        self.assertEqual(self.post("withdraw", 1).status_code, 409)
+        self.exchange.side_effect = swap
+        self.window.side_effect = ValueError("offline")
+        final = self.post("resume-deposit", 1).json()
+        self.assertEqual(final["balance"]["available"], 2)
+        self.assertEqual(self.exchange.await_args.args, (A, original, key))
+        self.assertEqual(self.post("resume-deposit", 1).status_code, 409)
+        self.assertEqual(self.post("resume-deposit", 2).status_code, 409)
+        self.assertEqual(self.exchange.await_count, 2)
+
+    def test_mismatched_or_reused_output_never_credited(self):
+        original = token("bad-reply")
+        self.exchange.side_effect = None
+        for i, fields in enumerate([dict(token=original), dict(amount=3),
+                                    dict(unit=B.unit), dict(token=token("bad",credit=B))]):
+            self.exchange.return_value = {**funding.gateway.terms(A), "amount":2,
+                                          "token":swapped(original), **fields}
+            r = self.post("resume-deposit", 1) if i else self.post("fund", token=original)
+            self.assertEqual(r.json()["deposit_status"], "pending")
+            self.assertEqual(r.json()["balance"]["available"], 0)
+        with patch("funding.time.time", return_value=4102444800):
+            self.assertEqual(self.post("resume-deposit", 1).status_code, 409)
+            self.assertTrue(self.client.get("/balances/data").json()[0]["deposit"]["expired"])
+        self.assertEqual(self.exchange.await_count, 4)

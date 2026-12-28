@@ -184,7 +184,7 @@ def reserve(vault, db, row, data):
     total = sum(i["amount"] for i in items)
     data["claim"] = {"quote": data["quote"]}
     # The QR override does not raise the combined-claim limit.
-    if items and total + data["amount"] <= DEFAULT_LIMIT:
+    if items and not state.get("deposit") and total + data["amount"] <= DEFAULT_LIMIT:
         old = bundle(items, credit)
         if old:
             check(inspect_token(old, credit)[0] == total)
@@ -219,7 +219,7 @@ def deposit(vault, db, row, data, reply):
     elif (
         state["pending"]
         or state.get("assignment")
-        or len(state["tokens"]) >= 100
+        or len(state["tokens"]) >= (99 if state.get("deposit") else 100)
     ):
         # Reuse the existing encrypted queue until the balance has room.
         return "ready", {"credit": credit.id, "amount": amount, "token": reply["token"]}

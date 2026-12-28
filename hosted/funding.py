@@ -1,6 +1,7 @@
-"""Journal Clear402 QR funding and recover already received deposits."""
+"""Recoverable QR funding and pasted Credit Key exchanges through Clear402."""
 
 import asyncio
+import fcntl
 import json
 import logging
 import secrets
@@ -12,8 +13,8 @@ import gateway
 import httpx
 import qrcode
 from credits import CREDITS, token_limit, inspect_token
-from change_refresh import GATEWAY, REFRESH
-from vault import Conflict
+from change_refresh import GATEWAY, REFRESH, funding_offer
+from vault import Conflict, InvalidToken
 
 LOG = logging.getLogger(__name__)
 
@@ -25,7 +26,7 @@ def matrix(code):
 
 
 async def refresh(credit, token, retry):
-    # Resume pre-gateway deposits with the same bearer and mint retry key.
+    # Pasted tokens and legacy receipts use the same pinned refresh endpoint.
     inspect_token(token, credit)
     async with httpx.AsyncClient(timeout=10, trust_env=False, follow_redirects=False) as client:
         response = await client.post(
@@ -181,7 +182,8 @@ class Funding:
             ).fetchone():
                 return
             state = self.vault.read_key(db, key)
-            if state.get("assignment") or state["pending"]:
+            if (state.get("assignment") or state["pending"]
+                    or (state.get("deposit") and len(state["tokens"]) >= 99)):
                 return
             amount, proofs = inspect_token(data["token"], credit)
             self.vault.deposit(
@@ -221,3 +223,93 @@ class Funding:
                     "QR funding pending. Retrying without logging payment data."
                 )
             await asyncio.sleep(3)
+
+
+async def deposit_window(credit, amount):
+    async with httpx.AsyncClient(timeout=8, trust_env=False, follow_redirects=False) as client:
+        info = (await client.get(GATEWAY + "/info")).raise_for_status().json()
+    offer = funding_offer(info, credit)
+    limit = offer.get("max_refresh_amount", offer["max_amount"])
+    window = offer["recovery_seconds"]
+    if (offer["refresh"] != REFRESH or type(limit) is not int or amount > limit
+            or type(window) is not int or not 0 < window <= 86400):
+        raise ValueError("Unsupported refresh terms")
+    return window
+
+
+async def accept_deposit(vault, owner, action):
+    """Journal before tender. A replay always uses the original input and retry key."""
+    credit = CREDITS[action["credit"]]
+    first = action["op"] == "fund"
+    if first:
+        try:
+            amount, proofs = inspect_token(action["token"], credit)
+        except Exception:
+            raise InvalidToken from None
+        try:
+            window = await deposit_window(credit, amount)
+        except Exception:
+            return {"deposit_status": "unavailable"}
+
+    # Serialize retries across workers without holding a SQLite transaction over HTTP.
+    name = vault.tag("deposit", *owner, credit.id).hex()
+    with vault.path.with_name(name + ".lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise Conflict from None
+        with closing(vault.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            key, state = vault.read(db, owner, credit)
+            job = state.get("deposit")
+            if state["version"] != action["version"]:
+                raise Conflict
+            if first:
+                if (job or state["pending"] or state.get("assignment")
+                        or state.get("funding") or len(state["tokens"]) >= 100):
+                    raise Conflict
+                vault.register_proofs(db, credit, proofs)
+                job = state["deposit"] = dict(token=action["token"], amount=amount,
+                                              retry=secrets.token_hex(32), deadline=time.time()+window)
+                vault.write(db, key, state)
+            elif not job or time.time() >= job["deadline"]:
+                raise Conflict
+
+        status = "pending"
+        try:
+            result = await refresh(credit, job["token"], job["retry"])
+            value, fresh = inspect_token(result["token"], credit)
+            _, original = inspect_token(job["token"], credit)
+            if (fresh.isdisjoint(original) and type(result["amount"]) is int
+                    and result["amount"] == value == job["amount"]
+                    and all(result.get(k) == v for k,v in gateway.terms(credit).items())):
+                status = "complete"
+        except httpx.HTTPStatusError as exc:
+            # A rejection on replay cannot disprove an earlier successful swap.
+            if first and exc.response.status_code in (400, 409):
+                try:
+                    code = exc.response.json()["error"]
+                except (ValueError, TypeError, KeyError):
+                    code = None
+                if exc.response.status_code == 400 and code in ("mint_rejected", "invalid_token", "invalid_request"):
+                    status = "rejected"
+                elif code == "operation_unavailable":
+                    status = "unavailable"
+        except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError, OverflowError):
+            pass  # Keep the encrypted receipt recoverable, including malformed replies.
+
+        with closing(vault.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            state = vault.read_key(db, key)
+            if state.get("deposit") != job:
+                raise Conflict
+            if status == "complete":
+                # The input proofs are already registered. Reuse or overlap rolls back.
+                vault.deposit(db, credit, state["tokens"], result["token"], value, fresh)
+            elif status in ("rejected", "unavailable"):
+                db.executemany("DELETE FROM used WHERE proof=?",
+                               [(vault.tag("proof", credit.mint, proof),) for proof in proofs])
+            if status != "pending":
+                del state["deposit"]
+                vault.write(db, key, state)
+            return dict(balance=vault.summary(credit, state), deposit_status=status)

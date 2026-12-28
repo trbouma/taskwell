@@ -145,8 +145,7 @@ The SQLite database contains AES-GCM encrypted token collections bound to
 a keyed index of verified issuer, subject and credit identity. Redis holds
 sessions only. A transaction serializes each change and checks the balance
 version. A keyed proof index blocks duplicate deposits across accounts,
-including after a withdrawal. Redeem the original token and issue a fresh
-one before funding again. Each identity holds up to 100 tokens without a separate
+including after a withdrawal. Use fresh tokens for each deposit. Each identity holds up to 100 tokens without a separate
 aggregate credit limit. Per token or QR request, allow up to 100,000
 Clear Brazil Inference Credits or 1,000 units of any other credit.
 Check the gateway’s max_quote_amount and max_refresh_amount before
@@ -154,9 +153,21 @@ large payments. Combined claims remain limited to 1,000 credits. Tokens must be 
 for a pinned identity in hosted/credits.py. Keep existing identities in the
 registry even after offers disappear.
 
-Pasting a token uses an offline format and identity check. It neither authenticates
-mint signatures nor detects externally spent proofs. Available is stored
-face value. Pending is a cash-out awaiting acknowledgement. Spent tracks settled assignment calls. A cash-out removes the oldest token
+Pasting a Credit Key checks its format and identity locally on the server.
+Only confirmation starts a swap. Hosted deposits require the pinned
+Clear402 gateway’s zero-fee refresh offer even when QR funding is disabled.
+Taskwell saves the encrypted input, retry key and deadline before sending
+the token to the gateway. It credits only a validated, equal-value replacement.
+An interrupted swap reserves a token slot while existing funds stay available.
+Use **Resume deposit** within the advertised window (up to 24 hours).
+Never issue a new retry key for a pending exchange, even if the input
+appears spent. Preserve expired records for operator review. Resolve pending
+deposits before downgrading to a release without deposit recovery.
+
+Existing balances are not migrated. Their totals can include original tokens
+that have since been spent outside Taskwell. Check these separately.
+
+Pending is a cash-out awaiting acknowledgement. Spent tracks settled assignment calls. A cash-out removes the oldest token
 from available before returning it. If interrupted, reopen **Show pending
 token** and check OakGate before attempting redemption again. Confirmation
 removes Taskwell's recoverable copy. Investigate failed redemptions before

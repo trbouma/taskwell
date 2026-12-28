@@ -141,3 +141,19 @@ header nav { min-width: 0 }
   .comic { gap: 1.6rem; margin-top: 1.25rem }
   .comic figcaption { font-size: 1.2rem }
 }
+
+#deposit-status:empty { display: none }
+#deposit-review { background: #eef3ff; padding: 1rem; border-radius: .75rem; scroll-margin: 1rem }
+#deposit-review h4 { margin: 0; font-size: 1.25rem; line-height: 1.25 }
+#deposit-review dt { font-size: .85rem; color: #495e78 }
+#deposit-review dd { margin: 0 0 .6rem; font-weight: 600; overflow-wrap: anywhere }
+#deposit-review p { font-size: .9rem }
+#deposit-review .secondary { background: white }
+.funds [inert], .workspace-nav[inert] { opacity: .55; pointer-events: none }
+#redeeming { background: #eef3ff; border-radius: .75rem; padding: 1rem; scroll-margin: 1rem }
+#redeeming strong { display: flex; gap: .75rem; align-items: center }
+#redeeming strong::before { content: ""; width: 1.15rem; height: 1.15rem; border: 3px solid #b7ccff; border-top-color: #255bd6; border-radius: 50% }
+#redeeming p { font-weight: 400; margin: .5rem 0 0 }
+@media (prefers-reduced-motion: no-preference) {
+  #redeeming strong::before { animation: qr-transfer 1s linear infinite }
+}

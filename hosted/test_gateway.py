@@ -134,7 +134,7 @@ class Gateway(unittest.TestCase):
     def test_top_up_preserves_small_token_above_combined_limit(self):
         self.offer["max_quote_amount"] = 100000
         self.assertEqual(self.post("fund", token=envelope(100000, "old")).status_code, 200)
-        self.start(version=1)
+        self.start(version=2)
         self.step()
         self.status = "PAID"
         self.step()
@@ -205,23 +205,23 @@ class Gateway(unittest.TestCase):
         for i in range(2):
             self.assertEqual(
                 self.post(
-                    "fund", version=i, token=fixture.token(str(i), amount=1)
+                    "fund", version=2*i, token=fixture.token(str(i), amount=1)
                 ).status_code,
                 200,
             )
-        self.start(2)
+        self.start(4)
         self.step()
         self.status = "PAID"
         self.step()
         self.assertFalse(self.balance()["tokens"])
         self.assertEqual(self.post("qr-status").json()["reserved"], 2)
         self.assertEqual(
-            self.post("fund", version=3, token=fixture.token("busy")).status_code, 409
+            self.post("fund", version=5, token=fixture.token("busy")).status_code, 409
         )
-        self.assertEqual(self.post("withdraw", version=3).status_code, 409)
+        self.assertEqual(self.post("withdraw", version=5).status_code, 409)
         with self.assertRaises(Conflict):
             assignments.Journal(self.vault, OWNER, A).start(
-                {"version": 3, "op": "assign"}
+                {"version": 5, "op": "assign"}
             )
         self.fail = 502
         with self.assertRaises(httpx.HTTPStatusError):
@@ -232,34 +232,34 @@ class Gateway(unittest.TestCase):
         self.step()
         self.assertEqual(self.calls[-1], self.calls[-2])
         old = self.calls[-1][3]["token"]
-        self.assertEqual(inspect_token(old, A), (2, {"0", "1"}))
+        self.assertEqual(inspect_token(old, A), (2, {"new-0", "new-1"}))
         self.assertNotIn(old.encode(), self.vault.path.read_bytes())
         self.assertEqual(
             self.balance()["tokens"], [{"amount": 4, "token": self.result}]
         )
         self.assertEqual(self.post("qr-status").json()["amount"], 2)
-        self.assertEqual(self.post("withdraw", version=4).json()["token"], self.result)
+        self.assertEqual(self.post("withdraw", version=6).json()["token"], self.result)
 
     def test_invalid_result_keeps_reservation(self):
         self.post("fund", token=fixture.token("previous"))
-        self.start(1)
+        self.start(2)
         self.status = "PAID"
         self.step()
         self.step()  # Only 2 returned instead of 4.
         self.assertEqual(self.row()["state"], "review")
         self.assertEqual(
-            self.worker.read(self.row())["claim"]["token"], fixture.token("previous")
+            self.worker.read(self.row())["claim"]["token"], fixture.swapped(fixture.token("previous"))
         )
         self.assertFalse(self.balance()["tokens"])
 
     def test_withdrawal_wins_before_claim(self):
         self.post("fund", token=fixture.token("previous"))
-        self.start(1)
-        self.post("withdraw", version=1)
+        self.start(2)
+        self.post("withdraw", version=2)
         self.status = "PAID"
         self.step()
         self.assertEqual(self.row()["state"], "gw_paid")
-        self.post("ack", version=2)
+        self.post("ack", version=3)
         self.step()
         self.step()
         self.assertNotIn("token", self.calls[-1][3])
@@ -283,8 +283,8 @@ class Gateway(unittest.TestCase):
     def test_large_legacy_balance_stays_separate(self):
         for i in range(16):
             token = fixture.token(str(i).zfill(2) * 250, amount=1)
-            self.assertEqual(self.post("fund", version=i, token=token).status_code, 200)
-        self.start(16)
+            self.assertEqual(self.post("fund", version=2*i, token=token).status_code, 200)
+        self.start(32)
         self.status = "PAID"
         self.step()
         self.step()
@@ -311,7 +311,7 @@ class Gateway(unittest.TestCase):
                 self.result = fixture.token("new"+c.id, credit=c, amount=4)
                 old = fixture.token("old"+c.id, credit=c, amount=2)
                 self.assertEqual(self.post("fund", credit=c, token=old).status_code, 200)
-                self.assertEqual(self.post("qr-create", credit=c, version=1, amount=2).json()["state"], "preparing")
+                self.assertEqual(self.post("qr-create", credit=c, version=2, amount=2).json()["state"], "preparing")
 
                 def step():
                     with closing(self.worker.connect()) as db:
@@ -331,7 +331,7 @@ class Gateway(unittest.TestCase):
                 self.fail = None
                 step()
                 self.assertEqual(self.calls[-1], self.calls[-2])
-                self.assertEqual(self.calls[-1][3], {"quote":self.ref, "token":old})
+                self.assertEqual(self.calls[-1][3], {"quote":self.ref, "token":fixture.swapped(old)})
                 self.assertEqual(self.post("qr-status", credit=c).json()["state"], "complete")
                 with closing(self.worker.connect()) as db:
                     state = self.worker.vault.read(db, OWNER, c)[1]
@@ -355,7 +355,7 @@ class Gateway(unittest.TestCase):
 
     def test_wrong_credit_claim_locks_reservation(self):
         self.post("fund", token=fixture.token("reserved"))
-        self.start(1)
+        self.start(2)
         self.status = "PAID"
         self.step()
         self.credit = B
