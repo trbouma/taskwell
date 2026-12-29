@@ -197,7 +197,7 @@ def create_app(cache=None, secret=None):
             account = user.get("username") or user["name"]
             if account == "there":
                 account = "Account " + user["sub"][:8]
-            control = ('<div class="identity">Signed in as'
+            control = ('<div class="identity">User Session · Signed in as'
                        f'<bdi>{html.escape(account)}</bdi></div>'
                        '<form method="post" action="/logout">'
                        f'<input type="hidden" name="csrf" value="{user["csrf"]}">'

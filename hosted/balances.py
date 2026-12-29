@@ -144,6 +144,8 @@ def install(app, site, session):
     if metered:
         from session_link import install as install_session_link
         import session_work
+        import managed_sessions
+        managed_sessions.install(app, site, session, vault)
         install_session_link(app, site, session)
         session_work.install(app, site, session, vault)
         template = template.replace("<!--session-script-->", '<script defer src="/session-link.js"></script>')
@@ -215,7 +217,7 @@ def install(app, site, session):
             <!--session-nav-->
           </nav>""")
         if metered:
-            template = template.replace("<!--session-nav-->", '<a href="#clearSession">Session API Key</a>')
+            template = template.replace("<!--session-nav-->", '<a href="#clearSession">Inference Sessions</a>')
         template = template.replace('id="rateDetails"', 'id="rateDetails" hidden')
         template = template.replace("<!--paid-script-->", '<script defer src="/assignments.js"></script>')
         template = template.replace("Keep credits here for future Taskwells. The hosted demo still uses simulated funds. No paid requests run from this page.",

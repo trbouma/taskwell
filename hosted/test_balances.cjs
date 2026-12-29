@@ -832,7 +832,7 @@ test("session-only Web App runs once after approval, refreshes shared balance an
   const context=vm.createContext({window:{addEventListener(){}},clearTimeout,AbortController,
     Option:function(name,value){this.value=value}, balances:[], el,node,csrf:"csrf",busy:false,
     document:{body:{dataset:{}},getElementById:el,createElement:node},
-    confirm:text=>approved && text.includes("shared Clear402 session") && !text.includes(key),
+    confirm:text=>approved && text.includes("Inference Session") && !text.includes(key),
     async fetch(url,options){
       if(url==="/balances/session")return {ok:true,json:()=>({
         available:work.version ? 22 : 30,reserved:0,state:"active",
@@ -885,8 +885,56 @@ test("ImagineIF session offers only Local Wizard and shows its own rate", async 
     vm.runInContext(require("node:fs").readFileSync(__dirname+"/"+file,"utf8"),context);
   el("sessionKey").value = "sk-"+"c".repeat(64);
   await el("sessionConnect").onclick();
-  assert.equal(el("sessionCredit").textContent,name);
+  assert.equal(el("sessionCredit").textContent,name + " · External key");
   assert.deepEqual(el("sessionWizard").children.map(w=>w.label),["Local Wizard"]);
   assert.match(el("sessionTerms").textContent,/1 credit per 200 output tokens/);
   assert.match(el("sessionTerms").textContent,/21 ImagineIF Credits/);
+});
+
+test("managed funding confirms inline, selects the matching session and sends only its handle",async()=>{
+  const elements={}, calls=[];
+  const node=(tag,text)=>({tag,text,value:"",dataset:{},children:[],focus(){},scrollIntoView(){},
+    setAttribute(){},prepend(){},append(...items){this.children.push(...items)},replaceChildren(...items){this.children=items}});
+  const el=id=>elements[id]??=node("div","");
+  const model="qwen3:8b", route="metered-boumster-qwen3-8b-secondary", name="ImagineIF Credits";
+  const handle="managed:"+"a".repeat(32);
+  const work={reports:[],version:0,managed:[]};
+  const context=vm.createContext({window:{addEventListener(){}},clearTimeout,AbortController,
+    Option:function(label,value){this.value=value},balances:[],el,node,csrf:"csrf",busy:false,
+    document:{body:{dataset:{}},getElementById:el,createElement:node},confirm:()=>true,
+    async fetch(url,options){
+      if(!options.body)return {ok:true,json:()=>work};
+      const data=JSON.parse(options.body);
+      calls.push(data);
+      if(url==="/balances/session/work")return {status:202};
+      assert.equal(url,"/balances/session/managed");
+      if(data.op==="review")return {ok:true,json:()=>({name,action:"create",amount:50,before:0,review:"binding"})};
+      if(data.op==="fund"){
+        work.version++;
+        work.managed.push({handle,name});
+        return {ok:true,json:()=>({handle,available:50,name})};
+      }
+      assert.equal(data.op,"connect");
+      return {ok:true,json:()=>({available:50,reserved:0,state:"active",name,models:[{model,route}],
+        profiles:[{model,route,name,rate_version:"current",pricing:"metered-v2",input_per_million:0,
+          output_per_million:5000,ceiling:21,tender:1000}]})};
+    }});
+  for(const file of ["assignments.js","session_link.js"])
+    vm.runInContext(require("node:fs").readFileSync(__dirname+"/"+file,"utf8"),context);
+  await tick();
+  el("managedToken").value="cashuBsynthetic";
+  await el("managedReview").onclick();
+  assert.equal(calls.length,1);
+  assert.match(el("managedSummary").textContent,/Create an Inference Session with 50 ImagineIF Credits/);
+  await Promise.all([el("managedApprove").onclick(),el("managedApprove").onclick()]);
+  assert.deepEqual(calls.map(c=>c.op),["review","fund","connect"]);
+  assert.equal(calls[1].review,"binding");
+  assert.equal(el("managedToken").value,"");
+  assert.equal(el("sessionCredit").textContent,"ImagineIF Credits · Managed by Taskwell");
+  assert.equal(el("sessionWizard").value,"local");
+  el("sessionTask").value="Write a poem";
+  await el("sessionRun").onclick();
+  assert.equal(calls[3].op,"start");
+  assert.equal(calls[3].key,handle);
+  assert.doesNotMatch(JSON.stringify(calls.slice(2)),/cashuBsynthetic/);
 });

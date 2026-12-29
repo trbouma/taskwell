@@ -39,6 +39,13 @@ Try the garden example here for free or [open Taskwell](https://taskwell.safebox
 3. Select **Do a Taskwell**. Review the wizard, credit type and maximum charge before confirming.
 4. Open **Taskwell History** to check progress, read the result or resume a pending purchase.
 
+### Choose a prepaid balance
+
+One **User Session** lets you manage several **Inference Sessions**. Use
+**New Taskwell** for your working balance or **Inference Sessions** to
+choose a provider balance. Each Session API Key shows models that accept
+its credit. [See how to switch sessions and compare purchasing power](sessions.md).
+
 ### Continue Taskwell
 
 Open a completed metered result in **Taskwell History** and select **Continue Taskwell**.

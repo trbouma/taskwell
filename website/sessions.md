@@ -1,0 +1,86 @@
+---
+title: One sign-in, several Inference Sessions
+description: Choose which prepaid balance pays for a Taskwell and see how model rates affect what each credit buys.
+---
+
+# One sign-in, several Inference Sessions
+
+Your **User Session** is your sign-in to Taskwell. It gives you access to your
+workspace and history. You can stay signed in while choosing which prepaid
+balance pays for each piece of work.
+
+An **Inference Session** connects Taskwell to an inference provider through
+Clear402. Each has a Session API Key, one credit identity and its own balance.
+The key can access several models when they accept that credit. Switching
+models within the same Inference Session draws on the same balance.
+
+For example, you might use Inference Credits for Qwen3 Coder through OpenRouter,
+then select an ImagineIF Inference Session for a poem using Qwen3 8B on Boumster.
+Only compatible models appear for the selected key. Switching sessions leaves
+the other balance in its original credit.
+
+## Choose what pays
+
+1. Open **My Taskwells → Inference Sessions**. Paste a Credit Key and select
+   **Review Credit Key**. A Credit Key carries spendable value. Keep it private.
+2. Check the credit and amount. Choose **Create and fund Inference Session**
+   for a new credit identity or **Confirm top-up** for a matching managed session.
+3. To switch later, choose **Use this Inference Session** beside the credit you
+   want to spend. Check the available balance, choose a wizard and review the
+   maximum charge before selecting **Do a Taskwell with this Inference Session**.
+
+**New Taskwell** uses your separate Taskwell working balance. **Test Drive**
+has its own guest workspace.
+
+Already using a Session API Key in Goose? Choose **Connect an external Inference
+Session** to use that same balance. Spending in either app reduces what the
+other can use. Refresh the balance before starting work. Manage that key's
+funding and withdrawals through Clear402. Keep its Recovery Key private.
+
+## How much work does a credit buy?
+
+A provider can set three rates for each model and accepted credit. **Uncached
+input** covers new prompt content, **cached input** covers tokens the provider
+reports as reused, and **output** covers tokens the model generates. Each rate
+is quoted in credits per million tokens. A lower cached rate can make repeated
+context cheaper. A lower output rate makes longer answers cheaper.
+
+In our Boumster example, the same Qwen3 8B model had free input in both
+categories. For an answer with 2,000 output tokens, the two offers worked out
+as follows.
+
+| Credit | Credits per million output tokens | Charge for the answer |
+| --- | ---: | ---: |
+| Inference Credits | 500,000 | 1,000 |
+| ImagineIF Credits | 5,000 | 10 |
+
+One ImagineIF Credit bought **100 times as much output** under these offers.
+That comparison tells you how much work each credit buys on this model.
+It does not establish a 100-to-1 exchange rate between the credits.
+
+### How the market feeds back into rates
+
+The provider sets the purchasing power it offers. Buyers and sellers determine
+what they are willing to pay for a credit. A more attractive offer can increase
+demand for that credit, alongside factors such as supply and how many other
+providers accept it.
+
+If buyers pay more for a credit, the same answer can become more expensive
+even when its credit charge stays constant. A provider could respond by
+lowering the output rate, or discounting cached input to attract repeat work.
+Those revised offers can influence demand again. This is a possible market
+response. Taskwell displays provider terms and does no currency conversion.
+
+## What happens when you leave?
+
+| Action | What happens |
+| --- | --- |
+| Disconnect | Clears the selection in this tab. The Inference Session remains open. Reloading also clears an external key. |
+| Sign out | Ends your Taskwell User Session. Managed Inference Sessions remain available when you sign back in. Submitted work can still finish. |
+| Close Inference Session and collect change | Permanently closes only the selected managed Inference Session and returns any remaining credits as a Credit Key. |
+
+If interrupted, use **Resume funding**, **Resume top-up**, **Resume closure**
+or **Resume saved inference request** for the original operation. You can
+retrieve the same returned Credit Key until you confirm collection. Import it
+once into your wallet and verify receipt before selecting **I have collected
+my change**.

@@ -53,14 +53,27 @@ cookies and credentials. Do not print the resolved Compose environment.
 
 Open a private browser, choose **Sign in** and check the greeting. Verify
 that another browser cannot open `/account` before signing in. **Sign out of
-Taskwell** deletes only that local session. The shared Keycloak session can
-sign you in again. This pilot has no back-channel logout. Local sessions
+Taskwell** ends only that Taskwell **User Session**. The shared Keycloak session can
+sign you in again. This pilot has no back-channel logout. User Sessions
 last up to 30 minutes from login even if the identity-provider session ends.
 
 The private Redis service has no host port or disk persistence. Login state,
 nonce and verifier expire after five minutes. The application discards the
-tokens after validation. Restarting Redis ends Taskwell sessions and pending
+tokens after validation. Restarting Redis ends Taskwell User Sessions and pending
 logins. Redis contains no assignment or payment state.
+
+### Inference Sessions survive sign-out
+
+One signed-in account can manage multiple Clear402 Inference Sessions.
+Taskwell matches a Credit Key by mint, unit and keyset before offering
+to fund or top up a managed Inference Session. Keep the encrypted vault and
+`TASKWELL_BALANCE_KEY` together across deployments. They protect access to
+the managed Session API Keys, Recovery Keys and pending operations.
+
+An external Session API Key is connected for the current tab. Never request
+its Recovery Key. Disconnecting or ending a User Session leaves the provider
+balance open. To recover an interrupted operation, sign back in with the same
+account and resume the original operation. See the [session guide](../website/sessions.md).
 
 ## Tests and rollback
 

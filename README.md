@@ -13,8 +13,13 @@ through [Clear402](https://trbouma.github.io/clear402/), saves progress
 and keeps the change available for your next Taskwell.
 
 The [hosted preview](https://taskwell.safebox.dev) lets you sign in through the
-existing OakGate realm with a separate Taskwell session. The public exercise
-uses simulated credits. See [hosted sign-in and deployment](deploy/hosted-auth.md).
+existing OakGate realm. One **User Session** gives you access to My Taskwells.
+You can select among several **Inference Sessions** at Clear402, each with
+its own Session API Key, credit identity, compatible models and prepaid balance.
+Signing out leaves those balances intact.
+
+See [choosing an Inference Session and comparing rates](website/sessions.md)
+and [hosted sign-in and deployment](deploy/hosted-auth.md).
 
 ### How a funded harness works
 

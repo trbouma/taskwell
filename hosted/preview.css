@@ -227,3 +227,10 @@ header nav { min-width: 0 }
 
 #clearSession { grid-column: 1 / -1; overflow-wrap: anywhere }
 #sessionActions button { margin-bottom: .5rem }
+
+#managedPanel { margin: 1rem 0; padding: 1rem; min-width: 0; border: 1px solid #d9e1ee; border-radius: .7rem; background: #f6f8fc }
+#managedPanel label { margin-top: 0 }
+#managedList strong { display: block; margin-top: 1rem }
+#managedList strong + button + button { background: #eef3ff; color: #18479e }
+#managedRefund { border-left: 4px solid #087744; padding: 1rem; margin-bottom: 1rem }
+#clearSession p { max-width: 75ch }

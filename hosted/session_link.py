@@ -93,19 +93,23 @@ def profile(offer, credit):
         return None
 
 
-async def inspect(key):
+async def inspect(key, expected=None, *, balance_only=False):
     async with httpx.AsyncClient(
         base_url=GATEWAY, headers={"Authorization": "Bearer " + key},
         follow_redirects=False, trust_env=False, timeout=5,
     ) as client:
         balance = await read(client, "/v1/session/balance")
         credit = PINNED[balance["mint"], balance["unit"], balance["keyset_id"]]
+        if expected is not None and (credit, balance["session_id"]) != expected:
+            raise ValueError
         if balance["state"] not in ("active", "depleted"):
             raise HTTPException(409, "Session not ready")
         available, reserved = balance["available"], balance["reserved"]
         if (any(type(n) is not int or not 0 <= n < 2**53 for n in (available, reserved))
                 or (available and reserved) or (balance["state"] == "depleted" and (available or reserved))):
             raise ValueError
+        if balance_only:
+            return dict(available=available, reserved=reserved)
         # Only return public fields. Never proxy arbitrary gateway responses.
         data = await read(client, "/v1/models")
         models, profiles = catalogue(data, credit)
@@ -137,9 +141,9 @@ async def body(request, limit):
     return value
 
 
-async def checked(key):
+async def checked(key, expected=None, *, balance_only=False):
     try:
-        return await asyncio.wait_for(inspect(key), timeout=12)
+        return await asyncio.wait_for(inspect(key, expected, balance_only=balance_only), timeout=12)
     except (httpx.HTTPError, TimeoutError, ValueError, KeyError, TypeError,
             AttributeError, RecursionError):
         raise HTTPException(503, "Session inspection unavailable") from None

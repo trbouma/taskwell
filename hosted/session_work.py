@@ -14,6 +14,7 @@ from starlette.concurrency import run_in_threadpool
 import metered
 import qwen
 import session_link
+import managed_sessions as managed
 from change_refresh import GATEWAY
 from vault import Conflict, save_report
 
@@ -101,11 +102,24 @@ class History:
         with closing(self.vault.connect()) as db:
             return self.vault.read_key(db, self.index)
 
-    def save(self, state):
+    def save(self, state, register=None, release=None):
         with closing(self.vault.connect()) as db, db:
             db.execute("PRAGMA secure_delete=ON")
             db.execute("BEGIN IMMEDIATE")
+            if register:
+                self.vault.register_proofs(db, *register)
+            if release:
+                credit, proofs = release
+                db.executemany("DELETE FROM used WHERE proof=?",
+                               [(self.vault.tag("proof", credit.mint, secret),) for secret in proofs])
             self.vault.write(db, self.index, state)
+
+    def release(self, state, credit, item):
+        pending = item.pop("pending")
+        _, _, _, proofs = managed.decode(pending["token"])
+        if pending["op"] == "create":
+            del state["managed"][credit.id]
+        self.save(state, release=(credit, proofs))
 
     def public(self):
         try:
@@ -116,7 +130,7 @@ class History:
             state = self.read()
             running = True
         job = state.get("job")
-        return dict(version=state["version"], reports=state.get("reports", []),
+        return dict(version=state["version"], managed=managed.summaries(state), reports=state.get("reports", []),
                     failure=state.get("failure"), running=running,
                     job=dict(id=job["id"], title=job["title"], ceiling=job["terms"]["ceiling"],
                              name=job["terms"].get("name", qwen.CREDIT.name))
@@ -160,6 +174,10 @@ class History:
                 records.remove(record)
                 self.save(state)
                 return
+            if "managed" in data:
+                credit, current = managed.resolve(state, data["managed"])
+                if key != current or (terms and terms["credit"] != credit.id):
+                    raise Conflict
             binding = self.vault.tag("session-spend", key).hex()
             if data["op"] == "resume":
                 if not job or job["id"] != data["id"] or job["binding"] != binding:
@@ -227,13 +245,21 @@ def install(app, site, session, vault):
             if set(data) != fields:
                 raise ValueError
             key = data.pop("key", "")
-            if op != "delete" and not session_link.SPEND.fullmatch(key.encode()):
+            if op != "delete" and managed.HANDLE.fullmatch(key):
+                data["managed"] = key
+                state = await run_in_threadpool(History(vault, user).read)
+                _, key = managed.resolve(state, data["managed"])
+            elif op != "delete" and not session_link.SPEND.fullmatch(key.encode()):
                 raise ValueError
         except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
             raise HTTPException(400) from None
         terms = None
         if op == "start":
-            snapshot = await session_link.checked(key)
+            expected = None
+            if "managed" in data:
+                credit, item = managed.find(state, data["managed"])
+                expected = (credit, item["session_id"])
+            snapshot = await session_link.checked(key, expected)
             terms = next((p for p in snapshot["profiles"] if p["rate_version"] == data["rate_version"]), None)
             if (not terms
                     or not 0 < snapshot["available"] <= terms["tender"] or snapshot["reserved"]):

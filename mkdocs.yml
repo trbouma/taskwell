@@ -50,6 +50,7 @@ markdown_extensions:
   - pymdownx.superfences
 nav:
   - Home: index.md
+  - User Session and Inference Sessions: sessions.md
   - "001 · Funded Agents": milestone-001.md
   - "002 · Taskwell in Action": milestone-002.md
   - "003 · Prepaid Work": milestone-003.md

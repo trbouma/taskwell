@@ -14,7 +14,7 @@
 <body>
 <header>
   <strong><img src="/taskwell-logo.svg" alt="" width="42" height="42">Taskwell</strong>
-  <nav class="workspace-nav"><div class="identity">Signed in as <bdi>{{account}}</bdi></div><a href="/account">Home</a></nav>
+  <nav class="workspace-nav"><div class="identity">User Session · Signed in as <bdi>{{account}}</bdi></div><a href="/account">Home</a></nav>
 </header>
 <main class="library funds">
   <div class="intro">
@@ -152,39 +152,67 @@
   </section>
   <!--session-start-->
   <section id="clearSession">
-    <small>Clear402 · Shared prepaid balance</small>
-    <h2>Session API Key</h2>
-    <p>Use the same prepaid session as Goose. Only work you confirm here uses this session. New Taskwell above still uses your Taskwell credits.</p>
+    <small>Clear402</small>
+    <h2>Inference Sessions</h2>
+    <p>Your <strong>User Session</strong> signs you in to Taskwell. You can use several
+      <strong>Inference Sessions</strong> from this workspace. Each has its own Session API Key,
+      prepaid balance and compatible models. Signing out leaves those balances at Clear402.</p>
+    <h3>Managed by Taskwell</h3>
+    <p>Choose a saved Inference Session or paste a Credit Key. Taskwell matches it to an existing
+      balance for that credit or offers to open a new Inference Session.
+      Taskwell stores the Session API Key and Recovery Key encrypted for your account.</p>
+    <div id="managedList"></div>
+    <fieldset id="managedPanel">
+      <label>Credit Key<input type="password" id="managedToken" placeholder="cashub1… or cashuB…"
+        autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+      <button id="managedReview" type="button">Review Credit Key</button>
+      <div id="managedConfirm" hidden>
+        <p id="managedSummary"></p>
+        <button id="managedApprove" type="button">Confirm</button>
+        <button id="managedCancel" type="button" class="secondary">Cancel</button>
+      </div>
+    </fieldset>
+    <p role="status" id="managedStatus"></p>
+    <div id="managedRefund" hidden>
+      <label>Returned Credit Key<input id="managedChange" readonly autocomplete="off" spellcheck="false"></label>
+      <p>Import this key once. Keep it private. You can retrieve the same key again until you confirm collection.</p>
+      <button id="managedCopy" type="button">Copy Credit Key</button>
+      <button id="managedAck" type="button" class="secondary">I have collected my change</button>
+    </div>
     <div id="sessionEntry">
+      <h3>Connect an external Inference Session</h3>
+      <p>Already using a Session API Key in Goose? Connect it here to share its balance.
+        Manage top-ups and withdrawals outside Taskwell.</p>
       <label>Session API Key
         <input id="sessionKey" type="password" autocomplete="off" autocapitalize="none" spellcheck="false"
                placeholder="sk-…" aria-describedby="sessionHint">
       </label>
-      <p class="note" id="sessionHint">This key can spend credits. Taskwell sends it to compute.safebox.dev to check the balance and run approved work. Disconnecting or reloading clears the key from this tab. Submitted work can finish in the background. Keep your Recovery Key private.</p>
-      <button type="button" id="sessionConnect">Connect session</button>
+      <p class="note" id="sessionHint">This key can spend credits. Taskwell sends it to compute.safebox.dev to check the balance and run approved work. Disconnecting or reloading clears an external key from this tab. Submitted work can finish in the background. Keep your Recovery Key private.</p>
+      <button type="button" id="sessionConnect">Connect Inference Session</button>
     </div>
     <p id="sessionStatus" role="status"></p>
     <div id="sessionDetails" hidden>
+      <h3>Selected Inference Session</h3>
       <strong id="sessionCredit"></strong>
       <p id="sessionAmounts"></p>
       <details><summary>Credit identity</summary><p id="sessionIdentity"></p></details>
-      <h3>Session models</h3>
+      <h3>Compatible models</h3>
       <ul id="sessionModels"></ul>
     </div>
     <p id="sessionProgress" role="status"></p>
-    <button type="button" id="sessionResume" hidden>Resume saved session request</button>
+    <button type="button" id="sessionResume" hidden>Resume saved inference request</button>
     <div id="sessionForm" hidden>
-      <label>Choose a session wizard<select id="sessionWizard"></select></label>
+      <label>Choose a wizard for this Inference Session<select id="sessionWizard"></select></label>
       <label>What would you like done?
         <textarea id="sessionTask" rows="5" autocomplete="off"></textarea>
       </label>
       <p id="sessionTerms"></p>
-      <button type="button" id="sessionRun">Do a Taskwell with this session</button>
+      <button type="button" id="sessionRun">Do a Taskwell with this Inference Session</button>
     </div>
     <div id="sessionActions" hidden>
-      <button type="button" id="sessionRefresh">Refresh session</button>
+      <button type="button" id="sessionRefresh">Refresh Inference Session</button>
       <button type="button" id="sessionForget">Disconnect</button>
-      <p class="note">Disconnecting leaves the session and its credits available in Clear402.</p>
+      <p class="note">Disconnecting clears the selection in this tab. Your Inference Session stays open at Clear402. New Taskwell above uses your separate Taskwell working balance.</p>
     </div>
   </section>
   <!--session-end-->

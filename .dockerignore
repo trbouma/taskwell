@@ -15,6 +15,7 @@
 !hosted/balances.py
 !hosted/session_link.py
 !hosted/session_work.py
+!hosted/managed_sessions.py
 !hosted/session_link.js
 !hosted/credits.py
 !hosted/vault.py

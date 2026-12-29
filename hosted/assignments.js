@@ -495,7 +495,7 @@ window.assignments = (() => {
   }
 
   function describe(job, b) {
-    const info = node("span", (job.finished_at ? timestamp(job.finished_at) + " · " : "") + modelName(job) + " · " + providerName(job) + " · " + (job.mode === "session" ? "Clear402 session · " + (job.name || "Inference Credits") : b.name) +
+    const info = node("span", (job.finished_at ? timestamp(job.finished_at) + " · " : "") + modelName(job) + " · " + providerName(job) + " · " + (job.mode === "session" ? "Inference Session · " + (job.name || "Inference Credits") : b.name) +
       (job.mode === "session" ? "" : job.mode && job.phase === "pay" ? " · Charge unconfirmed" :
         " · " + job.charged + " of " + job.cap + (job.cap === 1 ? " credit spent" : " credits spent")));
     info.className = "meta";

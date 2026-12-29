@@ -1,0 +1,236 @@
+"""Synthetic Session API Keys and in-memory Clear402 responses. No live network."""
+import hashlib
+import json
+import os
+import time
+import unittest
+from unittest.mock import patch
+
+import httpx
+import credits
+import qwen
+import server
+import test_balances as fixture
+import token_sharing
+
+PATH = "/balances/session/managed"
+WORK = "/balances/session/work"
+A = qwen.CREDIT
+B = next(c for c in credits.CREDITS.values() if c.name == "ImagineIF Credits")
+
+
+class Managed(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch.dict(os.environ, TASKWELL_ASSIGNMENTS="true",
+                                     TASKWELL_METERED_ASSIGNMENTS="true", TASKWELL_TESTDRIVE="true"))
+        self.f = fixture.Balances()
+        self.addCleanup(self.f.doCleanups)
+        self.f.setUp()
+        self.sessions = {}
+        self.calls = []
+        self.replay = {}
+        self.lose = self.reject = None
+        self.headers = self.f.headers
+        self.client = self.f.client
+        real = httpx.AsyncClient
+        def transport(**kwargs):
+            self.assertEqual(kwargs["base_url"], "https://compute.safebox.dev")
+            self.assertFalse(kwargs["trust_env"] or kwargs["follow_redirects"])
+            return real(transport=httpx.MockTransport(self.gateway), **kwargs)
+        self.enterContext(patch("managed_sessions.httpx.AsyncClient", side_effect=transport))
+
+    def gateway(self, request):
+        op = request.url.path.split("/")[-1]
+        auth = request.headers.get("Authorization", "")
+        body = json.loads(request.content or b"{}")
+        retry = request.headers.get("Idempotency-Key")
+        self.calls.append((op, auth, retry, body))
+        if op in ("inspect", "create"):
+            c = credits.CREDITS[credits.detect_token(body["token"])["credit"]]
+            amount = credits.inspect_token(body["token"], c)[0]
+            asset = dict(mint=c.mint, unit=c.unit, keyset_id=c.keyset)
+            if op == "inspect":
+                self.assertFalse(auth or retry)
+                return httpx.Response(200, json=dict(asset, amount=amount))
+        if op in ("create", "close"):
+            self.assertRegex(auth, "^Bearer rk-[0-9a-f]{64}$")
+        else:
+            self.assertRegex(auth, "^Bearer sk-[0-9a-f]{64}$")
+        if op in ("create", "topup"):
+            self.assertRegex(retry, "^[0-9a-f]{64}$")
+            if retry in self.replay:
+                prior, result = self.replay[retry]
+                self.assertEqual(prior, self.calls[-1])
+                return httpx.Response(200, json=result)
+        if op == "create":
+            sid = body["api_key_hash"]
+            self.assertNotIn(sid, self.sessions)
+            self.sessions[sid] = (auth, dict(asset, session_id=sid[:32], state="active",
+                                              available=amount, reserved=0))
+        elif op == "close":
+            sid, = (k for k,(rk,_) in self.sessions.items() if rk == auth)
+        else:
+            sid = hashlib.sha256(auth[10:].encode()).hexdigest()
+        _, balance = self.sessions[sid]
+        result = balance.copy()
+        if op == "models":
+            c = A if balance["unit"] == A.unit else B
+            offer = dict(provider="ollama", model="qwen3:8b", mint=c.mint, keyset=c.keyset, unit=c.unit,
+                route_id="metered-boumster-qwen3-8b-" + ("coding" if c == A else "secondary"),
+                pricing="metered-v2", input_per_million=0, cached_input_per_million=0,
+                output_per_million=5000, max_charge_limit=21, denominator=1000000, rounding="ceil_total",
+                max_tender=1000, output_limit=4096, prompt_overhead=256,
+                usage_fields=["prompt_tokens","completion_tokens","prompt_tokens_details.cached_tokens"],
+                coding=dict(version=1, tools=True, max_tokens=4096))
+            offer["rate_version"] = qwen.digest(offer)
+            result = dict(object="list", data=[dict(id=offer["model"], clear402=[offer],
+                                                       session=dict(delivery="after_settlement"))])
+        if op == "topup":
+            if self.reject == "limit":
+                return httpx.Response(400, json={"error":"combined_limit"})
+            if not self.reject:
+                balance.update(state="active", available=balance["available"] + body["amount"])
+            result = dict(balance, status="REJECTED" if self.reject else "CLAIMED", amount=body["amount"])
+        if op == "close":
+            if balance["state"] != "closed":
+                amount = balance["available"]
+                balance.update(state="closed", available=0, refund=amount)
+                if amount:
+                    balance["token"] = fixture.token("refund", amount=amount, credit=A if balance["unit"] == A.unit else B)
+            result = balance.copy()
+        if retry:
+            self.replay[retry] = (self.calls[-1],result.copy())
+        if self.lose == op:
+            self.lose = None
+            raise httpx.ReadTimeout("lost")
+        return httpx.Response(200,json=result)
+
+    def state(self):
+        return self.client.get(WORK).json()
+
+    def post(self, op, **params):
+        params.setdefault("version", self.state()["version"])
+        r = self.client.post(PATH, headers=self.headers, json=dict(op=op,**params))
+        self.assertEqual(r.headers["cache-control"], "no-store")
+        self.assertNotIn("rk-", r.text)
+        self.assertNotIn("sk-", r.text)
+        if op != "collect":
+            self.assertNotIn("cashu", r.text.lower())
+        return r
+
+    def fund(self, token, action="create", status=200):
+        review = self.post("review",token=token).json()
+        self.assertEqual(review["action"],action)
+        result = self.post("fund",token=token,review=review["review"])
+        self.assertEqual(result.status_code,status,result.text)
+        return result.json()
+
+    def test_multi_credit_and_isolation(self):
+        initial = self.client.get("/balances/data").json()
+        token = fixture.token("one",credit=B)
+        review = self.post("review",token=token).json()
+        self.assertFalse(self.calls)
+        self.assertEqual(self.post("fund",token=fixture.token("different"),review=review["review"]).status_code,409)
+        one = self.fund(token_sharing.shared(token))
+        two = self.fund(fixture.token("two"))
+        self.assertNotEqual(one["handle"],two["handle"])
+        top = self.fund(fixture.token("three",credit=B),"topup")
+        self.assertEqual(top["handle"],one["handle"])
+        self.assertEqual(top["available"],4)
+        self.assertEqual(self.post("connect",handle=two["handle"]).json()["available"],2)
+        self.fund(token,"topup",409)
+        self.assertEqual(len(self.sessions),2)
+        self.assertEqual(self.client.get("/balances/data").json(),initial)
+        self.f.exchange.assert_not_called()
+        other = self.f.login("else")
+        self.assertEqual(other.get(WORK).json()["managed"],[])
+        self.assertEqual(other.post(PATH,headers=self.headers,json=dict(op="connect",handle=one["handle"],version=0)).status_code,409)
+        public = self.client.get(WORK).text
+        for _,auth,_,_ in self.calls:
+            if auth:
+                self.assertNotIn(auth[7:],public)
+                self.assertNotIn(auth[7:].encode(),self.f.vault.path.read_bytes())
+        self.assertNotIn(token,public)
+
+    def test_recovery_and_collection(self):
+        self.lose = "create"
+        self.fund(fixture.token("initial"),status=503)
+        handle = self.state()["managed"][0]["handle"]
+        self.assertEqual(self.post("connect",handle=handle).status_code,409)
+        self.f.app = server.create_app(self.f.cache,"test")
+        self.client = self.f.login()
+        self.assertEqual(self.post("resume",handle=handle).json()["available"],2)
+        self.lose = "topup"
+        self.fund(fixture.token("extra"),"topup",503)
+        self.assertEqual(self.post("resume",handle=handle).json()["available"],4)
+        self.assertEqual(len(self.replay),2)
+        self.assertEqual(self.post("close",amount=2,handle=handle).status_code,409)
+        self.lose = "close"
+        self.assertEqual(self.post("close",amount=4,handle=handle).status_code,503)
+        self.assertEqual(self.post("resume",handle=handle).json()["refund"],4)
+        change = self.post("collect",handle=handle).json()
+        self.assertEqual(change,self.post("collect",handle=handle).json())
+        self.assertEqual(token_sharing.standard(change["token"]),fixture.token("refund",amount=4))
+        self.assertEqual(self.post("ack",handle=handle).status_code,200)
+        self.assertEqual(self.state()["managed"],[])
+        self.assertEqual(self.post("collect",handle=handle).status_code,409)
+
+    def test_rejection_depleted_and_stale_version(self):
+        token = fixture.token("more")
+        handle = self.fund(fixture.token("first"))["handle"]
+        self.reject = "limit"
+        self.fund(token,"topup",409)
+        self.reject = True
+        self.fund(token,"topup",409)
+        self.reject = None
+        _, balance = next(iter(self.sessions.values()))
+        balance.update(available=0,state="depleted")
+        self.assertEqual(self.fund(token,"topup")["available"],2)
+        self.assertEqual(self.post("close",handle=handle,amount=2,version=0).status_code,409)
+        self.assertEqual(self.post("connect",handle=handle).json()["available"],2)
+
+    def test_catalogue_outage_does_not_block_closure(self):
+        handle = self.fund(fixture.token("deposit"))["handle"]
+        real = self.gateway
+        def offline(request):
+            if request.url.path.endswith("/models"):
+                return httpx.Response(503)
+            return real(request)
+        with patch.object(self, "gateway", offline):
+            result = self.post("connect",handle=handle).json()
+            self.assertEqual(result["profiles"], [])
+            self.assertEqual(result["available"], 2)
+            self.assertEqual(self.post("close",handle=handle,amount=2).json()["refund"],2)
+
+    def test_guards(self):
+        self.assertEqual(self.f.login(None).post(PATH).status_code,401)
+        self.assertEqual(self.client.post(PATH,json={}).status_code,403)
+        self.assertEqual(self.client.post("/testdrive/session/managed").status_code,404)
+        page = self.client.get("/balances").text
+        guest = self.client.get("/testdrive").text
+        for label in ("User Session", 'href="#clearSession">Inference Sessions',
+                      "Connect an external Inference Session", "managedToken"):
+            self.assertIn(label, page)
+            self.assertNotIn(label, guest)
+        self.assertEqual(self.post("review",token="sk-"+"f"*64).status_code,400)
+        self.assertEqual(self.post("review",token="cashuBxx").status_code,400)
+        self.assertEqual(self.post("fund",token=fixture.token("key"),review="wrong").status_code,409)
+        self.assertFalse(self.calls)
+
+    def test_run_managed(self):
+        handle = self.fund(fixture.token("initial",credit=B))["handle"]
+        snapshot = self.post("connect",handle=handle).json()
+        terms, = snapshot["profiles"]
+        data = dict(op="start", key=handle, title="Hello", rate_version=terms["rate_version"],
+                    version=self.state()["version"])
+        def run(key,job):
+            self.assertIn(hashlib.sha256(key[3:].encode()).hexdigest(),self.sessions)
+            self.assertEqual(job["payload"]["model"],"qwen3:8b")
+            return dict(step="Final",answer="Hello",input_tokens=5,output_tokens=10,estimate=1),None
+        with patch("session_work.purchase",side_effect=run):
+            self.assertEqual(self.client.post(WORK,headers=self.headers,json=data).status_code,202)
+            for _ in range(100):
+                if not self.state()["running"]:
+                    break
+                time.sleep(.02)
+        self.assertEqual(self.state()["reports"][0]["name"],B.name)
