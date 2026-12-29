@@ -111,7 +111,11 @@ class Qwen(unittest.TestCase):
             if chat:
                 messages = [{"role": "system", "content": q.CHAT_SYSTEM}, *payload["messages"]]
                 bound = 256 + sum(len(m["content"].encode()) for m in messages)
-                self.terms.update(request_digest=q.digest(messages), input_bound=bound, max_tokens=min(cap, self.rate["output_limit"], 2048-bound if payload["model"] == q.LOCAL_MODEL else 4096))
+                output = min(cap, self.rate["output_limit"])
+                if payload["model"] == q.LOCAL_MODEL:
+                    context = 8192 if self.rate["output_limit"] == 2048 else 2048
+                    output = min(output, context - bound)
+                self.terms.update(request_digest=q.digest(messages), input_bound=bound, max_tokens=output)
             elif headers.get(q.MODE) == q.PASS:
                 self.terms.update(metering_mode=q.PASS, max_tokens=payload["max_tokens"])
             else:
@@ -601,6 +605,36 @@ class Qwen(unittest.TestCase):
         self.assertEqual(self.start(route=q.MISTRAL_ROUTE, title="x"*2150).status_code, 200)
         self.assertEqual(self.wait()["available"], 930)
 
+    def test_local_expanded_answer_and_short_balance(self):
+        self.local()
+        self.rate["output_limit"] = 2048
+        self.set_v2(output=1000000)
+        rate = q.discover(q.LOCAL_ROUTE)
+        self.assertEqual(rate["output_limit"], 2048)
+        self.limits = {"max_refresh_amount": 100000}
+        for cap in (300, 2048):
+            job = dict(mode="standard", reserved=3000, cap=cap, rate_version=rate["rate_version"],
+                       meter={"body": dict(model=q.LOCAL_MODEL, max_charge=cap,
+                                           messages=[dict(role="user", content="Hello")])})
+            self.assertEqual(q.prepare(job)["terms"]["max_tokens"], cap)
+        self.assertEqual(self.start(route=q.LOCAL_ROUTE, cap=1000).status_code, 200)
+        self.assertEqual(self.wait()["available"], 930)
+        self.assertEqual(self.terms["max_tokens"], 1000)
+
+    def test_saved_local_payment_survives_larger_offer(self):
+        self.local()
+        self.fault = "lost"
+        self.assertEqual(self.start(route=q.LOCAL_ROUTE, cap=512).status_code, 200)
+        self.assertEqual(self.wait("pending")["available"], 0)
+        self.restart()
+        self.rate["output_limit"] = 2048
+        self.set_v2(output=1000000)
+        self.fault = None
+        self.assertEqual(self.retry().status_code, 200)
+        self.assertEqual(self.wait()["available"], 930)
+        self.assertEqual(self.paid[0], self.paid[1])
+        self.assertEqual(len(self.refresh), 1)
+
     def test_local_wizard_chat_and_revision(self):
         self.local()
         headers = {"X-Taskwell-Pricing": "metered-v2"}
@@ -624,7 +658,7 @@ class Qwen(unittest.TestCase):
                       status="complete", mode="standard", answers=[dict(step="Final", answer="界"*600)])
         state = dict(reports=[parent], tokens=[dict(amount=1000, token=self.tender)])
         with self.assertRaises(q.RevisionTooLong):
-            q.reserve(state, dict(parent=parent["id"], title="Simplify", mode="standard", cap=512,
+            q.reserve(state, dict(parent=parent["id"], title="Simplify", mode="standard", cap=512, output_limit=512,
                                   credit=q.CREDIT.id, route=q.LOCAL_ROUTE, rate_version=self.rate["rate_version"]))
         self.assertEqual(state["tokens"][0]["token"], self.tender)
 

@@ -479,8 +479,9 @@ flag enables discovery through `/balances/local` and, for Test Drive,
 The wizard requires `metered-boumster-qwen25-coder-7b`, Ollama
 `qwen2.5-coder:7b` and Clear Brazil Inference Credits. Each standard chat
 request costs one credit per output token with free input and cached input.
-The most it can spend is 512 credits. Taskwell checks the quoted answer
-limit against the 2,048-token context and rejects oversized revisions
+The maximum is 2,048 credits per answer, capped by available funds.
+Taskwell verifies the 8,192-token context for this offer and preserves the
+previous 512-output, 2,048-context profile for older quotes. It rejects oversized revisions
 before reserving funds. Existing recovery and change refresh use Clear402.
 
 ### Market Research Wizard (legacy fixed-price configuration)

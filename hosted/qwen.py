@@ -22,8 +22,9 @@ MISTRAL_ROUTE = "metered-openrouter-mistral-small"
 MISTRAL_OUTPUT = 4096
 LOCAL_ROUTE = "metered-boumster-qwen25-coder-7b"
 LOCAL_MODEL = "qwen2.5-coder:7b"
-LOCAL_CONTEXT = 2048
-CHAT_LIMITS = {MISTRAL_MODEL: MISTRAL_OUTPUT, LOCAL_MODEL: 512}
+# The output profile determines the input bound of the signed quote.
+LOCAL_CONTEXTS = {512: 2048, 2048: 8192}
+CHAT_LIMITS = {MISTRAL_MODEL: MISTRAL_OUTPUT, LOCAL_MODEL: max(LOCAL_CONTEXTS)}
 # Clear402 conversation.messages prepends this text before binding the quote.
 # A gateway change must fail the unpaid check until the new digest is verified.
 CHAT_SYSTEM = (
@@ -94,7 +95,8 @@ def check_rates(offer, route=ROUTE):
                 and row["output_per_million"] == metered.SCALE
                 and row["output_limit"] <= CHAT_LIMITS[row["model"]])
         if route == LOCAL_ROUTE:
-            require(offer["prompt_overhead"] == 256 and "coding" not in offer)
+            require(offer["prompt_overhead"] == 256 and "coding" not in offer
+                    and row["output_limit"] in LOCAL_CONTEXTS)
     return row["rate_version"]
 
 
@@ -195,7 +197,8 @@ def reserve(state, data):
     if model == LOCAL_MODEL:
         # Reject a long revision before moving a Credit Key into the journal.
         bound = 256 + len(CHAT_SYSTEM.encode()) + sum(len(m["content"].encode()) for m in messages)
-        if bound >= LOCAL_CONTEXT:
+        require(output in LOCAL_CONTEXTS)
+        if bound >= LOCAL_CONTEXTS[output]:
             raise RevisionTooLong
     payload = {
         "model": model,
@@ -304,7 +307,7 @@ def prepare(job):
             size = len(json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode())
         bound = offer["prompt_overhead"] + size
         if model == LOCAL_MODEL:
-            output = min(output, LOCAL_CONTEXT - bound)
+            output = min(output, LOCAL_CONTEXTS[output] - bound)
             require(output > 0)
         # Budget for a cache miss. Actual cache reads are known only at settlement.
         remaining = cap * metered.SCALE - bound * offer["input_per_million"]

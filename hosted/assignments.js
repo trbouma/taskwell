@@ -65,7 +65,7 @@ window.assignments = (() => {
       example:"Make a colourful matching game with a timer and a score."},
     {id:"local", name:"Local Wizard", model:"qwen2.5-coder:7b",
       routes:["metered-boumster-qwen25-coder-7b"],
-      instruction:"Give a short practical answer with a small example. Keep it under 200 words.",
+      instruction:"Give a complete, practical answer. For a web page, return one self-contained HTML file with inline CSS and JavaScript and no external dependencies.",
       example:"Explain how to remove duplicates from a list in Python."},
     {id:"recipe", name:"Recipe Wizard", model:"openrouter://mistralai/mistral-small-3.2-24b-instruct",
       routes:[mistralRoute],
@@ -133,7 +133,7 @@ window.assignments = (() => {
     if (wizard) {
       const b = balanceFor(row);
       guide.append(node("strong", wizard.name),
-        ...(wizard.id === "local" ? [node("p", "Runs on Boumster via Clear402. Best for short questions and code examples.")] : []),
+        ...(wizard.id === "local" ? [node("p", "Runs on Boumster via Clear402. Best for focused questions and small coding tasks.")] : []),
         node("p", b.name + " · " + b.available.toLocaleString("en-US") + " available"),
         node("p", row.metered ? "Up to " + wizardTerms(b, row).cap.toLocaleString("en-US") + " credits for this Taskwell" :
           "Fixed price · " + (research(row) ? "1 Inference Credit per sourced report" :
