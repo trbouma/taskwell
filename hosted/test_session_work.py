@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import httpx
 import qwen
+import session_link
 import test_session_link as link
 
 PATH = link.PATH + "/work"
@@ -46,8 +47,8 @@ class SessionWork(unittest.TestCase):
         key = request.headers["idempotency-key"]
         self.calls.append((key, json.loads(request.content)))
         if key not in self.results:
-            self.f.balance["available"] -= 8
-            self.results[key] = dict(model=qwen.MODEL, usage=dict(prompt_tokens=50, completion_tokens=8),
+            self.f.balance["available"] -= 4 if self.calls[-1][1]["model"] == session_link.LOCAL else 8
+            self.results[key] = dict(model=self.calls[-1][1]["model"], usage=dict(prompt_tokens=50, completion_tokens=8),
                 choices=[dict(message=dict(role="assistant", content="# Clock"), finish_reason="stop")])
         return httpx.Response(200,json=self.results[key])
 
@@ -137,3 +138,68 @@ class SessionWork(unittest.TestCase):
             finally:
                 release.set()
             self.assertEqual(self.read()["failure"],"insufficient_credits")
+
+    def local_offer(self, name="ImagineIF Credits", tender=1000):
+        credit = next(c for c in session_link.PINNED.values() if c.name == name)
+        self.f.balance.update(mint=credit.mint, unit=credit.unit, keyset_id=credit.keyset)
+        entry = link.model()
+        entry["id"] = session_link.LOCAL
+        offer = dict(self.f.models["data"][0]["clear402"][0],
+            mint=credit.mint, unit=credit.unit, keyset=credit.keyset, model=entry["id"],
+            route_id="metered-boumster-qwen3-8b-secondary" if credit != qwen.CREDIT else "metered-boumster-qwen3-8b-coding",
+            provider="ollama", output_limit=4096, max_tender=tender, max_charge_limit=2048,
+            output_per_million=500000, coding=dict(version=1, tools=True, max_tokens=4096))
+        del offer["rate_version"]
+        offer["rate_version"] = qwen.digest(offer)
+        entry["clear402"] = [offer]
+        self.f.models["data"].append(entry)
+        return offer
+
+    def test_imagineif_filters_runs_and_revises(self):
+        offer = self.local_offer()
+        result = self.f.check().json()
+        self.assertEqual(result["name"], "ImagineIF Credits")
+        self.assertEqual([r["model"] for r in result["models"]], ["qwen3:8b"])
+        self.assertIsNone(result["terms"])
+        self.assertEqual(result["profiles"][0]["ceiling"], 1000)
+        self.assertEqual(self.post().status_code, 409)
+        self.assertFalse(self.calls)
+        self.data["rate_version"] = offer["rate_version"]
+        self.assertEqual(self.post().status_code, 202)
+        first = self.read()
+        report, = first["reports"]
+        self.assertEqual(report["name"], "ImagineIF Credits")
+        self.assertEqual(report["answers"][0]["estimate"], 4)
+        self.assertEqual(self.calls[0][1]["model"], "qwen3:8b")
+        self.assertEqual(self.post(version=first["version"], parent=report["id"]).status_code, 202)
+        second = self.read()
+        self.assertEqual(len(second["reports"]), 2)
+        other = self.local_offer("Inference Credits", 100000)
+        self.assertEqual(len(self.f.check().json()["profiles"]), 2)
+        self.assertEqual(self.post(version=second["version"], parent=report["id"],
+                                   rate_version=other["rate_version"]).status_code, 409)
+        self.assertEqual(len(self.calls), 2)
+        self.assertEqual(self.client.get("/balances/data").json(), self.before)
+        self.f.exchange.assert_not_called()
+
+    def test_large_tender_and_changed_rate(self):
+        offer = self.local_offer(tender=100000)
+        self.f.balance["available"] = 90000
+        self.assertEqual(self.f.check().json()["profiles"][0]["ceiling"], 2048)
+        offer["output_per_million"] += 1
+        self.assertEqual(self.post(rate_version=offer["rate_version"]).status_code, 409)
+        self.assertFalse(self.calls)
+
+    def test_imagineif_output_only_rate_experiment(self):
+        import session_work
+        offer = self.local_offer()
+        offer.update(output_per_million=5000, max_charge_limit=21)
+        del offer["rate_version"]
+        offer["rate_version"] = qwen.digest(offer)
+        terms, = self.f.check().json()["profiles"]
+        self.assertEqual(terms["ceiling"], 21)
+        job = dict(terms=terms, payload=dict(model=session_link.LOCAL, max_tokens=4096))
+        for count, expected in [(1, 1), (200, 1), (201, 2), (4000, 20), (4096, 21)]:
+            response = dict(model=session_link.LOCAL, usage=dict(prompt_tokens=500, completion_tokens=count),
+                            choices=[dict(message=dict(role="assistant", content="OK"), finish_reason="stop")])
+            self.assertEqual(session_work.answer(response, job)["estimate"], expected)

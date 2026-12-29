@@ -10,6 +10,8 @@ window.assignments = (() => {
     ["openrouter://openai/gpt-4.1-nano", "GPT-4.1 Nano"],
     ["openrouter://qwen/qwen3-coder", "Qwen3 Coder"],
     [sonar, "Perplexity Sonar Pro"],
+    ["qwen3:8b", "Qwen3 8B · Boumster"],
+    ["gemini://gemini-3.1-flash-lite", "Gemini 3.1 Flash-Lite"],
     ["qwen2.5-coder:7b", "Qwen2.5 Coder 7B · Boumster"],
     ["gemma3:1b", "Gemma 3 1B"],
     ["openrouter://mistralai/mistral-small-3.2-24b-instruct", "Mistral Small 3.2"],
@@ -98,6 +100,18 @@ window.assignments = (() => {
       instruction:"Suggest three distinct ideas and a practical first step for each.",
       example:"How could a neighbourhood library attract more visitors?"}
   ];
+  function sessionWizards(rows) {
+    const options = presets(rows).map(p => p.wizard);
+    for (const row of rows) {
+      if (row.model === "qwen3:8b" && ["metered-boumster-qwen3-8b-coding",
+          "metered-boumster-qwen3-8b-secondary"].includes(row.route))
+        options.push({...wizards.find(w => w.id === "local"), model:row.model});
+      if (row.model === "gemini://gemini-3.1-flash-lite" && row.route === "metered-gemini-3-1-flash-lite")
+        options.push({id:"gemini", name:"Gemini Wizard", model:row.model,
+          instruction:"Give a complete, practical answer. For a web page, return one self-contained HTML file."});
+    }
+    return options;
+  }
   function presets(rows) {
     return wizards.flatMap(w => rows.filter(r => w.model === r.model && w.routes.includes(r.route))
       .map(row => ({row, wizard:w, value:["wizard",w.id,row.route,row.credit].join("/")})));
@@ -481,7 +495,7 @@ window.assignments = (() => {
   }
 
   function describe(job, b) {
-    const info = node("span", (job.finished_at ? timestamp(job.finished_at) + " · " : "") + modelName(job) + " · " + providerName(job) + " · " + b.name +
+    const info = node("span", (job.finished_at ? timestamp(job.finished_at) + " · " : "") + modelName(job) + " · " + providerName(job) + " · " + (job.mode === "session" ? "Clear402 session · " + (job.name || "Inference Credits") : b.name) +
       (job.mode === "session" ? "" : job.mode && job.phase === "pay" ? " · Charge unconfirmed" :
         " · " + job.charged + " of " + job.cap + (job.cap === 1 ? " credit spent" : " credits spent")));
     info.className = "meta";
@@ -680,7 +694,7 @@ window.assignments = (() => {
         details.append(node("summary", source ? "HTML source" : a.step));
         if (r.mode === "session") details.append(node("p", a.input_tokens + " input tokens · " +
           a.output_tokens + " output tokens" + (a.estimate == null ? "" : " · Estimated cost " +
-          number(a.estimate) + " Inference Credits")));
+          number(a.estimate) + " " + (r.name || "Inference Credits"))));
         else if (r.mode) details.append(node("p", (a.rates ? pricing(a.rates) : "1 credit per input or output token") +
           " · " + a.input_tokens + " input tokens" +
           (a.cached_tokens == null ? "" : " (including " + a.cached_tokens + " cached)") + " · " +
@@ -810,6 +824,6 @@ window.assignments = (() => {
   document.getElementById("funding").onchange = () => budget(true);
   document.getElementById("run").onclick = () => submitPaid("assign");
   return {render:show, choices, stop, loadMetered,
-    pricing, sessionWizards: rows => presets(rows).map(p => p.wizard),
-    matchingWizards: rows => presets(rows).map(p => p.wizard.name)};
+    pricing, sessionWizards,
+    matchingWizards: rows => sessionWizards(rows).map(w => w.name)};
 })();

@@ -837,8 +837,8 @@ test("session-only Web App runs once after approval, refreshes shared balance an
       if(url==="/balances/session")return {ok:true,json:()=>({
         available:work.version ? 22 : 30,reserved:0,state:"active",
         models:[{model,route:"metered-openrouter-qwen3-coder"}],
-        terms:{rate_version:"rate",pricing:"metered-v2",input_per_million:0,output_per_million:1000000,
-               ceiling:10000,tender:100000}})};
+        profiles:[{model,route:"metered-openrouter-qwen3-coder",name:"Inference Credits",rate_version:"rate",pricing:"metered-v2",input_per_million:0,output_per_million:1000000,
+               ceiling:10000,tender:100000}]})};
       assert.equal(url,"/balances/session/work");
       if(!options.body)return {ok:true,json:()=>work};
       const data=JSON.parse(options.body);
@@ -866,4 +866,27 @@ test("session-only Web App runs once after approval, refreshes shared balance an
   assert.match(el("sessionAmounts").textContent,/22 available/);
   assert.equal(el("reports").children[0].dataset.id,"session/done");
   assert.equal(context.balances.length,0);
+});
+
+test("ImagineIF session offers only Local Wizard and shows its own rate", async () => {
+  const elements = {};
+  const el = id => elements[id] ??= {value:"",children:[],append(n){this.children.push(n)},
+    replaceChildren(...items){this.children=items}};
+  const model = "qwen3:8b", route = "metered-boumster-qwen3-8b-secondary";
+  const name = "ImagineIF Credits";
+  const context = vm.createContext({window:{addEventListener(){}}, document:{getElementById:el},
+    node:(_,text)=>text, csrf:"csrf", el, AbortController, clearTimeout,
+    Option:function(label,value){this.label=label;this.value=value},
+    fetch:async path => ({ok:true,json:()=>path.endsWith("/work") ? {reports:[],version:0} :
+      {available:100,reserved:0,state:"active",name,models:[{model,route}],
+        profiles:[{model,route,name,pricing:"metered-v2",input_per_million:0,
+          output_per_million:5000,ceiling:21,tender:1000}]}})});
+  for (const file of ["assignments.js","session_link.js"])
+    vm.runInContext(require("node:fs").readFileSync(__dirname+"/"+file,"utf8"),context);
+  el("sessionKey").value = "sk-"+"c".repeat(64);
+  await el("sessionConnect").onclick();
+  assert.equal(el("sessionCredit").textContent,name);
+  assert.deepEqual(el("sessionWizard").children.map(w=>w.label),["Local Wizard"]);
+  assert.match(el("sessionTerms").textContent,/1 credit per 200 output tokens/);
+  assert.match(el("sessionTerms").textContent,/21 ImagineIF Credits/);
 });

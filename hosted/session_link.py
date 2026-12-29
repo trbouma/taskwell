@@ -6,6 +6,8 @@ import secrets
 
 import httpx
 import qwen
+import metered
+from credits import CREDITS, identity
 from fastapi import HTTPException, Request
 from starlette.concurrency import run_in_threadpool
 
@@ -29,34 +31,64 @@ async def read(client, path):
         return json.loads(body)
 
 
-def catalogue(data):
+PINNED = {identity(c): c for c in CREDITS.values()}
+LOCAL = "qwen3:8b"
+GEMINI = "gemini://gemini-3.1-flash-lite"
+PROFILES = {
+    "metered-boumster-qwen3-8b-coding": (LOCAL, "ollama", 4096),
+    "metered-boumster-qwen3-8b-secondary": (LOCAL, "ollama", 4096),
+    "metered-gemini-3-1-flash-lite": (GEMINI, "gemini", 8192),
+}
+
+
+def catalogue(data, credit):
     if data["object"] != "list" or not isinstance(data["data"], list):
         raise ValueError
-    models = []
+    models, profiles, seen = [], [], set()
     for row in data["data"]:
         if row.get("session", {}).get("delivery") != "after_settlement":
             continue
         offer, = row["clear402"]
+        asset = (offer["mint"], offer["unit"], offer["keyset"])
+        if asset not in PINNED:
+            raise ValueError
+        if asset != identity(credit):
+            continue
         model, route = row["id"], offer["route_id"]
         if (not re.fullmatch(r"[a-zA-Z0-9:/_.-]{1,160}", model)
                 or not re.fullmatch(r"[a-zA-Z0-9_.-]{1,100}", route)
-                or offer["model"] != model or not IDENTITY.items() <= offer.items()
+                or offer["model"] != model or model in seen
                 or offer["pricing"] not in ("metered-v1", "metered-v2")):
             raise ValueError
+        seen.add(model)
         models.append(dict(model=model, route=route))
-    return models
+        terms = profile(offer, credit)
+        if terms:
+            profiles.append(terms)
+    return models, profiles
 
 
-def profile(offer):
-    if offer.get("model") != qwen.MODEL or offer.get("route_id") != qwen.ROUTE:
-        return None
+def profile(offer, credit):
+    route = offer["route_id"]
     try:
-        version = qwen.check_rates(offer)
-        cap = offer.get("max_charge_limit", offer["max_tender"])
-        if cap > qwen.CALL_LIMIT or offer["output_limit"] > 16384:
-            return None
+        if route == qwen.ROUTE:
+            version = qwen.check_rates(offer)
+            cap = offer.get("max_charge_limit", offer["max_tender"])
+            if cap > qwen.CALL_LIMIT or offer["output_limit"] > 16384:
+                return None
+        else:
+            model, provider, limit = PROFILES[route]
+            row = metered.describe("Coding", offer, {identity(credit): credit.name}, session=True)
+            if (row["model"] != model or row["provider"] != provider
+                    or not 1 <= row["output_limit"] <= limit
+                    or row["max_charge_limit"] > qwen.CALL_LIMIT
+                    or metered.positive(offer["prompt_overhead"]) != 256):
+                return None
+            version, cap = row["rate_version"], row["max_charge_limit"]
         return dict(rate_version=version, ceiling=cap, tender=offer["max_tender"],
-                    output=offer["output_limit"], **qwen.rate_fields(offer))
+                    model=offer["model"], provider=offer["provider"], route=route,
+                    credit=credit.id, name=credit.name, output=offer["output_limit"],
+                    **qwen.rate_fields(offer))
     except (ValueError, TypeError, KeyError, AttributeError):
         return None
 
@@ -67,8 +99,7 @@ async def inspect(key):
         follow_redirects=False, trust_env=False, timeout=5,
     ) as client:
         balance = await read(client, "/v1/session/balance")
-        if (balance["mint"], balance["unit"], balance["keyset_id"]) != (MINT, UNIT, KEYSET):
-            raise ValueError
+        credit = PINNED[balance["mint"], balance["unit"], balance["keyset_id"]]
         if balance["state"] not in ("active", "depleted"):
             raise HTTPException(409, "Session not ready")
         available, reserved = balance["available"], balance["reserved"]
@@ -77,13 +108,12 @@ async def inspect(key):
             raise ValueError
         # Only return public fields. Never proxy arbitrary gateway responses.
         data = await read(client, "/v1/models")
-        models = catalogue(data)
-        offers = [row for row in data["data"] if row.get("id") == qwen.MODEL]
-        terms = None
-        if len(offers) == 1 and offers[0].get("session", {}).get("delivery") == "after_settlement":
-            terms = profile(offers[0]["clear402"][0])
+        models, profiles = catalogue(data, credit)
+        # Older open tabs understand only the original Qwen3 Coder terms.
+        terms = next((p for p in profiles if p["route"] == qwen.ROUTE), None)
         return dict(state=balance["state"], available=available, reserved=reserved,
-                    mint=MINT, unit=UNIT, models=models, terms=terms)
+                    mint=credit.mint, unit=credit.unit, name=credit.name,
+                    models=models, profiles=profiles, terms=terms)
 
 
 async def authorize(request, session, site=None, content=None):

@@ -26,7 +26,7 @@ def answer(body, job):
     choice, = body["choices"]
     message = choice["message"]
     text = message["content"]
-    if (body["model"] != qwen.MODEL or choice["finish_reason"] != "stop"
+    if (body["model"] != job["payload"]["model"] or choice["finish_reason"] != "stop"
             or message["role"] != "assistant" or message.get("tool_calls")
             or not isinstance(text, str) or not text.strip() or len(text.encode()) > 262144):
         raise ValueError
@@ -118,7 +118,8 @@ class History:
         job = state.get("job")
         return dict(version=state["version"], reports=state.get("reports", []),
                     failure=state.get("failure"), running=running,
-                    job=dict(id=job["id"], title=job["title"], ceiling=job["terms"]["ceiling"])
+                    job=dict(id=job["id"], title=job["title"], ceiling=job["terms"]["ceiling"],
+                             name=job["terms"].get("name", qwen.CREDIT.name))
                     if job else None)
 
     def worker(self, lock, state, key):
@@ -128,7 +129,9 @@ class History:
             if result:
                 report = {k: job[k] for k in ("id", "title", "parent", "root") if k in job}
                 save_report(state, dict(report, status="complete", mode="session",
-                    model=qwen.MODEL, provider="openrouter", answers=[result]))
+                    model=job["payload"]["model"], provider=job["terms"].get("provider", "openrouter"),
+                    credit=job["terms"].get("credit", qwen.CREDIT.id),
+                    name=job["terms"].get("name", qwen.CREDIT.name), answers=[result]))
             state.pop("job")
             state["failure"] = failure
             self.save(state)
@@ -172,10 +175,13 @@ class History:
                 link = {}
                 messages = [{"role": "user", "content": title}]
                 if "parent" in data:
-                    link, messages = qwen.revision(state, data, qwen.MODEL)
+                    link, messages = qwen.revision(state, data, terms["model"], provider=terms["provider"])
+                    parent = next(r for r in state["reports"] if r["id"] == data["parent"])
+                    if parent.get("credit", qwen.CREDIT.id) != terms["credit"]:
+                        raise Conflict
                 state["job"] = dict(link, id=secrets.token_hex(16), retry=secrets.token_hex(32),
                     title=title, binding=binding, terms=terms,
-                    payload=dict(model=qwen.MODEL, messages=messages, stream=False, max_tokens=terms["output"]))
+                    payload=dict(model=terms["model"], messages=messages, stream=False, max_tokens=terms["output"]))
             if not SLOTS.acquire(blocking=False):
                 raise HTTPException(429)
             try:
@@ -228,8 +234,8 @@ def install(app, site, session, vault):
         terms = None
         if op == "start":
             snapshot = await session_link.checked(key)
-            terms = snapshot.get("terms")
-            if (not terms or terms["rate_version"] != data["rate_version"]
+            terms = next((p for p in snapshot["profiles"] if p["rate_version"] == data["rate_version"]), None)
+            if (not terms
                     or not 0 < snapshot["available"] <= terms["tender"] or snapshot["reserved"]):
                 raise HTTPException(409, "Check session availability and rates")
         if await run_in_threadpool(session, request) != user:

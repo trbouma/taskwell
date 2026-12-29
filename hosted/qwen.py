@@ -155,13 +155,14 @@ def validate(data):
         raise ValueError
 
 
-def revision(state, data, model):
+def revision(state, data, model, *, provider=None):
     # Resolve only inside this owner's locked credit balance. Never accept
     # client-supplied history, prices from the old purchase or recovery data.
     reports = {r["id"]: r for r in state.get("reports", [])}
+    provider = provider or ("ollama" if model == LOCAL_MODEL else "openrouter")
     parent = reports.get(data["parent"])
     if (state.get("deposit") or not parent or parent["status"] != "complete" or not parent.get("mode")
-            or parent["model"] != model or parent["provider"] != ("ollama" if model == LOCAL_MODEL else "openrouter")
+            or parent["model"] != model or parent["provider"] != provider
             or len(parent["answers"]) != 1 or parent["answers"][0]["step"] != "Final"):
         raise Conflict
     root = parent.get("root", parent["id"])

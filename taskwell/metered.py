@@ -53,7 +53,7 @@ def charge(fields, inputs, outputs, cached):
     return (weighted + SCALE - 1) // SCALE
 
 
-def describe(operation, offer, names):
+def describe(operation, offer, names, *, session=False):
     if not isinstance(offer, dict):
         raise ValueError
     fields = offer.copy()
@@ -83,6 +83,10 @@ def describe(operation, offer, names):
                f"{incoming:,} uncached input / {cached:,} cached input")
     tender = positive(fields["max_tender"])
     cap = positive(fields.get("max_charge_limit", tender))
+    # A session model's output ceiling may exceed this credit's tender.
+    # Keep the complete offer intact for rate_version verification above.
+    if session:
+        cap = min(cap, tender)
     if cap > tender:
         raise ValueError
     sample = charge(fields, 1000, 250, 0)

@@ -8,6 +8,22 @@
   const history = {id:"session", name:"Clear402 session", reports:[]};
   let view, rates, profiles = [], saving = false, timer, generation = 0;
 
+  function describe(terms) {
+    const price = terms.input_per_million === 0 && terms.output_per_million < 1000000 &&
+      1000000 % terms.output_per_million === 0
+      ? "Free input · 1 credit per " + (1000000 / terms.output_per_million).toLocaleString() +
+        " output tokens, rounded up per answer" : window.assignments.pricing(terms);
+    return terms.model + " · " + price +
+      ". Up to " + terms.ceiling.toLocaleString() + " " + terms.name +
+      " per request, limited by the shared balance when processed.";
+  }
+  const picker = el("sessionWizard");
+  picker.onchange = () => {
+    rates = profiles.find(w => w.id === picker.value)?.terms;
+    el("sessionTerms").textContent = rates ? describe(rates) : "";
+    controls();
+  };
+
   function controls() {
     const locked = saving || !view || view.running || !!view.job || !!pending;
     el("sessionResume").hidden = !view?.job || view.running || !connected;
@@ -81,27 +97,37 @@
 
   async function start(title, parent, feedback) {
     if (saving || pending || !view || view.running || view.job || !connected || !rates) {
-      feedback.textContent = "Connect a funded session with Qwen3 Coder and finish any pending session work.";
+      feedback.textContent = "Connect a funded session with a compatible model and finish any pending session work.";
       return false;
     }
     if (!title || [...title].length > 2000 || /cashu[ab]|(?:sk|rk)-[a-f0-9]{64}/i.test(title)) {
       feedback.textContent = "Enter up to 2,000 characters without any keys.";
       return false;
     }
-    if (!parent) {
+    let terms = rates;
+    if (parent) {
+      const prior = history.reports.find(r => r.id === parent);
+      terms = profiles.find(w => w.model === prior?.model &&
+        w.terms.name === (prior.name || "Inference Credits"))?.terms;
+      if (!terms) {
+        feedback.textContent = "Reconnect a session with the original credit and model to continue.";
+        return false;
+      }
+    } else {
       const wizard = profiles.find(w => w.id === el("sessionWizard").value);
       if (!wizard) return false;
+      terms = wizard.terms;
       title += " " + wizard.instruction;
     }
-    if (!confirm(title + "\n\n" + el("sessionTerms").textContent +
+    if (!confirm(title + "\n\n" + describe(terms) +
         "\nSpend from this shared Clear402 session?")) return false;
-    return send({op:"start", key:connected, rate_version:rates.rate_version, title, parent}, feedback);
+    return send({op:"start", key:connected, rate_version:terms.rate_version, title, parent}, feedback);
   }
 
   window.sessionWork = {history, start, remove:(id, feedback) => send({op:"delete", id}, feedback)};
   el("sessionResume").onclick = () => {
     if (connected && view?.job && confirm("Resume the original session request? This can complete the purchase for up to " +
-        view.job.ceiling.toLocaleString() + " Inference Credits."))
+        view.job.ceiling.toLocaleString() + " " + view.job.name + "."))
       return send({op:"resume", key:connected, id:view.job.id}, progress);
   };
   el("sessionRun").onclick = async () => {
@@ -119,8 +145,9 @@
     field.disabled = el("sessionConnect").disabled = el("sessionRefresh").disabled = false;
     el("sessionEntry").hidden = false;
     el("sessionDetails").hidden = el("sessionActions").hidden = true;
-    el("sessionAmounts").textContent = el("sessionIdentity").textContent = "";
+    el("sessionCredit").textContent = el("sessionAmounts").textContent = el("sessionIdentity").textContent = "";
     el("sessionModels").replaceChildren();
+    profiles = [];
     rates = null;
     controls();
   }
@@ -136,6 +163,7 @@
     const controller = pending = new AbortController();
     field.disabled = el("sessionConnect").disabled = el("sessionRefresh").disabled = true;
     el("sessionDetails").hidden = true;
+    profiles = [];
     rates = null;
     controls();
     status.textContent = "Checking balance and models…";
@@ -157,6 +185,7 @@
       connected = key;
       el("sessionEntry").hidden = true;
       el("sessionDetails").hidden = el("sessionActions").hidden = false;
+      el("sessionCredit").textContent = result.name;
       el("sessionAmounts").textContent = result.available.toLocaleString() + " available · " +
         result.reserved.toLocaleString() + " reserved";
       el("sessionIdentity").textContent = result.unit + " · " + result.mint;
@@ -167,16 +196,16 @@
         models.append(node("li", row.model + " · " + (names.join(", ") || "No matching wizard")));
       }
       if (!result.models.length) models.append(node("li", "No session models available right now."));
-      const terms = result.terms;
-      if (terms && result.available > 0 && result.available <= terms.tender && !result.reserved) {
-        rates = terms;
-        profiles = window.assignments.sessionWizards(result.models.filter(r => r.route === "metered-openrouter-qwen3-coder"));
-        const picker = el("sessionWizard"), prior = picker.value;
-        picker.replaceChildren(...profiles.map(w => new Option(w.name, w.id)));
-        if (profiles.some(w => w.id === prior)) picker.value = prior;
-        el("sessionTerms").textContent = "Qwen3 Coder · " + window.assignments.pricing(terms) +
-          ". Up to " + terms.ceiling.toLocaleString() + " Inference Credits per request, limited by the shared balance when processed.";
+      for (const terms of result.profiles || []) {
+        if (!result.available || result.available > terms.tender || result.reserved) continue;
+        const matches = result.models.filter(r => r.route === terms.route && r.model === terms.model);
+        for (const wizard of window.assignments.sessionWizards(matches))
+          profiles.push({...wizard, terms});
       }
+      const prior = picker.value;
+      picker.replaceChildren(...profiles.map(w => new Option(w.name, w.id)));
+      picker.value = profiles.find(w => w.id === prior)?.id || profiles[0]?.id || "";
+      picker.onchange();
       status.textContent = "Connected · " + result.state + " · checked " + new Date().toLocaleTimeString() +
         (rates ? "" : " · No funded session wizard available.");
     } catch {
