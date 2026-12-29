@@ -5,6 +5,7 @@ import re
 import secrets
 
 import httpx
+import qwen
 from fastapi import HTTPException, Request
 from starlette.concurrency import run_in_threadpool
 
@@ -46,6 +47,20 @@ def catalogue(data):
     return models
 
 
+def profile(offer):
+    if offer.get("model") != qwen.MODEL or offer.get("route_id") != qwen.ROUTE:
+        return None
+    try:
+        version = qwen.check_rates(offer)
+        cap = offer.get("max_charge_limit", offer["max_tender"])
+        if cap > qwen.CALL_LIMIT or offer["output_limit"] > 16384:
+            return None
+        return dict(rate_version=version, ceiling=cap, tender=offer["max_tender"],
+                    output=offer["output_limit"], **qwen.rate_fields(offer))
+    except (ValueError, TypeError, KeyError, AttributeError):
+        return None
+
+
 async def inspect(key):
     async with httpx.AsyncClient(
         base_url=GATEWAY, headers={"Authorization": "Bearer " + key},
@@ -61,34 +76,53 @@ async def inspect(key):
                 or (available and reserved) or (balance["state"] == "depleted" and (available or reserved))):
             raise ValueError
         # Only return public fields. Never proxy arbitrary gateway responses.
-        models = catalogue(await read(client, "/v1/models"))
+        data = await read(client, "/v1/models")
+        models = catalogue(data)
+        offers = [row for row in data["data"] if row.get("id") == qwen.MODEL]
+        terms = None
+        if len(offers) == 1 and offers[0].get("session", {}).get("delivery") == "after_settlement":
+            terms = profile(offers[0]["clear402"][0])
         return dict(state=balance["state"], available=available, reserved=reserved,
-                    mint=MINT, unit=UNIT, models=models)
+                    mint=MINT, unit=UNIT, models=models, terms=terms)
+
+
+async def authorize(request, session, site=None, content=None):
+    user = await run_in_threadpool(session, request)
+    if not user:
+        raise HTTPException(401, "Sign in required")
+    if site and (request.headers.get("origin") != site or request.url.query
+                 or request.headers.get("content-type") != content
+                 or not secrets.compare_digest(request.headers.get("x-taskwell-csrf", "").encode(),
+                                               user["csrf"].encode())):
+        raise HTTPException(403)
+    return user
+
+
+async def body(request, limit):
+    value = bytearray()
+    async for part in request.stream():
+        if len(value) + len(part) > limit:
+            raise HTTPException(400)
+        value.extend(part)
+    return value
+
+
+async def checked(key):
+    try:
+        return await asyncio.wait_for(inspect(key), timeout=12)
+    except (httpx.HTTPError, TimeoutError, ValueError, KeyError, TypeError,
+            AttributeError, RecursionError):
+        raise HTTPException(503, "Session inspection unavailable") from None
 
 
 def install(app, site, session):
     @app.post("/balances/session")
     async def check(request: Request):
-        user = await run_in_threadpool(session, request)
-        if not user:
-            raise HTTPException(401, "Sign in required")
-        if (request.headers.get("origin") != site or request.url.query
-                or request.headers.get("content-type") != "text/plain"
-                or not secrets.compare_digest(request.headers.get("x-taskwell-csrf", "").encode(),
-                                              user["csrf"].encode())):
-            raise HTTPException(403)
-        key = bytearray()
-        async for part in request.stream():
-            if len(key) + len(part) > 67:
-                raise HTTPException(400)
-            key.extend(part)
+        user = await authorize(request, session, site, "text/plain")
+        key = await body(request, 67)
         if not SPEND.fullmatch(key):
             raise HTTPException(400)
-        try:
-            result = await asyncio.wait_for(inspect(key.decode("ascii")), timeout=12)
-        except (httpx.HTTPError, TimeoutError, ValueError, KeyError, TypeError,
-                AttributeError, RecursionError):
-            raise HTTPException(503, "Session inspection unavailable") from None
+        result = await checked(key.decode("ascii"))
         if await run_in_threadpool(session, request) != user:
             raise HTTPException(401, "Sign in required")
         return result

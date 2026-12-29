@@ -143,7 +143,9 @@ def install(app, site, session):
         template = template.split("<!--session-start-->")[0] + template.split("<!--session-end-->")[1]
     if metered:
         from session_link import install as install_session_link
+        import session_work
         install_session_link(app, site, session)
+        session_work.install(app, site, session, vault)
         template = template.replace("<!--session-script-->", '<script defer src="/session-link.js"></script>')
 
         @app.get("/session-link.js")
@@ -228,11 +230,16 @@ def install(app, site, session):
             user = access(request)
             if not user:
                 raise HTTPException(401)
-            if credit not in CREDITS or kind not in ("formatted", "pdf"):
+            if kind not in ("formatted", "pdf"):
                 raise HTTPException(404)
-            owner = (user["iss"], user["sub"])
-            with closing(vault.connect()) as db:
-                _, state = vault.read(db, owner, CREDITS[credit])
+            if credit == "session" and metered and not is_guest(request):
+                state = session_work.History(vault, user).read()
+            elif credit in CREDITS:
+                owner = (user["iss"], user["sub"])
+                with closing(vault.connect()) as db:
+                    _, state = vault.read(db, owner, CREDITS[credit])
+            else:
+                raise HTTPException(404)
             report = next((r for r in state.get("reports", [])
                            if r["id"] == report_id and r["status"] == "complete"), None)
             if not report:

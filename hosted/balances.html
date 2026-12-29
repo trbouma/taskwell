@@ -152,15 +152,15 @@
   </section>
   <!--session-start-->
   <section id="clearSession">
-    <small>Clear402 · Read only</small>
+    <small>Clear402 · Shared prepaid balance</small>
     <h2>Session API Key</h2>
-    <p>Check a prepaid session you already use in Goose or another app. New Taskwells still use your Taskwell credits.</p>
+    <p>Use the same prepaid session as Goose. Only work you confirm here uses this session. New Taskwell above still uses your Taskwell credits.</p>
     <div id="sessionEntry">
       <label>Session API Key
         <input id="sessionKey" type="password" autocomplete="off" autocapitalize="none" spellcheck="false"
                placeholder="sk-…" aria-describedby="sessionHint">
       </label>
-      <p class="note" id="sessionHint">This key can spend credits. Taskwell sends it to compute.safebox.dev for inspection and keeps it in this tab until you disconnect or reload. Keep your Recovery Key private.</p>
+      <p class="note" id="sessionHint">This key can spend credits. Taskwell sends it to compute.safebox.dev to check the balance and run approved work. Disconnecting or reloading clears the key from this tab. Submitted work can finish in the background. Keep your Recovery Key private.</p>
       <button type="button" id="sessionConnect">Connect session</button>
     </div>
     <p id="sessionStatus" role="status"></p>
@@ -170,6 +170,16 @@
       <details><summary>Credit identity</summary><p id="sessionIdentity"></p></details>
       <h3>Session models</h3>
       <ul id="sessionModels"></ul>
+    </div>
+    <p id="sessionProgress" role="status"></p>
+    <button type="button" id="sessionResume" hidden>Resume saved session request</button>
+    <div id="sessionForm" hidden>
+      <label>Choose a session wizard<select id="sessionWizard"></select></label>
+      <label>What would you like done?
+        <textarea id="sessionTask" rows="5" autocomplete="off"></textarea>
+      </label>
+      <p id="sessionTerms"></p>
+      <button type="button" id="sessionRun">Do a Taskwell with this session</button>
     </div>
     <div id="sessionActions" hidden>
       <button type="button" id="sessionRefresh">Refresh session</button>

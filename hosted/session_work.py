@@ -1,0 +1,241 @@
+"""Clear402 session purchases, isolated from bearer-token journals and balances."""
+import fcntl
+import json
+import re
+import secrets
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+from threading import BoundedSemaphore
+
+import httpx
+from fastapi import HTTPException, Request
+from starlette.concurrency import run_in_threadpool
+
+import metered
+import qwen
+import session_link
+from change_refresh import GATEWAY
+from vault import Conflict, save_report
+
+POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="session-work")
+SLOTS = BoundedSemaphore(4)
+SECRET = re.compile(r"cashu[ab]|(?:sk|rk)-[a-f0-9]{64}", re.I)
+
+
+def answer(body, job):
+    choice, = body["choices"]
+    message = choice["message"]
+    text = message["content"]
+    if (body["model"] != qwen.MODEL or choice["finish_reason"] != "stop"
+            or message["role"] != "assistant" or message.get("tool_calls")
+            or not isinstance(text, str) or not text.strip() or len(text.encode()) > 262144):
+        raise ValueError
+    usage = body["usage"]
+    inputs, outputs = usage["prompt_tokens"], usage["completion_tokens"]
+    if (type(inputs) is not int or type(outputs) is not int or not 0 <= inputs < 2**53
+            or not 1 <= outputs <= job["payload"]["max_tokens"]):
+        raise ValueError
+    rates = job["terms"]
+    cached = usage.get("prompt_tokens_details", {}).get("cached_tokens")
+    # Session replies contain usage, not a settlement receipt. Never debit the
+    # account or infer a charge from two snapshots of a shared session.
+    estimate = None
+    if rates["pricing"] == "metered-v1" or rates["input_per_million"] == rates.get("cached_input_per_million"):
+        cached = 0
+    if type(cached) is int and 0 <= cached <= inputs:
+        estimate = metered.charge(dict(rates, denominator=1000000, rounding="ceil_total",
+            usage_fields=["prompt_tokens", "completion_tokens"] +
+            (["prompt_tokens_details.cached_tokens"] if rates["pricing"] == "metered-v2" else [])),
+            inputs, outputs, cached)
+    return dict(step="Final", answer=text, input_tokens=inputs, output_tokens=outputs, estimate=estimate)
+
+
+def purchase(key, job):
+    headers = {"Authorization": "Bearer " + key, "Idempotency-Key": job["retry"]}
+    with httpx.Client(base_url=GATEWAY, trust_env=False, follow_redirects=False,
+                      timeout=httpx.Timeout(540, connect=6)) as client:
+        with client.stream("POST", "/v1/chat/completions", headers=headers, json=job["payload"]) as r:
+            raw = bytearray()
+            for part in r.iter_bytes():
+                raw.extend(part)
+                if len(raw) > 524288:
+                    raise ValueError
+            result = json.loads(raw)
+            if r.status_code == 200:
+                return answer(result, job), None
+            code = result["error"]["code"]
+            if (r.status_code, code) in {
+                (409, "purchase_not_charged"), (409, "purchase_cancelled"),
+                (502, "coding_output_limit"), (502, "provider_unavailable"),
+                (502, "coding_invalid_response"), (504, "coding_timeout"),
+            }:
+                return None, code
+            # A rejection on replay does not necessarily resolve the first attempt.
+            if not job.get("replaying") and (r.status_code, code) in {
+                (402, "insufficient_credits"), (400, "invalid_messages"),
+                (409, "purchase_pending"), (409, "topup_pending"),
+                (409, "tender_limit_exceeded"), (503, "provider_unavailable"),
+                (401, "invalid_api_key"), (409, "purchase_busy"),
+                (429, "session_queue_full"), (429, "session_queue_timeout"),
+            }:
+                return None, code
+            raise ValueError
+
+
+class History:
+    def __init__(self, vault, user):
+        self.vault = vault
+        self.index = vault.tag("session-work-v1", user["iss"], user["sub"])
+        self.path = vault.path.with_name(self.index.hex() + ".lock")
+
+    def lock(self):
+        handle = self.path.open("a")
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            handle.close()
+            raise HTTPException(409, "Session work busy") from None
+        return handle
+
+    def read(self):
+        with closing(self.vault.connect()) as db:
+            return self.vault.read_key(db, self.index)
+
+    def save(self, state):
+        with closing(self.vault.connect()) as db, db:
+            db.execute("PRAGMA secure_delete=ON")
+            db.execute("BEGIN IMMEDIATE")
+            self.vault.write(db, self.index, state)
+
+    def public(self):
+        try:
+            with self.lock():
+                state = self.read()
+            running = False
+        except HTTPException:
+            state = self.read()
+            running = True
+        job = state.get("job")
+        return dict(version=state["version"], reports=state.get("reports", []),
+                    failure=state.get("failure"), running=running,
+                    job=dict(id=job["id"], title=job["title"], ceiling=job["terms"]["ceiling"])
+                    if job else None)
+
+    def worker(self, lock, state, key):
+        try:
+            job = state["job"]
+            result, failure = purchase(key, job)
+            if result:
+                report = {k: job[k] for k in ("id", "title", "parent", "root") if k in job}
+                save_report(state, dict(report, status="complete", mode="session",
+                    model=qwen.MODEL, provider="openrouter", answers=[result]))
+            state.pop("job")
+            state["failure"] = failure
+            self.save(state)
+        except Exception:
+            # The encrypted checkpoint survives ambiguous responses and write errors.
+            # Never log provider payloads, headers or the credential.
+            pass
+        finally:
+            lock.close()
+            SLOTS.release()
+
+    def submit(self, data, key, terms):
+        lock = self.lock()
+        try:
+            state = self.read()
+            if type(data["version"]) is not int or data["version"] != state["version"]:
+                raise HTTPException(409, "Refresh session work")
+            job = state.get("job")
+            if data["op"] == "delete":
+                if job:
+                    raise HTTPException(409)
+                records = state.get("reports", [])
+                record = next((r for r in records if r["id"] == data["id"]), None)
+                if not record:
+                    raise HTTPException(404)
+                records.remove(record)
+                self.save(state)
+                return
+            binding = self.vault.tag("session-spend", key).hex()
+            if data["op"] == "resume":
+                if not job or job["id"] != data["id"] or job["binding"] != binding:
+                    raise HTTPException(409, "Reconnect the original session")
+                job["replaying"] = True
+            else:
+                if job:
+                    raise HTTPException(409)
+                title = data["title"]
+                if (not isinstance(title, str) or not title.strip() or not title.isprintable()
+                        or SECRET.search(title) or len(title) > (2000 if "parent" in data else 2160)):
+                    raise HTTPException(400)
+                link = {}
+                messages = [{"role": "user", "content": title}]
+                if "parent" in data:
+                    link, messages = qwen.revision(state, data, qwen.MODEL)
+                state["job"] = dict(link, id=secrets.token_hex(16), retry=secrets.token_hex(32),
+                    title=title, binding=binding, terms=terms,
+                    payload=dict(model=qwen.MODEL, messages=messages, stream=False, max_tokens=terms["output"]))
+            if not SLOTS.acquire(blocking=False):
+                raise HTTPException(429)
+            try:
+                state.pop("failure", None)
+                self.save(state)
+                POOL.submit(self.worker, lock, state, key)
+                lock = None
+            except Exception:
+                SLOTS.release()
+                raise
+        finally:
+            if lock:
+                lock.close()
+
+
+def install(app, site, session, vault):
+    @app.get("/balances/session/work")
+    async def history(request: Request):
+        user = await session_link.authorize(request, session)
+        result = await run_in_threadpool(History(vault, user).public)
+        if await run_in_threadpool(session, request) != user:
+            raise HTTPException(401)
+        return result
+
+    @app.post("/balances/session/work", status_code=202)
+    async def work(request: Request):
+        user = await session_link.authorize(request, session, site, "application/json")
+        from balances import unique
+        try:
+            data = json.loads((await session_link.body(request, 16384)).decode(), object_pairs_hook=unique)
+            op = data["op"]
+            fields = {"op", "version"}
+            if op == "start":
+                fields.update(("title", "rate_version", "key"))
+                if "parent" in data:
+                    fields.add("parent")
+            elif op in ("resume", "delete"):
+                fields.add("id")
+                if op == "resume":
+                    fields.add("key")
+            else:
+                raise ValueError
+            if set(data) != fields:
+                raise ValueError
+            key = data.pop("key", "")
+            if op != "delete" and not session_link.SPEND.fullmatch(key.encode()):
+                raise ValueError
+        except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
+            raise HTTPException(400) from None
+        terms = None
+        if op == "start":
+            snapshot = await session_link.checked(key)
+            terms = snapshot.get("terms")
+            if (not terms or terms["rate_version"] != data["rate_version"]
+                    or not 0 < snapshot["available"] <= terms["tender"] or snapshot["reserved"]):
+                raise HTTPException(409, "Check session availability and rates")
+        if await run_in_threadpool(session, request) != user:
+            raise HTTPException(401)
+        try:
+            await run_in_threadpool(History(vault, user).submit, data, key, terms)
+        except (Conflict, qwen.RevisionTooLong, TypeError):
+            raise HTTPException(409) from None
+        return {"accepted": True}

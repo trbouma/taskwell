@@ -792,8 +792,9 @@ test("session inspection matches wizards independently and forgets late replies"
     replaceChildren(){this.children=[]}};
   let reply;
   const context = vm.createContext({window:{addEventListener(){}}, document:{getElementById:el},
-    node:(_,text)=>text, csrf:"csrf", el, AbortController,
+    node:(_,text)=>text, csrf:"csrf", el, AbortController, clearTimeout,
     fetch:async (path, options) => {
+      if (path === "/balances/session/work") return {ok:true,json:()=>({reports:[],version:0})};
       calls.push([path,options.body]);
       return {ok:true,json:()=>reply};
     }});
@@ -819,4 +820,50 @@ test("session inspection matches wizards independently and forgets late replies"
   assert.equal(el("sessionAmounts").textContent,"");
   await el("sessionRefresh").onclick();
   assert.deepEqual(calls,Array(2).fill(["/balances/session",key]));
+});
+
+test("session-only Web App runs once after approval, refreshes shared balance and renders history",async()=>{
+  const elements={}, calls=[];
+  const node=(tag,text)=>({tag,text,value:"",dataset:{},children:[],focus(){},scrollIntoView(){},
+    setAttribute(){},prepend(){},append(...items){this.children.push(...items)},replaceChildren(...items){this.children=items}});
+  const el=id=>elements[id]??=node("div","");
+  const model="openrouter://qwen/qwen3-coder", key="sk-"+"a".repeat(64);
+  let approved=false, work={reports:[],version:0};
+  const context=vm.createContext({window:{addEventListener(){}},clearTimeout,AbortController,
+    Option:function(name,value){this.value=value}, balances:[], el,node,csrf:"csrf",busy:false,
+    document:{body:{dataset:{}},getElementById:el,createElement:node},
+    confirm:text=>approved && text.includes("shared Clear402 session") && !text.includes(key),
+    async fetch(url,options){
+      if(url==="/balances/session")return {ok:true,json:()=>({
+        available:work.version ? 22 : 30,reserved:0,state:"active",
+        models:[{model,route:"metered-openrouter-qwen3-coder"}],
+        terms:{rate_version:"rate",pricing:"metered-v2",input_per_million:0,output_per_million:1000000,
+               ceiling:10000,tender:100000}})};
+      assert.equal(url,"/balances/session/work");
+      if(!options.body)return {ok:true,json:()=>work};
+      const data=JSON.parse(options.body);
+      calls.push(data);
+      work={version:2,reports:[{id:"done",model,provider:"openrouter",title:data.title,
+        mode:"session",status:"complete",answers:[{step:"Final",answer:"Done",input_tokens:12,output_tokens:8,estimate:8}]}]};
+      return {status:202};
+    }});
+  for(const file of ["assignments.js","session_link.js"])
+    vm.runInContext(require("node:fs").readFileSync(__dirname+"/"+file,"utf8"),context);
+  await tick();
+  el("sessionKey").value=key;
+  await el("sessionConnect").onclick();
+  assert.equal(el("sessionRun").disabled,false);
+  el("sessionWizard").value="web";
+  el("sessionTask").value="Clock";
+  await el("sessionRun").onclick();
+  assert.equal(calls.length,0);
+  approved=true;
+  await Promise.all([el("sessionRun").onclick(),el("sessionRun").onclick()]);
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].key,key);
+  assert.match(calls[0].title,/Clock Build a responsive web app/);
+  assert.equal(calls[0].rate_version,"rate");
+  assert.match(el("sessionAmounts").textContent,/22 available/);
+  assert.equal(el("reports").children[0].dataset.id,"session/done");
+  assert.equal(context.balances.length,0);
 });

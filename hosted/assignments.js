@@ -277,6 +277,14 @@ window.assignments = (() => {
         feedback.textContent = "Describe your change without including a Credit Key.";
         return;
       }
+      if (credit === "session") {
+        if (await window.sessionWork.start(title, saved.id, feedback)) {
+          panel.hidden = true;
+          start.hidden = false;
+          input.value = "";
+        }
+        return;
+      }
       if (!b?.reports.some(r => r.id === saved.id) || !row) {
         feedback.textContent = "Check that this version and its model are available. Refresh rates and retry.";
         return;
@@ -334,6 +342,7 @@ window.assignments = (() => {
     };
     remove.onclick = async () => {
       if (busy || stopped || panel.hidden) return;
+      if (credit === "session") return window.sessionWork.remove(id, feedback);
       const b = balances.find(row => row.id === credit);
       if (!b?.reports.some(r => r.id === id && r.status === "complete")) return;
       if (b.assignment || b.funding || b.pending || b.deposit) {
@@ -473,7 +482,7 @@ window.assignments = (() => {
 
   function describe(job, b) {
     const info = node("span", (job.finished_at ? timestamp(job.finished_at) + " · " : "") + modelName(job) + " · " + providerName(job) + " · " + b.name +
-      (job.mode && job.phase === "pay" ? " · Charge unconfirmed" :
+      (job.mode === "session" ? "" : job.mode && job.phase === "pay" ? " · Charge unconfirmed" :
         " · " + job.charged + " of " + job.cap + (job.cap === 1 ? " credit spent" : " credits spent")));
     info.className = "meta";
     return info;
@@ -614,7 +623,8 @@ window.assignments = (() => {
 
     spendingHistory();
     // Stable sort leaves undated legacy reports in their saved order.
-    const reports = balances.flatMap(b => b.reports.map(r => [b, r]))
+    const history = window.sessionWork ? balances.concat(window.sessionWork.history) : balances;
+    const reports = history.flatMap(b => b.reports.map(r => [b, r]))
       .sort(([,a],[,b]) => (b.finished_at || 0) - (a.finished_at || 0));
     const guest = api === "/testdrive";
     const canRevise = b => !guest || (b.available > 0 && !b.assignment && !b.pending && !b.returned &&
@@ -668,7 +678,10 @@ window.assignments = (() => {
         if (source) htmlActions(report, source);
         details.open = !source && a.step === "Final";
         details.append(node("summary", source ? "HTML source" : a.step));
-        if (r.mode) details.append(node("p", (a.rates ? pricing(a.rates) : "1 credit per input or output token") +
+        if (r.mode === "session") details.append(node("p", a.input_tokens + " input tokens · " +
+          a.output_tokens + " output tokens" + (a.estimate == null ? "" : " · Estimated cost " +
+          number(a.estimate) + " Inference Credits")));
+        else if (r.mode) details.append(node("p", (a.rates ? pricing(a.rates) : "1 credit per input or output token") +
           " · " + a.input_tokens + " input tokens" +
           (a.cached_tokens == null ? "" : " (including " + a.cached_tokens + " cached)") + " · " +
           a.output_tokens + " output tokens · " + a.charged + " credits charged"));
@@ -797,5 +810,6 @@ window.assignments = (() => {
   document.getElementById("funding").onchange = () => budget(true);
   document.getElementById("run").onclick = () => submitPaid("assign");
   return {render:show, choices, stop, loadMetered,
+    pricing, sessionWizards: rows => presets(rows).map(p => p.wizard),
     matchingWizards: rows => presets(rows).map(p => p.wizard.name)};
 })();

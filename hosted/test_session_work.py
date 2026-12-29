@@ -1,0 +1,139 @@
+"""No external network, production credentials or real payments."""
+import json
+import time
+import unittest
+from threading import Event
+from unittest.mock import patch
+
+import httpx
+import qwen
+import test_session_link as link
+
+PATH = link.PATH + "/work"
+
+
+class SessionWork(unittest.TestCase):
+    def setUp(self):
+        fixture = self.f = link.SessionLink()
+        self.addCleanup(fixture.doCleanups)
+        fixture.setUp()
+        self.client = fixture.client
+        self.headers = {**fixture.headers, "Content-Type": "application/json"}
+        offer = fixture.models["data"][0]["clear402"][0]
+        offer.update(provider="openrouter", input_per_million=0, cached_input_per_million=0,
+                     output_per_million=1000000, denominator=1000000, rounding="ceil_total",
+                     max_tender=100000, output_limit=16384, max_charge_limit=10000, prompt_overhead=256,
+                     usage_fields=["prompt_tokens","completion_tokens","prompt_tokens_details.cached_tokens"],
+                     coding=dict(version=1, tools=True, max_tokens=16384))
+        offer["rate_version"] = qwen.digest(offer)
+        self.data = dict(op="start", version=0, key=link.KEY, title="Make a clock",
+                         rate_version=offer["rate_version"])
+        self.calls = []
+        self.results = {}
+        self.before = self.client.get("/balances/data").json()
+        real = httpx.Client
+        def transport(**kwargs):
+            self.assertFalse(kwargs["trust_env"])
+            self.assertFalse(kwargs["follow_redirects"])
+            return real(transport=httpx.MockTransport(self.mock), **kwargs)
+        self.enterContext(patch("session_work.httpx.Client", side_effect=transport))
+
+    def mock(self, request):
+        self.assertEqual(str(request.url), "https://compute.safebox.dev/v1/chat/completions")
+        self.assertEqual(request.headers["authorization"], "Bearer " + link.KEY)
+        self.assertNotIn("x-cashu", request.headers)
+        self.assertNotIn(link.KEY.encode(), request.content)
+        key = request.headers["idempotency-key"]
+        self.calls.append((key, json.loads(request.content)))
+        if key not in self.results:
+            self.f.balance["available"] -= 8
+            self.results[key] = dict(model=qwen.MODEL, usage=dict(prompt_tokens=50, completion_tokens=8),
+                choices=[dict(message=dict(role="assistant", content="# Clock"), finish_reason="stop")])
+        return httpx.Response(200,json=self.results[key])
+
+    def post(self, **changes):
+        return self.client.post(PATH, headers=self.headers, json={**self.data, **changes})
+
+    def read(self):
+        for _ in range(100):
+            r = self.client.get(PATH)
+            self.assertEqual(r.status_code, 200)
+            self.assertNotIn(link.KEY, r.text)
+            self.assertNotIn("retry", r.text)
+            if not r.json()["running"]:
+                return r.json()
+            time.sleep(.02)
+        self.fail("worker did not finish")
+
+    def test_success_version_history_and_isolation(self):
+        self.assertEqual(self.f.check().json()["terms"]["ceiling"], 10000)
+        self.assertEqual(self.post().status_code, 202)
+        first = self.read()
+        report, = first["reports"]
+        self.assertEqual(report["answers"][0]["estimate"], 8)
+        self.assertEqual(self.f.check().json()["available"], 22)
+        self.assertEqual(self.post().status_code, 409)
+        self.assertEqual(self.post(version=first["version"], parent=report["id"], title="Blue").status_code,202)
+        state = self.read()
+        self.assertEqual(len(state["reports"]),2)
+        self.assertEqual(self.calls[1][1]["messages"][1]["content"], "# Clock")
+        self.assertNotEqual(self.calls[0][0], self.calls[1][0])
+        self.assertEqual(self.client.get("/balances/data").json(),self.before)
+        self.f.exchange.assert_not_called()
+        path = "/balances/reports/session/" + report["id"] + "/pdf"
+        self.assertEqual(self.client.get(path).status_code,200)
+        self.assertEqual(self.f.login("other").get(path).status_code,404)
+        self.assertEqual(self.f.login("other").get(PATH).json()["reports"],[])
+        self.assertEqual(self.client.post(PATH, headers=self.headers,
+            json=dict(op="delete",id=report["id"],version=state["version"])).status_code,202)
+        self.assertEqual(self.client.get(path).status_code,404)
+        self.assertEqual(len(self.calls),2)
+
+    def test_uncertain_replay_after_depletion(self):
+        self.f.balance["available"] = 8
+        real = self.mock
+        def lost(request):
+            real(request)
+            raise httpx.ReadTimeout("lost")
+        with patch.object(self, "mock", lost):
+            self.assertEqual(self.post().status_code,202)
+            pending = self.read()
+        self.assertEqual(pending["reports"],[])
+        self.assertEqual(self.f.balance["available"],0)
+        self.data = dict(op="resume", version=pending["version"], id=pending["job"]["id"], key=link.KEY)
+        self.assertEqual(self.post(key="sk-"+"b"*64).status_code,409)
+        self.assertEqual(self.post(title="another").status_code,400)
+        self.assertEqual(self.post().status_code,202)
+        self.assertEqual(len(self.read()["reports"]),1)
+        self.assertEqual(self.calls[0],self.calls[1])
+        self.assertEqual(len(self.results),1)
+        self.assertEqual(self.post().status_code,409)
+
+    def test_guards(self):
+        self.assertEqual(self.f.login(None).post(PATH).status_code,401)
+        self.assertEqual(self.client.post("/testdrive/session/work").status_code,404)
+        self.assertEqual(self.client.post(PATH,json=self.data).status_code,403)
+        for extra in (dict(key="rk-"+"a"*64), dict(model="another"), dict(title=link.KEY)):
+            self.assertEqual(self.post(**extra).status_code,400)
+        self.assertEqual(self.post(rate_version="obsolete").status_code,409)
+        self.f.balance.update(available=0, reserved=30)
+        self.assertEqual(self.post().status_code,409)
+        self.f.balance.update(reserved=0, state="depleted")
+        self.assertEqual(self.post().status_code,409)
+        self.assertEqual(self.calls,[])
+        self.assertEqual(self.read()["version"],0)
+
+    def test_parallel_and_rejection(self):
+        entered, release = Event(), Event()
+        def reject(request):
+            entered.set()
+            release.wait(3)
+            return httpx.Response(402, json={"error":{"code":"insufficient_credits"}})
+        with patch.object(self, "mock", reject):
+            self.assertEqual(self.post().status_code,202)
+            self.assertTrue(entered.wait(2))
+            try:
+                self.assertEqual(self.post().status_code,409)
+            finally:
+                release.set()
+            self.assertEqual(self.read()["failure"],"insufficient_credits")
