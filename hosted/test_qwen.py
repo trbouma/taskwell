@@ -111,7 +111,7 @@ class Qwen(unittest.TestCase):
             if chat:
                 messages = [{"role": "system", "content": q.CHAT_SYSTEM}, *payload["messages"]]
                 bound = 256 + sum(len(m["content"].encode()) for m in messages)
-                output = min(cap, self.rate["output_limit"])
+                output = min(cap * 1000000 // self.rate["output_per_million"], self.rate["output_limit"])
                 if payload["model"] == q.LOCAL_MODEL:
                     context = 8192 if self.rate["output_limit"] == 2048 else 2048
                     output = min(output, context - bound)
@@ -150,7 +150,7 @@ class Qwen(unittest.TestCase):
             cap,
         )
         received = q.inspect_token(self.tender, q.CREDIT)[0]
-        i, o = getattr(self, "usage", (800, 350)) if q.MODE in headers else (90, 70)
+        i, o = getattr(self, "usage", (800, 350)) if q.MODE in headers else getattr(self, "chat_usage", (90, 70))
         charge = getattr(self, "expected_charge", min(i + o, cap))
         usage = {"prompt_tokens": i, "completion_tokens": o, "total_tokens": i + o}
         if hasattr(self, "cache"):
@@ -604,6 +604,39 @@ class Qwen(unittest.TestCase):
         self.recipe()
         self.assertEqual(self.start(route=q.MISTRAL_ROUTE, title="x"*2150).status_code, 200)
         self.assertEqual(self.wait()["available"], 930)
+
+    def test_local_half_rate_discovery_quote_and_odd_output_change(self):
+        self.local()
+        self.rate["output_limit"] = 2048
+        self.set_v2(output=1000000)
+        old = q.discover(q.LOCAL_ROUTE)
+        self.set_v2(output=500000)
+        rate = q.discover(q.LOCAL_ROUTE)
+        self.assertEqual(rate["output_per_million"], 500000)
+        self.assertNotEqual(old["rate_version"], rate["rate_version"])
+        self.assertEqual(self.start(route=q.LOCAL_ROUTE, rate_version=old["rate_version"]).status_code, 409)
+        self.assertFalse(self.paid)
+        self.chat_usage, self.expected_charge = (90, 71), 36
+        self.assertEqual(self.start(route=q.LOCAL_ROUTE, cap=300).status_code, 200)
+        row = self.wait()
+        self.assertEqual(self.terms["max_tokens"], 600)
+        self.assertEqual((row["spent"], row["available"]), (36, 964))
+        self.assertEqual(len(self.refresh), 1)
+
+    def test_local_saved_full_price_payment_after_rate_change(self):
+        self.local()
+        self.rate["output_limit"] = 2048
+        self.set_v2(output=1000000)
+        self.fault = "lost"
+        self.assertEqual(self.start(route=q.LOCAL_ROUTE, cap=800).status_code, 200)
+        self.assertEqual(self.wait("pending")["available"], 0)
+        self.restart()
+        self.set_v2(output=500000)
+        self.fault = None
+        self.assertEqual(self.retry().status_code, 200)
+        self.assertEqual(self.wait()["available"], 930)
+        self.assertEqual(self.paid[0], self.paid[1])
+        self.assertEqual(len(self.refresh), 1)
 
     def test_local_expanded_answer_and_short_balance(self):
         self.local()

@@ -92,7 +92,9 @@ def check_rates(offer, route=ROUTE):
     if chat:
         require(offer["pricing"] == "metered-v2"
                 and row["input_per_million"] == row["cached_input_per_million"] == 0
-                and row["output_per_million"] == metered.SCALE
+                and (row["output_per_million"] == metered.SCALE
+                     or (route == LOCAL_ROUTE and row["output_limit"] == 2048
+                         and row["output_per_million"] == 500_000))
                 and row["output_limit"] <= CHAT_LIMITS[row["model"]])
         if route == LOCAL_ROUTE:
             require(offer["prompt_overhead"] == 256 and "coding" not in offer

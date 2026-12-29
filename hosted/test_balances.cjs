@@ -441,7 +441,7 @@ test("wizards share verified routes without sharing prompts or bypassing eligibi
     output_limit:4096, pricing:"metered-v2", input_per_million:0, cached_input_per_million:0,
     output_per_million:1000000,rate_version:"recipe-version"};
   const local={...recipe,model:"qwen2.5-coder:7b",route:"metered-boumster-qwen25-coder-7b",
-    provider:"ollama",output_limit:2048,rate_version:"local-version"};
+    provider:"ollama",output_limit:2048,output_per_million:500000,rate_version:"local-version"};
   context.fetch=async path=>({ok:true,json:async()=>path==="/balances/local"?local:path==="/balances/mistral"?recipe:coding});
   await workspace.loadMetered();
   assert.deepEqual(picker.children.slice(1).map(o=>o.text.split(" · ")[0]).sort(),
@@ -480,8 +480,9 @@ test("wizards share verified routes without sharing prompts or bypassing eligibi
   await el("run").onclick();
   assert.ok(actions[4].title.startsWith("x".repeat(998)+" y Give"));
   assert.equal(actions[4].route,local.route);
-  assert.equal(actions[4].cap,2048);
-  assert.match(confirmations[4], /Spend up to 2,048 credits/);
+  assert.equal(actions[4].cap,1024);
+  assert.match(confirmations[4], /Spend up to 1,024 credits/);
+  assert.match(confirmations[4], /1 credit per 2 output tokens, rounded up per answer/);
   assert.equal(actions[4].mode,"standard");
   choose("Game Wizard");
   assert.doesNotMatch(confirmations.join(" "),/standard|pass-through/i);

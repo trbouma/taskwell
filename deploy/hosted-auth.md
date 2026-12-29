@@ -478,8 +478,11 @@ flag enables discovery through `/balances/local` and, for Test Drive,
 
 The wizard requires `metered-boumster-qwen25-coder-7b`, Ollama
 `qwen2.5-coder:7b` and Clear Brazil Inference Credits. Each standard chat
-request costs one credit per output token with free input and cached input.
-The maximum is 2,048 credits per answer, capped by available funds.
+request costs 500,000 credits per million output tokens. Input and cached
+input are free. Round up once per answer to a whole credit, so 71 output
+tokens cost 36 credits. The 2,048-token maximum costs at most 1,024 credits,
+capped by available funds. During a rate change, the prior one-credit-per-token
+offer remains supported and saved payments keep their original terms.
 Taskwell verifies the 8,192-token context for this offer and preserves the
 previous 512-output, 2,048-context profile for older quotes. It rejects oversized revisions
 before reserving funds. Existing recovery and change refresh use Clear402.

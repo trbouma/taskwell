@@ -29,6 +29,8 @@ window.assignments = (() => {
     const format = n => n.toLocaleString("en-US", {maximumFractionDigits:6});
     if (row.pricing === "metered-v1") return "1 credit per input or output token";
     const input = row.input_per_million, output = row.output_per_million;
+    if (row.model === "qwen2.5-coder:7b" && input === 0 && output === 500000)
+      return "Free input · 1 credit per 2 output tokens, rounded up per answer";
     if (input === 0) return "Free input · " + format(output / 1000000) + (output === 1000000 ? " credit" : " credits") + " per output token";
     return format(input) + " uncached input / " + format(row.cached_input_per_million) +
       " cached input / " + format(output) + " output credits per million tokens";
