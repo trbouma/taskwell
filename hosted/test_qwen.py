@@ -587,6 +587,20 @@ class Qwen(unittest.TestCase):
         self.set_v2(output=1000000)
         self.cache = 0
 
+    def test_expanded_local_prompt_and_revision(self):
+        self.local()
+        self.assertEqual(self.start(route=q.LOCAL_ROUTE, title="x"*1077, cap=512).status_code, 200)
+        report = self.wait()["reports"][0]
+        self.tender = envelope(930, "safe930")
+        self.assertEqual(self.start(route=q.LOCAL_ROUTE, title="y"*1001, parent=report["id"]).status_code, 400)
+        self.assertEqual(self.start(route=q.LOCAL_ROUTE, title="Shorter", parent=report["id"], cap=512).status_code, 200)
+        self.assertEqual(self.wait()["available"], 860)
+
+    def test_expanded_recipe_prompt(self):
+        self.recipe()
+        self.assertEqual(self.start(route=q.MISTRAL_ROUTE, title="x"*2150).status_code, 200)
+        self.assertEqual(self.wait()["available"], 930)
+
     def test_local_wizard_chat_and_revision(self):
         self.local()
         headers = {"X-Taskwell-Pricing": "metered-v2"}

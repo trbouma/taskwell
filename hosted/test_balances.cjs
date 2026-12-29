@@ -414,7 +414,7 @@ test("wizards share verified routes without sharing prompts or bypassing eligibi
   assert.match(el("task").placeholder,/matching game/);
   await el("run").onclick();
   choose("Web App Wizard");
-  el("task").value="x".repeat(320);
+  el("task").value="x".repeat(2001);
   await el("run").onclick();
   assert.equal(actions.length,1);
   el("task").value="My project";
@@ -469,8 +469,16 @@ test("wizards share verified routes without sharing prompts or bypassing eligibi
   assert.equal(actions[3].op,"meter");
   assert.match(actions[3].title,/A soup for two.*Markdown recipe card/);
   choose("Local Wizard");
-  el("task").value="Explain list comprehensions";
+  el("task").value="x".repeat(1001);
+  el("task").oninput();
+  assert.match(el("taskLimit").textContent,/Shorten by 1 /);
   await el("run").onclick();
+  assert.equal(actions.length,4);
+  el("task").value="x".repeat(998)+"\ny";
+  el("task").oninput();
+  assert.match(el("taskLimit").textContent,/1000 of 1,000/);
+  await el("run").onclick();
+  assert.ok(actions[4].title.startsWith("x".repeat(998)+" y Give"));
   assert.equal(actions[4].route,local.route);
   assert.equal(actions[4].cap,512);
   assert.equal(actions[4].mode,"standard");

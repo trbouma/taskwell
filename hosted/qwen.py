@@ -128,6 +128,10 @@ def discover(route=ROUTE):
 
 def validate(data):
     title = data["title"]
+    # New tasks include the wizard guidance. Revisions carry just the user text.
+    limit = 1000 if data["route"] == LOCAL_ROUTE else 2000
+    if "parent" not in data:
+        limit += 160
     if (
         data["credit"] != CREDIT.id
         or data["route"] not in tuple(MODELS)
@@ -138,7 +142,7 @@ def validate(data):
         or not isinstance(title, str)
         or not title.strip()
         or not title.isprintable()
-        or len(title) > 320
+        or len(title) > limit
         or re.search("cashu[AB]", title, re.IGNORECASE)
         or not positive(data["cap"])
         or data["cap"] > CALL_LIMIT

@@ -104,6 +104,14 @@ window.assignments = (() => {
     const rows = eligible(), value = el("funding").value;
     return presets(rows).find(p => p.value === value) || {};
   }
+  const instructionLimit = model => model === "qwen2.5-coder:7b" ? 1000 : 2000;
+  const taskLimit = (row, wizard) => row?.metered || !row ? instructionLimit(row?.model) : 320 - guidance(wizard).length;
+  const cleanText = value => value.trim().replace(/\s+/g, " ");
+  function countText(input, label, limit) {
+    const count = [...cleanText(input.value || "")].length;
+    label.textContent = count > limit ? "Shorten by " + (count - limit) + " characters to continue." :
+      count + " of " + limit.toLocaleString("en-US") + " characters used";
+  }
   const guidance = wizard => wizard ? " " + wizard.instruction : "";
 
   function wizardTerms(b, row) {
@@ -132,8 +140,9 @@ window.assignments = (() => {
             row.price + (row.price === 1 ? " credit per call" : " credits per call"))),
         node("p", "Included in your request — " + wizard.instruction));
     }
-    const limit = 320 - guidance(wizard).length;
-    el("taskLimit").textContent = limit + " character limit for your instructions";
+    const limit = taskLimit(row, wizard);
+    task.oninput = () => countText(task, el("taskLimit"), limit);
+    task.oninput();
     el("budget").hidden = !row;
     el("run").disabled = busy || !row || stopped;
     if (!row) return;
@@ -229,9 +238,12 @@ window.assignments = (() => {
     const label = node("label", "What would you like to change?");
     const input = node("textarea", "");
     input.rows = 3;
-    input.maxLength = 320;
-    input.placeholder = "Describe your changes in up to 320 characters.";
-    label.append(input);
+    const limit = instructionLimit(saved.model);
+    input.placeholder = "Describe your changes.";
+    const count = node("small", "");
+    input.oninput = () => countText(input, count, limit);
+    input.oninput();
+    label.append(input, count);
     const send = node("button", "Review changes");
     const cancel = node("button", "Cancel");
     cancel.className = "secondary";
@@ -250,6 +262,7 @@ window.assignments = (() => {
     cancel.onclick = () => {
       panel.hidden = true;
       input.value = feedback.textContent = "";
+      input.oninput();
       start.hidden = false;
       start.focus();
     };
@@ -258,7 +271,7 @@ window.assignments = (() => {
       const b = balances.find(item => item.id === credit);
       const row = meteredOffers.find(o => o.credit === credit && o.model === saved.model);
       const title = input.value.trim().replace(/\s+/g, " ");
-      if (!title || title.length > 320 || /cashu[ab]/i.test(title)) {
+      if (!title || [...title].length > limit || /cashu[ab]/i.test(title)) {
         feedback.textContent = "Describe your change without including a Credit Key.";
         return;
       }
@@ -706,7 +719,7 @@ window.assignments = (() => {
     const data = {op,credit:b.id,version:b.version};
     const message = el(op === "assign" ? "progressPaid" : "workStatus");
     if (op === "assign") {
-      data.title = el("task").value.trim();
+      data.title = row.metered ? cleanText(el("task").value) : el("task").value.trim();
       data.route = row.route;
       if (row.metered) {
         data.op = "meter";
@@ -725,11 +738,12 @@ window.assignments = (() => {
         message.textContent = "Describe your Taskwell without including a token.";
         return;
       }
-      data.title += guidance(wizard);
-      if (data.title.length > 320) {
-        message.textContent = "Shorten your instructions to " + (320 - guidance(wizard).length) + " characters.";
+      const limit = taskLimit(row, wizard);
+      if ([...data.title].length > limit) {
+        message.textContent = "Shorten your instructions to " + limit + " characters.";
         return;
       }
+      data.title += guidance(wizard);
       if (!confirm(data.title + "\n\n" + wizard.name + " · " + b.name +
         "\nSpend up to " + data.cap.toLocaleString("en-US") + (data.cap === 1 ? " credit?" : " credits?") + "\n" + el("risk").textContent)) return;
     } else if (op === "cancel") {
@@ -758,6 +772,10 @@ window.assignments = (() => {
       render(b.id);
       el("work").scrollIntoView({block:"nearest"});
     } catch (error) {
+      if (op === "assign" && error === 422) {
+        message.textContent = "This text exceeds the model’s context. Shorten it or choose another wizard. No credits were reserved.";
+        return;
+      }
       if (op === "revision" && [400, 409, 422].includes(error)) {
         message.textContent = error === 422 ? "This result is too long to revise in full. No credits were reserved." :
           "Could not start the revision. Check the saved version, balance and current rates.";
