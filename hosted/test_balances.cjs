@@ -785,3 +785,38 @@ test("guest can revise a completed version until collecting change or running ou
   assert.match(get("driveResult").textContent,/All credits spent/);
   assert.equal(revision(),undefined);
 });
+
+test("session inspection matches wizards independently and forgets late replies", async () => {
+  const elements = {}, calls = [];
+  const el = id => elements[id] ??= {value:"", children:[], append(n){this.children.push(n)},
+    replaceChildren(){this.children=[]}};
+  let reply;
+  const context = vm.createContext({window:{addEventListener(){}}, document:{getElementById:el},
+    node:(_,text)=>text, csrf:"csrf", el, AbortController,
+    fetch:async (path, options) => {
+      calls.push([path,options.body]);
+      return {ok:true,json:()=>reply};
+    }});
+  for (const file of ["assignments.js","session_link.js"])
+    vm.runInContext(require("node:fs").readFileSync(__dirname+"/"+file,"utf8"),context);
+  el("sessionKey").value = "rk-"+"a".repeat(64);
+  await el("sessionConnect").onclick();
+  assert.equal(calls.length,0);
+  const key = "sk-"+"a".repeat(64);
+  el("sessionKey").value = key;
+  reply = {available:15,reserved:0,state:"active",models:[
+    {model:"openrouter://qwen/qwen3-coder",route:"metered-openrouter-qwen3-coder"},
+    {model:"qwen3:8b",route:"other"}]};
+  await el("sessionConnect").onclick();
+  assert.equal(el("sessionKey").value,"");
+  assert.match(el("sessionModels").children[0],/Web App Wizard, Game Wizard/);
+  assert.match(el("sessionModels").children[1],/No matching wizard/);
+  assert.match(el("sessionAmounts").textContent,/15 available/);
+  const refresh = el("sessionRefresh").onclick();
+  el("sessionForget").onclick();
+  await refresh;
+  assert.equal(el("sessionDetails").hidden,true);
+  assert.equal(el("sessionAmounts").textContent,"");
+  await el("sessionRefresh").onclick();
+  assert.deepEqual(calls,Array(2).fill(["/balances/session",key]));
+});

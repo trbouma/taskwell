@@ -13,6 +13,8 @@
 !hosted/requirements.txt
 
 !hosted/balances.py
+!hosted/session_link.py
+!hosted/session_link.js
 !hosted/credits.py
 !hosted/vault.py
 !hosted/balances.html

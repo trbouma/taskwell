@@ -224,3 +224,6 @@ header nav { min-width: 0 }
 #work .revision { margin-top: 1rem }
 #work .revision textarea { font: inherit; resize: vertical }
 #work .revision p:empty { display: none }
+
+#clearSession { grid-column: 1 / -1; overflow-wrap: anywhere }
+#sessionActions button { margin-bottom: .5rem }

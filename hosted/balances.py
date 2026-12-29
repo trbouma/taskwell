@@ -138,7 +138,18 @@ def install(app, site, session):
     paid = os.getenv("TASKWELL_ASSIGNMENTS", "").lower() == "true"
     template = template.replace("{{title}}", "My Taskwells" if paid else "Available Credits")
     metered = paid and os.getenv("TASKWELL_METERED_ASSIGNMENTS", "false").lower() == "true"
+    guest_template = guest_template.split("<!--session-start-->")[0] + guest_template.split("<!--session-end-->")[1]
+    if not metered:
+        template = template.split("<!--session-start-->")[0] + template.split("<!--session-end-->")[1]
     if metered:
+        from session_link import install as install_session_link
+        install_session_link(app, site, session)
+        template = template.replace("<!--session-script-->", '<script defer src="/session-link.js"></script>')
+
+        @app.get("/session-link.js")
+        def session_script():
+            return FileResponse(ROOT / "session_link.js", media_type="text/javascript")
+
         notice = '<p>New Taskwells use Clear Brazil Inference Credits. Review the maximum charge and pay for actual usage.</p>'
         template = template.replace('<h2>New Taskwell</h2>', '<h2>New Taskwell</h2>' + notice)
         guest_template = guest_template.replace('<h2>New Taskwell</h2>', '<h2>New Taskwell</h2>' + notice)
@@ -199,7 +210,10 @@ def install(app, site, session):
           <nav aria-label="My Taskwells" class="workspace-links">
             <a href="#newWork">New Taskwell</a><a href="#work">Taskwell History</a>
             <a href="#spending">Credit Key History</a><a href="#funds">Available Credits</a>
+            <!--session-nav-->
           </nav>""")
+        if metered:
+            template = template.replace("<!--session-nav-->", '<a href="#clearSession">Session API Key</a>')
         template = template.replace('id="rateDetails"', 'id="rateDetails" hidden')
         template = template.replace("<!--paid-script-->", '<script defer src="/assignments.js"></script>')
         template = template.replace("Keep credits here for future Taskwells. The hosted demo still uses simulated funds. No paid requests run from this page.",

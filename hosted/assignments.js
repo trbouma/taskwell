@@ -796,5 +796,6 @@ window.assignments = (() => {
   }
   document.getElementById("funding").onchange = () => budget(true);
   document.getElementById("run").onclick = () => submitPaid("assign");
-  return {render:show, choices, stop, loadMetered};
+  return {render:show, choices, stop, loadMetered,
+    matchingWizards: rows => presets(rows).map(p => p.wizard.name)};
 })();

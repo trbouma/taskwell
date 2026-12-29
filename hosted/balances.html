@@ -9,6 +9,7 @@
   <!--paid-script-->
   <!--qr-script-->
   <script defer src="/balances.js"></script>
+  <!--session-script-->
 </head>
 <body>
 <header>
@@ -149,6 +150,34 @@
       </div>
     </div>
   </section>
+  <!--session-start-->
+  <section id="clearSession">
+    <small>Clear402 · Read only</small>
+    <h2>Session API Key</h2>
+    <p>Check a prepaid session you already use in Goose or another app. New Taskwells still use your Taskwell credits.</p>
+    <div id="sessionEntry">
+      <label>Session API Key
+        <input id="sessionKey" type="password" autocomplete="off" autocapitalize="none" spellcheck="false"
+               placeholder="sk-…" aria-describedby="sessionHint">
+      </label>
+      <p class="note" id="sessionHint">This key can spend credits. Taskwell sends it to compute.safebox.dev for inspection and keeps it in this tab until you disconnect or reload. Keep your Recovery Key private.</p>
+      <button type="button" id="sessionConnect">Connect session</button>
+    </div>
+    <p id="sessionStatus" role="status"></p>
+    <div id="sessionDetails" hidden>
+      <strong>Inference Credits · Clear Brazil</strong>
+      <p id="sessionAmounts"></p>
+      <details><summary>Credit identity</summary><p id="sessionIdentity"></p></details>
+      <h3>Session models</h3>
+      <ul id="sessionModels"></ul>
+    </div>
+    <div id="sessionActions" hidden>
+      <button type="button" id="sessionRefresh">Refresh session</button>
+      <button type="button" id="sessionForget">Disconnect</button>
+      <p class="note">Disconnecting leaves the session and its credits available in Clear402.</p>
+    </div>
+  </section>
+  <!--session-end-->
   <section id="rates">
     <small>Clear402</small>
     <div id="rateDetails">
