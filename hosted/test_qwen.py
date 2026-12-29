@@ -80,7 +80,7 @@ class Qwen(unittest.TestCase):
         self.cache, self.expected_charge = 60, 70
 
     def fetch(self, path):
-        operation = "metered" if self.rate["model"] == q.MISTRAL_MODEL else "metered-coding"
+        operation = "metered" if self.rate["model"] in q.CHAT_LIMITS else "metered-coding"
         catalogue = "/v1/models?operation=" + operation
         if path == "/info":
             return {
@@ -98,7 +98,7 @@ class Qwen(unittest.TestCase):
         payload = dict(body)
         cap = payload.pop("max_charge")
         self.assertNotIn("cashuB", str(body))
-        chat = payload["model"] == q.MISTRAL_MODEL
+        chat = payload["model"] in q.CHAT_LIMITS
         if chat:
             self.assertNotIn(q.MODE, headers)
             self.assertEqual(set(payload), {"model", "messages"})
@@ -111,7 +111,7 @@ class Qwen(unittest.TestCase):
             if chat:
                 messages = [{"role": "system", "content": q.CHAT_SYSTEM}, *payload["messages"]]
                 bound = 256 + sum(len(m["content"].encode()) for m in messages)
-                self.terms.update(request_digest=q.digest(messages), input_bound=bound, max_tokens=min(cap, 4096))
+                self.terms.update(request_digest=q.digest(messages), input_bound=bound, max_tokens=min(cap, self.rate["output_limit"], 2048-bound if payload["model"] == q.LOCAL_MODEL else 4096))
             elif headers.get(q.MODE) == q.PASS:
                 self.terms.update(metering_mode=q.PASS, max_tokens=payload["max_tokens"])
             else:
@@ -580,6 +580,56 @@ class Qwen(unittest.TestCase):
             self.assertEqual(self.retry().status_code, 200)
         row = self.wait()
         self.assertEqual((row["spent"], row["available"]), (800, 200))
+
+    def local(self):
+        self.recipe()
+        self.rate.update(model=q.LOCAL_MODEL, route_id=q.LOCAL_ROUTE, provider="ollama", output_limit=512)
+        self.set_v2(output=1000000)
+        self.cache = 0
+
+    def test_local_wizard_chat_and_revision(self):
+        self.local()
+        headers = {"X-Taskwell-Pricing": "metered-v2"}
+        rate = self.client.get("/balances/local", headers=headers).json()
+        self.assertEqual((rate["route"], rate["output_limit"], rate["provider"]), (q.LOCAL_ROUTE, 512, "ollama"))
+        self.assertEqual(self.start(route=q.LOCAL_ROUTE, mode=q.PASS).status_code, 400)
+        self.assertEqual(self.start(route=q.LOCAL_ROUTE, cap=512).status_code, 200)
+        row = self.wait()
+        self.assertEqual((row["spent"], row["available"]), (70, 930))
+        self.assertEqual(self.terms["max_tokens"], 512)
+        report = row["reports"][0]
+        self.assertEqual(report["provider"], "ollama")
+        self.tender = envelope(930, "safe930")
+        self.assertEqual(self.start(route=q.LOCAL_ROUTE, cap=512, parent=report["id"]).status_code, 200)
+        self.assertEqual(self.wait()["available"], 860)
+        self.assertEqual(len(self.refresh), 2)
+
+    def test_local_wizard_oversized_revision_keeps_credit_key(self):
+        self.local()
+        parent = dict(id="a"*32, title="Example", model=q.LOCAL_MODEL, provider="ollama",
+                      status="complete", mode="standard", answers=[dict(step="Final", answer="界"*600)])
+        state = dict(reports=[parent], tokens=[dict(amount=1000, token=self.tender)])
+        with self.assertRaises(q.RevisionTooLong):
+            q.reserve(state, dict(parent=parent["id"], title="Simplify", mode="standard", cap=512,
+                                  credit=q.CREDIT.id, route=q.LOCAL_ROUTE, rate_version=self.rate["rate_version"]))
+        self.assertEqual(state["tokens"][0]["token"], self.tender)
+
+    def test_local_wizard_wrong_backend_or_price_never_pays(self):
+        self.local()
+        self.rate["provider"] = "openrouter"
+        self.set_v2(output=1000000)
+        self.assertEqual(self.start(route=q.LOCAL_ROUTE).status_code, 503)
+        self.rate["provider"] = "ollama"
+        self.set_v2(output=2000000)
+        self.assertEqual(self.start(route=q.LOCAL_ROUTE).status_code, 503)
+        self.assertFalse(self.paid)
+
+    def test_local_wizard_utf8_context_reduces_quote(self):
+        self.local()
+        self.assertEqual(self.start(route=q.LOCAL_ROUTE, cap=512, title="😀"*310).status_code, 200)
+        self.assertEqual(self.wait()["available"], 930)
+        self.assertLess(self.terms["max_tokens"], 512)
+        self.assertEqual(self.terms["max_tokens"] + self.terms["input_bound"], 2048)
 
     def test_recipe_quote_and_output_only_settlement(self):
         self.recipe()

@@ -183,6 +183,10 @@ def install(app, site, session):
         def qwen_rate(request: Request):
             return meter_rate(request, qwen.ROUTE, "Qwen")
 
+        @app.get("/balances/local")
+        def local_rate(request: Request):
+            return meter_rate(request, qwen.LOCAL_ROUTE, "Local Wizard")
+
         @app.get("/balances/mistral")
         def mistral_rate(request: Request):
             return meter_rate(request, qwen.MISTRAL_ROUTE, "Mistral")
@@ -383,3 +387,4 @@ def install(app, site, session):
         if metered:
             expose("qwen", qwen_rate)
             expose("mistral", mistral_rate)
+            expose("local", local_rate)

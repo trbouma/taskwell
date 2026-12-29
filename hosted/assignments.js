@@ -10,6 +10,7 @@ window.assignments = (() => {
     ["openrouter://openai/gpt-4.1-nano", "GPT-4.1 Nano"],
     ["openrouter://qwen/qwen3-coder", "Qwen3 Coder"],
     [sonar, "Perplexity Sonar Pro"],
+    ["qwen2.5-coder:7b", "Qwen2.5 Coder 7B · Boumster"],
     ["gemma3:1b", "Gemma 3 1B"],
     ["openrouter://mistralai/mistral-small-3.2-24b-instruct", "Mistral Small 3.2"],
     ["numes-btc://mistralai/mistral-small-24b-instruct-2501", "Mistral Small 24B (2501)"],
@@ -37,7 +38,7 @@ window.assignments = (() => {
   async function loadMetered() {
     if (el("funding").dataset?.metered !== "yes") return;
     const current = ++rateRequest;
-    const names = ["qwen", "mistral"];
+    const names = ["qwen", "mistral", "local"];
     const offers = await Promise.allSettled(names.map(async name => {
       const response = await fetch(api + "/" + name, {cache:"no-store", headers:{"X-Taskwell-Pricing":"metered-v2"}});
       if (!response.ok) throw Error();
@@ -45,7 +46,7 @@ window.assignments = (() => {
     }));
     if (current !== rateRequest || stopped) return;
     meteredOffers = offers.filter(o => o.status === "fulfilled").map(o => o.value);
-    const missing = ["Qwen", "Mistral"].filter((_, i) => offers[i].status === "rejected");
+    const missing = ["Qwen", "Mistral", "Local Wizard"].filter((_, i) => offers[i].status === "rejected");
     el("meterStatus").textContent = missing.length ? missing.join(" and ") + " rates unavailable. Refresh rates to check again." : "";
     choices();
   }
@@ -62,6 +63,10 @@ window.assignments = (() => {
       routes:["metered-openrouter-qwen3-coder"],
       instruction:"Build a playable game with clear controls and a restart button. Return one self-contained HTML file with inline CSS and JavaScript.",
       example:"Make a colourful matching game with a timer and a score."},
+    {id:"local", name:"Local Wizard", model:"qwen2.5-coder:7b",
+      routes:["metered-boumster-qwen25-coder-7b"],
+      instruction:"Give a short practical answer with a small example. Keep it under 200 words.",
+      example:"Explain how to remove duplicates from a list in Python."},
     {id:"recipe", name:"Recipe Wizard", model:"openrouter://mistralai/mistral-small-3.2-24b-instruct",
       routes:[mistralRoute],
       instruction:"Make a Markdown recipe card with servings, prep and cook times, measured ingredients, numbered steps and substitutions. Respect dietary restrictions.",
@@ -120,6 +125,7 @@ window.assignments = (() => {
     if (wizard) {
       const b = balanceFor(row);
       guide.append(node("strong", wizard.name),
+        ...(wizard.id === "local" ? [node("p", "Runs on Boumster via Clear402. Best for short questions and code examples.")] : []),
         node("p", b.name + " · " + b.available.toLocaleString("en-US") + " available"),
         node("p", row.metered ? "Up to " + wizardTerms(b, row).cap.toLocaleString("en-US") + " credits for this Taskwell" :
           "Fixed price · " + (research(row) ? "1 Inference Credit per sourced report" :

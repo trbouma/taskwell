@@ -469,6 +469,20 @@ With metering enabled, new fixed-price submissions are blocked, including
 from older tabs. Saved fixed-price work can still resume or cancel on its
 original route. Turning off metering restores the legacy fixed-price picker.
 
+### Local Wizard
+
+Local Wizard runs on Boumster through Clear402. Taskwell needs no direct
+Ollama connection or provider credentials. The existing metered assignment
+flag enables discovery through `/balances/local` and, for Test Drive,
+`/testdrive/local` with the same session and pricing checks as Mistral.
+
+The wizard requires `metered-boumster-qwen25-coder-7b`, Ollama
+`qwen2.5-coder:7b` and Clear Brazil Inference Credits. Each standard chat
+request costs one credit per output token with free input and cached input.
+The most it can spend is 512 credits. Taskwell checks the quoted answer
+limit against the 2,048-token context and rejects oversized revisions
+before reserving funds. Existing recovery and change refresh use Clear402.
+
 ### Market Research Wizard (legacy fixed-price configuration)
 
 Enable the optional rate in Clear402's `rates.example.yaml` on the gateway,

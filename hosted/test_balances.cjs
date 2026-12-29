@@ -177,7 +177,7 @@ test("workspace lists all balances and binds resume and new work independently",
     pricing:"metered-v2", input_per_million:0, cached_input_per_million:0, output_per_million:4000000,
     provider:"openrouter", enabled:true, metered:true, output_limit:16384, max_charge:10000, max_tender:100000, rate_version:"b".repeat(64)};
   context.fetch = async (path, options) => {
-    if (path === "/balances/mistral") return {ok:false};
+    if (path === "/balances/mistral" || path === "/balances/local") return {ok:false};
     assert.equal(path, "/balances/qwen");
     assert.equal(options.headers["X-Taskwell-Pricing"], "metered-v2");
     return {ok:true, json:async()=>qwen};
@@ -440,10 +440,12 @@ test("wizards share verified routes without sharing prompts or bypassing eligibi
   const recipe={...coding, model:planning.model, route:"metered-openrouter-mistral-small",
     output_limit:4096, pricing:"metered-v2", input_per_million:0, cached_input_per_million:0,
     output_per_million:1000000,rate_version:"recipe-version"};
-  context.fetch=async path=>({ok:true,json:async()=>path==="/balances/mistral"?recipe:coding});
+  const local={...recipe,model:"qwen2.5-coder:7b",route:"metered-boumster-qwen25-coder-7b",
+    provider:"ollama",output_limit:512,rate_version:"local-version"};
+  context.fetch=async path=>({ok:true,json:async()=>path==="/balances/local"?local:path==="/balances/mistral"?recipe:coding});
   await workspace.loadMetered();
   assert.deepEqual(picker.children.slice(1).map(o=>o.text.split(" · ")[0]).sort(),
-    ["Game Wizard","Planning Wizard","Recipe Wizard","Web App Wizard"]);
+    ["Game Wizard","Local Wizard","Planning Wizard","Recipe Wizard","Web App Wizard"]);
   choose("Planning Wizard");
   assert.doesNotMatch(el("risk").textContent,/allergens/);
   el("task").value="Organize a picnic";
@@ -466,6 +468,12 @@ test("wizards share verified routes without sharing prompts or bypassing eligibi
   assert.equal(actions[3].cap,4096);
   assert.equal(actions[3].op,"meter");
   assert.match(actions[3].title,/A soup for two.*Markdown recipe card/);
+  choose("Local Wizard");
+  el("task").value="Explain list comprehensions";
+  await el("run").onclick();
+  assert.equal(actions[4].route,local.route);
+  assert.equal(actions[4].cap,512);
+  assert.equal(actions[4].mode,"standard");
   choose("Game Wizard");
   assert.doesNotMatch(confirmations.join(" "),/standard|pass-through/i);
   b.reports=[{id:"research",model:sonar.model,title:"Survey",status:"complete",answers:[
@@ -724,7 +732,7 @@ test("guest can revise a completed version until collecting change or running ou
     confirm:text=>text.includes("700 Inference Credits"),
     async fetch(url,opts){
       if(url==="/testdrive/qwen")return {ok:true,json:()=>offer};
-      if(url==="/testdrive/mistral")return {ok:false};
+      if(url==="/testdrive/mistral" || url==="/testdrive/local")return {ok:false};
       assert.equal(url,"/testdrive/data");
       if(!opts.body)return {ok:true,json:()=>[b]};
       const action=JSON.parse(opts.body);

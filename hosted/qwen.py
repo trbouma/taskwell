@@ -20,13 +20,17 @@ ROUTE = "metered-openrouter-qwen3-coder"
 MISTRAL_MODEL = "openrouter://mistralai/mistral-small-3.2-24b-instruct"
 MISTRAL_ROUTE = "metered-openrouter-mistral-small"
 MISTRAL_OUTPUT = 4096
+LOCAL_ROUTE = "metered-boumster-qwen25-coder-7b"
+LOCAL_MODEL = "qwen2.5-coder:7b"
+LOCAL_CONTEXT = 2048
+CHAT_LIMITS = {MISTRAL_MODEL: MISTRAL_OUTPUT, LOCAL_MODEL: 512}
 # Clear402 conversation.messages prepends this text before binding the quote.
 # A gateway change must fail the unpaid check until the new digest is verified.
 CHAT_SYSTEM = (
     "Answer briefly. This is Clear402. Each question requires payment in Clear Mint Notes "
     "accepted by Acorn after HTTP 402. Repeating the same paid request returns the saved response."
 )
-MODELS = {ROUTE: MODEL, MISTRAL_ROUTE: MISTRAL_MODEL}
+MODELS = {ROUTE: MODEL, MISTRAL_ROUTE: MISTRAL_MODEL, LOCAL_ROUTE: LOCAL_MODEL}
 ROUTES = {model: route for route, model in MODELS.items()}
 CHAT = "/v1/chat/completions?route="
 CANCEL = "/v1/payments/cancel?route="
@@ -71,12 +75,12 @@ def digest(*parts):
 
 
 def check_rates(offer, route=ROUTE):
-    chat = route == MISTRAL_ROUTE
+    chat = MODELS[route] in CHAT_LIMITS
     row = metered.describe("Text" if chat else "Coding", offer, {(MINT, UNIT, KEYSET): CREDIT.name})
     require(
         row["model"] == MODELS[route]
         and row["route_id"] == route
-        and row["provider"] == "openrouter"
+        and row["provider"] == ("ollama" if route == LOCAL_ROUTE else "openrouter")
         and (offer["pricing"] == "metered-v2"
              or row["input_per_million"] == row["output_per_million"] == metered.SCALE)
         and row["max_tender"] >= DEFAULT_LIMIT
@@ -88,7 +92,9 @@ def check_rates(offer, route=ROUTE):
         require(offer["pricing"] == "metered-v2"
                 and row["input_per_million"] == row["cached_input_per_million"] == 0
                 and row["output_per_million"] == metered.SCALE
-                and row["output_limit"] <= MISTRAL_OUTPUT)
+                and row["output_limit"] <= CHAT_LIMITS[row["model"]])
+        if route == LOCAL_ROUTE:
+            require(offer["prompt_overhead"] == 256 and "coding" not in offer)
     return row["rate_version"]
 
 
@@ -100,7 +106,7 @@ def rate_fields(offer):
 
 def discover(route=ROUTE):
     paths = service_directory.metered(fetch("/info"))
-    path = paths.get("Text" if route == MISTRAL_ROUTE else "Coding")
+    path = paths.get("Text" if MODELS[route] in CHAT_LIMITS else "Coding")
     require(bool(path))
     data = fetch(path)
     require(data["object"] == "list" and isinstance(data["data"], list) and len(data["data"]) <= 256)
@@ -108,7 +114,7 @@ def discover(route=ROUTE):
     return {
         "model": MODELS[route],
         "route": route,
-        "provider": "openrouter",
+        "provider": "ollama" if route == LOCAL_ROUTE else "openrouter",
         "credit": CREDIT.id,
         "rate_version": check_rates(offer, route),
         **rate_fields(offer),
@@ -124,8 +130,8 @@ def validate(data):
     title = data["title"]
     if (
         data["credit"] != CREDIT.id
-        or data["route"] not in (ROUTE, MISTRAL_ROUTE)
-        or (data["route"] == MISTRAL_ROUTE and data["mode"] != "standard")
+        or data["route"] not in tuple(MODELS)
+        or (data["route"] != ROUTE and data["mode"] != "standard")
         or data["mode"] not in ("standard", PASS)
         or ("parent" in data and (data["mode"] != "standard"
                                  or not re.fullmatch("[a-f0-9]{32}", data["parent"])))
@@ -147,14 +153,14 @@ def revision(state, data, model):
     reports = {r["id"]: r for r in state.get("reports", [])}
     parent = reports.get(data["parent"])
     if (state.get("deposit") or not parent or parent["status"] != "complete" or not parent.get("mode")
-            or parent["model"] != model or parent["provider"] != "openrouter"
+            or parent["model"] != model or parent["provider"] != ("ollama" if model == LOCAL_MODEL else "openrouter")
             or len(parent["answers"]) != 1 or parent["answers"][0]["step"] != "Final"):
         raise Conflict
     root = parent.get("root", parent["id"])
     original = reports.get(root, parent)
     question = original["title"]
     answer = parent["answers"][0]["answer"]
-    if not answer.strip() or (model == MISTRAL_MODEL and len(question) + len(answer) > 6000):
+    if not answer.strip() or (model in CHAT_LIMITS and len(question) + len(answer) > 6000):
         raise RevisionTooLong
     messages = [
         {"role": "user", "content": question},
@@ -170,7 +176,7 @@ def reserve(state, data):
     if not state["tokens"]:
         raise Conflict
     model = MODELS[data["route"]]
-    maximum = MISTRAL_OUTPUT if model == MISTRAL_MODEL else OUTPUT
+    maximum = CHAT_LIMITS.get(model, OUTPUT)
     output = data.get("output_limit", maximum)
     require(positive(output) and MIN_OUTPUT <= output <= maximum)
     item = max(state["tokens"], key=lambda t: t["amount"])
@@ -182,6 +188,11 @@ def reserve(state, data):
         link, messages = revision(state, data, model)
     else:
         messages = [{"role": "user", "content": data["title"] + "\nGive one concise answer. No external actions."}]
+    if model == LOCAL_MODEL:
+        # Reject a long revision before moving a Credit Key into the journal.
+        bound = 256 + len(CHAT_SYSTEM.encode()) + sum(len(m["content"].encode()) for m in messages)
+        if bound >= LOCAL_CONTEXT:
+            raise RevisionTooLong
     payload = {
         "model": model,
         **({"max_tokens": output} if model == MODEL else {}),
@@ -195,7 +206,7 @@ def reserve(state, data):
         "id": secrets.token_hex(16),
         "title": data["title"],
         "model": model,
-        "provider": "openrouter",
+        "provider": "ollama" if model == LOCAL_MODEL else "openrouter",
         "cap": data["cap"],
         "reserved": amount,
         "status": "running",
@@ -270,7 +281,7 @@ def prepare(job):
     cap = payload.pop("max_charge")
     # Replay the saved request exactly, including pre-upgrade 512-token quotes.
     require(job.get("model", model) == model and cap == job["cap"])
-    chat = model == MISTRAL_MODEL
+    chat = model in CHAT_LIMITS
     if chat:
         require(job["mode"] == "standard")
         canonical = [{"role": "system", "content": CHAT_SYSTEM}, *payload["messages"]]
@@ -288,6 +299,9 @@ def prepare(job):
         else:
             size = len(json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode())
         bound = offer["prompt_overhead"] + size
+        if model == LOCAL_MODEL:
+            output = min(output, LOCAL_CONTEXT - bound)
+            require(output > 0)
         # Budget for a cache miss. Actual cache reads are known only at settlement.
         remaining = cap * metered.SCALE - bound * offer["input_per_million"]
         available = remaining // offer["output_per_million"]
@@ -314,7 +328,7 @@ def receipt(job, result):
     payload = dict(m["body"])
     cap = payload.pop("max_charge")
     operation = digest(
-        "metered-v1" if job["model"] == MISTRAL_MODEL else "metered-coding-v1",
+        "metered-v1" if job["model"] in CHAT_LIMITS else "metered-coding-v1",
         sha(m["key"]),
         sha(m["token"]),
         m["quote"],
