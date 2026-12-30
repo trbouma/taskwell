@@ -35,22 +35,21 @@ These are illustrative charges for the same output length. Actual answers
 vary in length. Each provider decides which credits to accept and how much
 work each buys. Taskwell keeps the balances separate.
 
-## Try it today
+## Choose a Wizard first
 
-In **My Taskwells → Inference Sessions**, choose **Use this Inference Session**
-beside a funded balance. Review its compatible models and open the Wizard
-selector. Switch to another funded session to see how the choices change.
-Checking your options spends no credits.
+1. Open **My Taskwells → Inference Sessions**. Taskwell checks the balances
+   and models for your managed sessions and any external key connected in this tab.
+2. Choose **Gemini Wizard**. With the two balances above, only Inference Credits
+   qualify. Taskwell shows that choice automatically.
+3. Switch to **Local Wizard**. Compare both rates and choose **Pay with**.
+   Taskwell leaves the choice to you because each credit has its own value.
+4. Describe the work and review the model, credit and charge limit before confirming.
 
-## What we want to make easier
-
-Today you select a balance first. We want Taskwell to check all your managed
-balances together and show the Wizards each one can fund. You could see both
-ways to pay for the Local Wizard side by side before choosing one.
-
-When a provider adds a compatible model, Taskwell could offer a general-purpose
-Wizard automatically. You would still choose the balance and approve the work.
+**Refresh Wizards and balances** repeats the checks without spending credits.
+A reserved balance cannot pay for another request. If a session is unavailable,
+you can still use the other verified offers. A new compatible model without
+a specialized Wizard can appear as a **General Wizard**.
 
 [How a Credit Key finds the right session](milestone-007.md){ .md-button }
 
-[Read the 008 design brief](008-credit-aware-service-discovery.md)
+[Read the 008 repository brief](008-credit-aware-service-discovery.md)

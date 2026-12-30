@@ -71,17 +71,32 @@ def catalogue(data, credit):
 def profile(offer, credit):
     route = offer["route_id"]
     try:
+        if offer.get("available", True) is not True:
+            return None
         if route == qwen.ROUTE:
             version = qwen.check_rates(offer)
             cap = offer.get("max_charge_limit", offer["max_tender"])
             if cap > qwen.CALL_LIMIT or offer["output_limit"] > 16384:
                 return None
-        else:
+        elif route in PROFILES:
             model, provider, limit = PROFILES[route]
             row = metered.describe("Coding", offer, {identity(credit): credit.name}, session=True)
             if (row["model"] != model or row["provider"] != provider
                     or not 1 <= row["output_limit"] <= limit
                     or row["max_charge_limit"] > qwen.CALL_LIMIT
+                    or metered.positive(offer["prompt_overhead"]) != 256):
+                return None
+            version, cap = row["rate_version"], row["max_charge_limit"]
+        else:
+            # New session offers may use our plain-text completion path. Never
+            # downgrade a known model with a mismatched route to generic terms.
+            if (offer["model"] in (qwen.MODEL, LOCAL, GEMINI)
+                    or offer["pricing"] != "metered-v2"
+                    or not re.fullmatch(r"[a-zA-Z0-9_.-]{1,64}", offer["provider"])):
+                return None
+            operation = "Coding" if "coding" in offer else "Text"
+            row = metered.describe(operation, offer, {identity(credit): credit.name}, session=True)
+            if (row["output_limit"] > 16384 or row["max_charge_limit"] > qwen.CALL_LIMIT
                     or metered.positive(offer["prompt_overhead"]) != 256):
                 return None
             version, cap = row["rate_version"], row["max_charge_limit"]

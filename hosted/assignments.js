@@ -100,7 +100,7 @@ window.assignments = (() => {
       instruction:"Suggest three distinct ideas and a practical first step for each.",
       example:"How could a neighbourhood library attract more visitors?"}
   ];
-  function sessionWizards(rows) {
+  function sessionWizards(rows, verified = false) {
     const options = presets(rows).map(p => p.wizard);
     for (const row of rows) {
       if (row.model === "qwen3:8b" && ["metered-boumster-qwen3-8b-coding",
@@ -109,6 +109,11 @@ window.assignments = (() => {
       if (row.model === "gemini://gemini-3.1-flash-lite" && row.route === "metered-gemini-3-1-flash-lite")
         options.push({id:"gemini", name:"Gemini Wizard", model:row.model,
           instruction:"Give a complete, practical answer. For a web page, return one self-contained HTML file."});
+    }
+    if (verified && rows.length === 1 && !options.length) {
+      const {model} = rows[0];
+      options.push({id:"general/" + model, name:"General Wizard · " + model, model,
+        instruction:"Give a clear, practical answer to the request."});
     }
     return options;
   }

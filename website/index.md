@@ -43,8 +43,8 @@ Try the garden example here for free or [open Taskwell](https://taskwell.safebox
 
 One **User Session** lets you manage several **Inference Sessions**. Use
 **New Taskwell** for your working balance or **Inference Sessions** to
-choose a provider balance. Each Session API Key shows models that accept
-its credit. [See how to switch sessions and compare purchasing power](sessions.md).
+choose a Wizard across your funded sessions. When several balances
+can pay, compare the rates and select one. [See how to switch sessions and compare purchasing power](sessions.md).
 
 ### Continue Taskwell
 

@@ -133,6 +133,7 @@ class History:
         return dict(version=state["version"], managed=managed.summaries(state), reports=state.get("reports", []),
                     failure=state.get("failure"), running=running,
                     job=dict(id=job["id"], title=job["title"], ceiling=job["terms"]["ceiling"],
+                             source=job.get("source"),
                              name=job["terms"].get("name", qwen.CREDIT.name))
                     if job else None)
 
@@ -141,7 +142,7 @@ class History:
             job = state["job"]
             result, failure = purchase(key, job)
             if result:
-                report = {k: job[k] for k in ("id", "title", "parent", "root") if k in job}
+                report = {k: job[k] for k in ("id", "title", "parent", "root", "source") if k in job}
                 save_report(state, dict(report, status="complete", mode="session",
                     model=job["payload"]["model"], provider=job["terms"].get("provider", "openrouter"),
                     credit=job["terms"].get("credit", qwen.CREDIT.id),
@@ -198,6 +199,8 @@ class History:
                     if parent.get("credit", qwen.CREDIT.id) != terms["credit"]:
                         raise Conflict
                 state["job"] = dict(link, id=secrets.token_hex(16), retry=secrets.token_hex(32),
+                    # UI hint only. Never persist an external key. Resume still checks binding.
+                    source=data.get("managed", "external"),
                     title=title, binding=binding, terms=terms,
                     payload=dict(model=terms["model"], messages=messages, stream=False, max_tokens=terms["output"]))
             if not SLOTS.acquire(blocking=False):

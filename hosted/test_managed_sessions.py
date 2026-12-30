@@ -234,3 +234,38 @@ class Managed(unittest.TestCase):
                     break
                 time.sleep(.02)
         self.assertEqual(self.state()["reports"][0]["name"],B.name)
+
+    def test_discovery_cannot_redirect_a_pending_purchase(self):
+        one = self.fund(fixture.token("first", credit=B))["handle"]
+        two = self.fund(fixture.token("second"))["handle"]
+        terms, = self.post("connect",handle=one).json()["profiles"]
+        data = dict(op="start", title="Poem", rate_version=terms["rate_version"],
+                    version=self.state()["version"])
+        def submit(**kwargs):
+            return self.client.post(WORK, headers=self.headers, json=kwargs).status_code
+        def wait():
+            for _ in range(100):
+                state = self.state()
+                if not state["running"]:
+                    return state
+                time.sleep(.02)
+            self.fail("worker did not finish")
+        requests = []
+        def purchase(key,job):
+            requests.append((key,job["retry"],job["payload"]))
+            if len(requests) == 1:
+                raise httpx.ReadTimeout("lost response")
+            return dict(step="Final",answer="Done",input_tokens=5,output_tokens=10,estimate=1),None
+        with patch("session_work.purchase",side_effect=purchase):
+            self.assertEqual(submit(key=two, **data), 409)
+            self.assertEqual(submit(key=one, **data), 202)
+            pending = wait()
+            self.assertEqual(pending["job"]["source"],one)
+            self.post("connect",handle=two)
+            self.assertEqual(pending,self.state())
+            resume = dict(op="resume",id=pending["job"]["id"],version=pending["version"])
+            self.assertEqual(submit(key=two, **resume),409)
+            self.assertEqual(submit(key=one, **resume),202)
+            self.assertEqual(wait()["reports"][0]["source"],one)
+        self.assertEqual(len(requests),2)
+        self.assertEqual(requests[0],requests[1])

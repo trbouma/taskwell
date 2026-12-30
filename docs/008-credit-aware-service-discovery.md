@@ -1,6 +1,6 @@
 # 008 — Credit-Aware Service Discovery
 
-**Status — Design proposal grounded in the hosted Taskwell and Clear402 integration.**
+**Status — Implemented in hosted Taskwell and tested with synthetic sessions.**
 
 **The credits you hold determine the intelligence you can access.**
 
@@ -10,11 +10,11 @@ Session, the next question is “What can I do with it?”
 
 ## What works today
 
-Taskwell starts with a selected Inference Session. It reads the balance and
-asks Clear402 for the models available to that Session API Key. It checks the
-credit identity, pricing and limits against supported profiles. A separate
-set of Wizard mappings determines which tasks the interface can offer.
-A model can therefore appear in the catalogue without a runnable Wizard.
+Taskwell checks managed Inference Sessions when My Taskwells opens and
+refreshes offers after funding and purchases. The Wizard picker groups offers
+across balances. A sole match is selected automatically. Multiple matches
+require an explicit choice, including when the same credit is available
+through both a managed and an external key. Every purchase needs approval.
 
 The following snapshot comes from the [Clear402 session offers](https://compute.safebox.dev/sessions)
 and a read-only check of Taskwell’s compatibility rules. All four offers
@@ -31,7 +31,7 @@ These are four offers for three models. Grouping by model alone would
 discard one of the two ways to pay for Qwen3 8B. Grouping by Wizard alone
 would hide which balance funds the work.
 
-## Proposed discovery flow
+## Discovery flow
 
 1. **Start with the account.** List the signed-in user's managed Inference
    Sessions. Include an external key only while the user has connected it.
@@ -40,7 +40,7 @@ would hide which balance funds the work.
    that session's credential at its configured Clear402 origin. Distinguish
    available credits from reserved credits. Offer a top-up for a depleted
    managed session.
-3. **Find eligible offers.** Use public `/info` for service discovery and
+3. **Find eligible offers.** The public `/info` describes the service. The picker uses
    authenticated `/v1/models` for session eligibility. Verify the mint,
    credit unit and keyset against the session. Keep the session, model and
    route together through selection. Public listings alone cannot authorize work.
@@ -48,7 +48,7 @@ would hide which balance funds the work.
    rates, output and charge limits, delivery mode and capabilities required
    by the task. Reject unsupported terms. A chat-only model can answer a
    prompt without being offered a task that requires structured tool calls.
-5. **Present useful choices.** Group eligible offers by credit. Prefer
+5. **Present useful choices.** Group eligible balances by Wizard. Prefer
    specialized Wizards where configured. For a compatible new model with
    no mapping, offer a general-purpose Wizard using Taskwell's own instructions.
    Show the provider, rates, limits and applicable data-use notices.
@@ -62,7 +62,16 @@ other verified choices usable. Show an unavailable or unverified offer
 without allowing a purchase. Never send a key to an endpoint supplied by a
 model listing or silently substitute a different balance, provider or model.
 
-## What would demonstrate success?
+## General Wizard compatibility
+
+The fallback accepts new Clear402 session models with verified metered-v2
+rates, delivery after settlement, 256 tokens of prompt overhead, up to
+16,384 output tokens and a charge ceiling of at most 10,000 credits.
+Taskwell requests a text answer and executes no tools. Known routes keep
+their existing checks. A failed check cannot turn a known model into a
+General Wizard.
+
+## Verification scenarios
 
 - A user with only ImagineIF Credits sees the eligible Boumster offer.
   Adding Inference Credits reveals additional choices without another login.

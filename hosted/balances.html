@@ -157,8 +157,25 @@
     <p>Your <strong>User Session</strong> signs you in to Taskwell. You can use several
       <strong>Inference Sessions</strong> from this workspace. Each has its own Session API Key,
       prepaid balance and compatible models. Signing out leaves those balances at Clear402.</p>
+    <h3>Do a Taskwell with a Wizard</h3>
+    <p>Choose a Wizard first. If several balances can pay, choose which to use.
+      You’ll review the charge before any credits are spent.</p>
+    <p id="sessionDiscovery" role="status"></p>
+    <p id="sessionProgress" role="status"></p>
+    <button type="button" id="sessionResume" hidden>Resume saved inference request</button>
+    <div id="sessionForm" hidden>
+      <label>Choose a Wizard<select id="sessionWizard"></select></label>
+      <label id="sessionPayLabel" hidden>Pay with<select id="sessionPay"></select></label>
+      <ul id="sessionChoices" hidden></ul>
+      <p id="sessionTerms" aria-live="polite"></p>
+      <label>What would you like done?
+        <textarea id="sessionTask" rows="5" autocomplete="off"></textarea>
+      </label>
+      <button type="button" id="sessionRun">Do a Taskwell with this Inference Session</button>
+    </div>
+    <button id="sessionDiscover" type="button" class="secondary">Refresh Wizards and balances</button>
     <h3>Managed by Taskwell</h3>
-    <p>Choose a saved Inference Session or paste a Credit Key. Taskwell matches it to an existing
+    <p>View a balance or paste a Credit Key. Taskwell matches it to an existing
       balance for that credit or offers to open a new Inference Session.
       Taskwell stores the Session API Key and Recovery Key encrypted for your account.</p>
     <div id="managedList"></div>
@@ -192,27 +209,17 @@
     </div>
     <p id="sessionStatus" role="status"></p>
     <div id="sessionDetails" hidden>
-      <h3>Selected Inference Session</h3>
+      <h3>Inference Session details</h3>
       <strong id="sessionCredit"></strong>
       <p id="sessionAmounts"></p>
       <details><summary>Credit identity</summary><p id="sessionIdentity"></p></details>
       <h3>Compatible models</h3>
       <ul id="sessionModels"></ul>
     </div>
-    <p id="sessionProgress" role="status"></p>
-    <button type="button" id="sessionResume" hidden>Resume saved inference request</button>
-    <div id="sessionForm" hidden>
-      <label>Choose a wizard for this Inference Session<select id="sessionWizard"></select></label>
-      <label>What would you like done?
-        <textarea id="sessionTask" rows="5" autocomplete="off"></textarea>
-      </label>
-      <p id="sessionTerms"></p>
-      <button type="button" id="sessionRun">Do a Taskwell with this Inference Session</button>
-    </div>
     <div id="sessionActions" hidden>
       <button type="button" id="sessionRefresh">Refresh Inference Session</button>
       <button type="button" id="sessionForget">Disconnect</button>
-      <p class="note">Disconnecting clears the selection in this tab. Your Inference Session stays open at Clear402. New Taskwell above uses your separate Taskwell working balance.</p>
+      <p class="note">Disconnecting clears these details and any external key in this tab. Managed balances remain available to Wizards. Your Inference Session stays open at Clear402. New Taskwell above uses your separate Taskwell working balance.</p>
     </div>
   </section>
   <!--session-end-->

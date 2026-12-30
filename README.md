@@ -184,7 +184,9 @@ for confirmation before creating or topping up an Inference Session.
 [Follow three Credit Keys across two balances](website/milestone-007.md).
 
 [008 — Credit-Aware Service Discovery](docs/008-credit-aware-service-discovery.md)
-proposes showing eligible Wizards across funded Inference Sessions.
+explains how Taskwell finds Wizards across funded Inference Sessions.
+Choose a Wizard and Taskwell matches the only eligible balance or asks
+which balance to spend from. Review the rates before approving.
 [Compare the same answer across two credits](website/milestone-008.md)
 and see why one model can have two prices.
 

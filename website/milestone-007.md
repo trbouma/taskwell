@@ -35,8 +35,8 @@ You never have to find or copy the matching Session API Key.
 ## Which balance pays for my next Taskwell?
 
 Your **User Session** is your sign-in. Each **Inference Session** gives you
-a separate prepaid balance at Clear402. Choose **Use this Inference Session**
-beside the credit you want to spend, then pick a compatible wizard.
+a separate prepaid balance at Clear402. [Choose a Wizard](milestone-008.md)
+and check which balance will pay. If several qualify, choose under **Pay with**.
 You can switch models within that balance or switch balances without
 signing out.
 

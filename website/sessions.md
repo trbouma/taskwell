@@ -25,9 +25,15 @@ the other balance in its original credit.
    **Review Credit Key**. A Credit Key carries spendable value. Keep it private.
 2. Check the credit and amount. Choose **Create and fund Inference Session**
    for a new credit identity or **Confirm top-up** for a matching managed session.
-3. To switch later, choose **Use this Inference Session** beside the credit you
-   want to spend. Check the available balance, choose a wizard and review the
-   maximum charge before selecting **Do a Taskwell with this Inference Session**.
+3. Choose a Wizard. Taskwell automatically matches a single eligible balance.
+   When several can pay, compare their rates and make a choice under **Pay with**.
+4. Review the model, credit and charge limit. Select **Do a Taskwell with this
+   Inference Session** and confirm. **Refresh Wizards and balances** checks
+   current offers without making a purchase.
+
+Use **View Inference Session** for details and closure. **Continue Taskwell**
+prefers the original funding source and checks the original credit, provider
+and model. If the key was external, reconnect it before continuing.
 
 **New Taskwell** uses your separate Taskwell working balance. **Test Drive**
 has its own guest workspace.
@@ -79,7 +85,7 @@ response. Taskwell displays provider terms and does no currency conversion.
 
 | Action | What happens |
 | --- | --- |
-| Disconnect | Clears the selection in this tab. The Inference Session remains open. Reloading also clears an external key. |
+| Disconnect | Clears the details and external key in this tab. Managed sessions remain available to Wizards. The Inference Session remains open. Reloading also clears an external key. |
 | Sign out | Ends your Taskwell User Session. Managed Inference Sessions remain available when you sign back in. Submitted work can still finish. |
 | Close Inference Session and collect change | Permanently closes only the selected managed Inference Session and returns any remaining credits as a Credit Key. |
 

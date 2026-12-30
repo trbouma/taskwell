@@ -203,3 +203,41 @@ class SessionWork(unittest.TestCase):
             response = dict(model=session_link.LOCAL, usage=dict(prompt_tokens=500, completion_tokens=count),
                             choices=[dict(message=dict(role="assistant", content="OK"), finish_reason="stop")])
             self.assertEqual(session_work.answer(response, job)["estimate"], expected)
+
+    def test_new_verified_session_model_and_changed_terms(self):
+        row = self.f.models["data"][0]
+        offer = row["clear402"][0]
+        row["id"] = "example/new-model"
+        offer.update(model=row["id"], route_id="example-v2", provider="example")
+        def sign():
+            offer.pop("rate_version", None)
+            offer["rate_version"] = qwen.digest(offer)
+        sign()
+        first, = self.f.check().json()["profiles"]
+        self.assertEqual(first["model"], row["id"])
+        offer.update(output_per_million=500000)
+        sign()
+        self.assertEqual(self.post(rate_version=first["rate_version"]).status_code,409)
+        self.assertFalse(self.calls)
+        self.assertEqual(self.post(rate_version=offer["rate_version"]).status_code,202)
+        report, = self.read()["reports"]
+        self.assertEqual(report["source"], "external")
+        self.assertEqual(report["answers"][0]["estimate"],4)
+        self.assertEqual(self.calls[0][1]["model"],row["id"])
+
+    def test_general_session_model_requires_supported_contract(self):
+        row = self.f.models["data"][0]
+        row["id"] = "example/new-model"
+        offer = dict(row["clear402"][0], model=row["id"], route_id="example-v2", provider="example")
+        offer.pop("rate_version")
+        for changes in (dict(max_charge_limit=10001), dict(prompt_overhead=300),
+                        dict(available=False), dict(coding={"version":2,"tools":True,"max_tokens":16384}),
+                        dict(route_id=qwen.ROUTE), dict(output_limit=20000),
+                        dict(cached_input_per_million=10)):
+            with self.subTest(changes=changes):
+                bad = dict(offer, **changes)
+                bad["rate_version"] = qwen.digest(bad)
+                row["clear402"] = [bad]
+                self.assertEqual(self.f.check().json()["profiles"],[])
+                self.assertEqual(self.post(rate_version=bad["rate_version"]).status_code,409)
+        self.assertFalse(self.calls)

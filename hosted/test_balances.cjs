@@ -938,3 +938,70 @@ test("managed funding confirms inline, selects the matching session and sends on
   assert.equal(calls[3].key,handle);
   assert.doesNotMatch(JSON.stringify(calls.slice(2)),/cashuBsynthetic/);
 });
+
+test("Wizard-first discovery separates balances, asks on ties and sends only the approved handle and rate",async()=>{
+  const elements={}, calls=[], approvals=[];
+  const node=(tag,text)=>({tag,text,value:"",dataset:{},children:[],focus(){},scrollIntoView(){},
+    setAttribute(){},prepend(){},append(...items){this.children.push(...items)},replaceChildren(...items){this.children=items}});
+  const el=id=>elements[id]??=node("div","");
+  const first="managed:"+"a".repeat(32), second="managed:"+"b".repeat(32);
+  const managed=[{handle:first,name:"Inference Credits"},{handle:second,name:"ImagineIF Credits"},
+    {handle:"pending",action:"topup"},{handle:"closed",refund:20}];
+  const work={version:7,reports:[],managed};
+  let offline=false, reserved=0;
+  const context=vm.createContext({window:{addEventListener(){}},clearTimeout,AbortController,
+    Option:function(label,value){this.label=label;this.value=value},balances:[],el,node,csrf:"csrf",busy:false,
+    document:{body:{dataset:{}},getElementById:el,createElement:node},confirm:text=>{approvals.push(text);return true},
+    async fetch(url,options){
+      if(!options.body)return {ok:true,json:()=>work};
+      const data=JSON.parse(options.body);
+      calls.push(data);
+      if(url==="/balances/session/work")return {status:202};
+      const a=data.handle===first;
+      if(a && offline)throw Error("unavailable");
+      const name=managed[a?0:1].name;
+      const models=[{model:"qwen3:8b",route:"metered-boumster-qwen3-8b-"+(a?"coding":"secondary")}];
+      if(a) models.push({model:"gemini://gemini-3.1-flash-lite",route:"metered-gemini-3-1-flash-lite"},
+        {model:"demo/new",route:"example"});
+      return {ok:true,json:()=>({name,available:a?800:reserved?0:30,reserved:a?0:reserved,state:"active",models,
+        profiles:models.map(r=>({...r,name,rate_version:r.route,pricing:"metered-v2",input_per_million:0,
+          output_per_million:a?500000:5000,ceiling:21,tender:1000}))})};
+    }});
+  for(const file of ["assignments.js","session_link.js"])
+    vm.runInContext(require("node:fs").readFileSync(__dirname+"/"+file,"utf8"),context);
+  await tick();
+  assert.deepEqual(calls.map(d=>[d.op,d.handle]),[["connect",first],["connect",second]]);
+  const wizard=el("sessionWizard"), pay=el("sessionPay");
+  assert.deepEqual(wizard.children.map(o=>o.label),["Local Wizard","Gemini Wizard","General Wizard · demo/new"]);
+  assert.equal(el("sessionRun").disabled,true);
+  assert.equal(pay.value,"");
+  assert.match(pay.children[1].label,/Inference Credits.*800/);
+  assert.match(pay.children[2].label,/ImagineIF Credits.*30/);
+  assert.doesNotMatch(JSON.stringify(pay.children),/managed:/);
+  el("sessionTask").value="Write a poem";
+  await el("sessionRun").onclick();
+  assert.equal(approvals.length,0);
+  pay.value=pay.children[2].value;
+  pay.onchange();
+  await el("sessionRun").onclick();
+  assert.match(approvals[0],/ImagineIF Credits.*30 available/);
+  assert.equal(calls[2].key,second);
+  assert.equal(calls[2].rate_version,"metered-boumster-qwen3-8b-secondary");
+  wizard.value="gemini";
+  wizard.onchange();
+  assert.equal(el("sessionPayLabel").hidden,true);
+  el("sessionTask").value="Another poem";
+  await el("sessionRun").onclick();
+  const starts=calls.filter(d=>d.op==="start");
+  assert.equal(starts.length,2);
+  assert.equal(starts[1].key,first);
+  assert.equal(starts[1].rate_version,"metered-gemini-3-1-flash-lite");
+  offline=true;
+  await el("sessionDiscover").onclick();
+  assert.match(el("sessionDiscovery").textContent,/could not be checked/);
+  assert.match(el("sessionTerms").textContent,/ImagineIF Credits/);
+  reserved=30;
+  await el("sessionDiscover").onclick();
+  assert.equal(el("sessionForm").hidden,true);
+  assert.equal(el("sessionRun").disabled,true);
+});

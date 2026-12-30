@@ -6,35 +6,89 @@
 
   const path = "/balances/session/work", progress = el("sessionProgress");
   const history = {id:"session", name:"Inference Session", reports:[]};
-  let view, rates, profiles = [], saving = false, timer, generation = 0;
+  let view, selected, profiles = [], saving = false, timer, generation = 0;
 
   function describe(terms) {
     const price = terms.input_per_million === 0 && terms.output_per_million < 1000000 &&
       1000000 % terms.output_per_million === 0
       ? "Free input · 1 credit per " + (1000000 / terms.output_per_million).toLocaleString() +
         " output tokens, rounded up per answer" : window.assignments.pricing(terms);
-    return terms.model + " · " + price +
+    return terms.model + (terms.provider ? " · " + terms.provider : "") + " · " + price +
+      (terms.output ? " · " + terms.output.toLocaleString() + " output tokens maximum" : "") +
       ". Up to " + terms.ceiling.toLocaleString() + " " + terms.name +
-      " per request, limited by the shared balance when processed.";
+      " per request, limited by the shared balance when processed." +
+      (terms.provider === "gemini" ? " Google may use free-tier prompts to improve its products. Avoid sensitive data." : "");
   }
-  const picker = el("sessionWizard");
-  picker.onchange = () => {
-    rates = profiles.find(w => w.id === picker.value)?.terms;
-    el("sessionTerms").textContent = rates ? describe(rates) : "";
+  const picker = el("sessionWizard"), payment = el("sessionPay");
+  const discovery = el("sessionDiscovery");
+  const sources = new Map();
+  const managedKey = key => key.startsWith("managed:");
+  function label(option) {
+    return option.terms.name + " · " + option.available.toLocaleString() + " available · " +
+      (managedKey(option.key) ? "Managed by Taskwell" : "External key");
+  }
+  function chosen() {
+    return profiles.find(w => w.id === picker.value && w.slot === payment.value);
+  }
+  payment.onchange = () => {
+    selected = chosen();
+    el("sessionTerms").textContent = selected ? label(selected) + " · " + describe(selected.terms) :
+      "Choose the balance to spend from. Credit values can differ.";
     controls();
   };
+  picker.onchange = () => {
+    const choices = profiles.filter(w => w.id === picker.value);
+    const options = choices.map(w => new Option(label(w), w.slot));
+    const comparison = el("sessionChoices");
+    comparison.hidden = choices.length < 2;
+    comparison.replaceChildren(...choices.map(w =>
+      node("li", label(w) + " · " + window.assignments.pricing(w.terms))));
+    if (choices.length > 1) options.unshift(new Option("Choose a balance", ""));
+    payment.replaceChildren(...options);
+    payment.value = choices.length === 1 ? choices[0].slot : "";
+    el("sessionPayLabel").hidden = choices.length < 2;
+    payment.onchange();
+  };
+
+  function populate() {
+    profiles = [];
+    const names = new Map();
+    for (const [key, result] of sources) {
+      if (result.state !== "active" || !result.available || result.reserved) continue;
+      for (const terms of result.profiles || []) {
+        if (result.available > terms.tender) continue;
+        const matches = result.models.filter(r => r.route === terms.route && r.model === terms.model);
+        for (const wizard of window.assignments.sessionWizards(matches, true)) {
+          names.set(wizard.id, wizard.name);
+          // Use local option numbers. Neither credentials nor handles belong in the DOM.
+          profiles.push({...wizard, terms, key, available:result.available, slot:String(profiles.length)});
+        }
+      }
+    }
+    const prior = picker.value;
+    picker.replaceChildren(...Array.from(names, ([id,name]) => new Option(name,id)));
+    picker.value = names.has(prior) ? prior : profiles[0]?.id || "";
+    picker.onchange();
+  }
 
   const managedPath = "/balances/session/managed";
   const managedStatus = el("managedStatus");
   let review, collecting, snapshot;
+  function resumeKey() {
+    const source = view?.job?.source;
+    if (source === "external") return managedKey(connected) ? "" : connected;
+    return source || connected;
+  }
   function controls() {
     const locked = saving || !view || view.running || !!view.job || !!pending;
-    el("sessionResume").hidden = !view?.job || view.running || !connected;
+    el("sessionResume").hidden = !view?.job || view.running || !resumeKey();
     el("sessionResume").disabled = saving || !!pending;
-    el("sessionForm").hidden = !rates || !profiles.length || !!view?.job;
-    el("sessionRun").disabled = locked;
-    el("sessionRefresh").disabled = !!pending || saving;
-    el("sessionConnect").disabled = !!pending || saving;
+    el("sessionForm").hidden = !profiles.length || !!view?.job;
+    el("sessionRun").disabled = locked || !selected;
+    picker.disabled = payment.disabled = locked;
+    el("sessionDiscover").disabled = saving || !!pending || !view || view.running;
+    el("sessionRefresh").disabled = !!pending || saving || !!view?.running;
+    el("sessionConnect").disabled = !!pending || saving || !!view?.running;
     el("sessionForget").disabled = saving;
     el("managedPanel").disabled = locked;
     el("managedAck").disabled = locked;
@@ -58,14 +112,15 @@
         progress.textContent = "Using the selected Inference Session…";
         timer = setTimeout(loadWork, 2500);
       } else if (state.job) {
-        progress.textContent = "Result unconfirmed. Reconnect the original Inference Session to resume “" +
+        progress.textContent = (resumeKey() ? "Result unconfirmed. Resume “" :
+          "Result unconfirmed. Reconnect the original Inference Session to resume “") +
           state.job.title + "” with the same request ID. Do not start a replacement.";
       } else if (state.failure) {
         progress.textContent = state.failure === "coding_output_limit"
           ? "The last answer reached its output limit. Try a smaller task."
           : "The last inference request stopped (" + state.failure.replaceAll("_"," ") + "). Check your balance.";
       } else if (finished) progress.textContent = "Completed. See Taskwell History.";
-      if (changed && !state.job && connected && !saving) await check();
+      if (changed && !state.job && !saving && (connected || state.managed?.length)) await check();
     } catch {
       if (current !== generation) return;
       view = null;
@@ -99,12 +154,12 @@
       saving = false;
       controls();
     }
-    if (connected && data.op !== "delete" && !view?.running) await check();
+    if ((connected || view?.managed?.length) && data.op !== "delete" && !view?.running) await check();
     return accepted;
   }
 
   async function start(title, parent, feedback) {
-    if (saving || pending || !view || view.running || view.job || !connected || !rates) {
+    if (saving || pending || !view || view.running || view.job || !profiles.length) {
       feedback.textContent = "Choose a funded Inference Session with a compatible model and finish any pending work.";
       return false;
     }
@@ -112,31 +167,36 @@
       feedback.textContent = "Enter up to 2,000 characters without any keys.";
       return false;
     }
-    let terms = rates;
+    let option = chosen();
     if (parent) {
       const prior = history.reports.find(r => r.id === parent);
-      terms = profiles.find(w => w.model === prior?.model &&
-        w.terms.name === (prior.name || "Inference Credits"))?.terms;
-      if (!terms) {
-        feedback.textContent = "Reconnect an Inference Session with the original credit and model to continue.";
+      const compatible = profiles.filter(w => w.model === prior?.model &&
+        w.terms.name === (prior.name || "Inference Credits") &&
+        (!prior.credit || prior.credit === w.terms.credit) &&
+        (!prior.provider || prior.provider === w.terms.provider));
+      const keys = new Set(compatible.map(w => w.key));
+      const original = compatible.find(w => prior.source === (managedKey(w.key) ? w.key : "external"));
+      const explicit = compatible.find(w => w.key === option?.key && w.model === option.model);
+      option = original || (keys.size === 1 && !prior?.source ? compatible[0] : explicit);
+      if (!option) {
+        feedback.textContent = "Select the original credit and model in Inference Sessions to continue.";
         return false;
       }
     } else {
-      const wizard = profiles.find(w => w.id === el("sessionWizard").value);
-      if (!wizard) return false;
-      terms = wizard.terms;
-      title += " " + wizard.instruction;
+      if (!option) return false;
+      title += " " + option.instruction;
     }
-    if (!confirm(title + "\n\n" + describe(terms) +
+    const {key, terms} = option;
+    if (!confirm(title + "\n\n" + label(option) + "\n" + describe(terms) +
         "\nSpend from this Inference Session?")) return false;
-    return send({op:"start", key:connected, rate_version:terms.rate_version, title, parent}, feedback);
+    return send({op:"start", key, rate_version:terms.rate_version, title, parent}, feedback);
   }
 
   window.sessionWork = {history, start, remove:(id, feedback) => send({op:"delete", id}, feedback)};
   el("sessionResume").onclick = () => {
-    if (connected && view?.job && confirm("Resume the original inference request? This can complete the purchase for up to " +
+    if (resumeKey() && view?.job && confirm("Resume the original inference request? This can complete the purchase for up to " +
         view.job.ceiling.toLocaleString() + " " + view.job.name + "."))
-      return send({op:"resume", key:connected, id:view.job.id}, progress);
+      return send({op:"resume", key:resumeKey(), id:view.job.id}, progress);
   };
   el("sessionRun").onclick = async () => {
     const task = el("sessionTask");
@@ -144,8 +204,6 @@
     if (await start(original.trim().replace(/\s+/g," "), undefined, progress) && task.value === original)
       task.value = "";
   };
-  loadWork();
-
   function forget() {
     pending?.abort();
     pending = undefined;
@@ -156,79 +214,92 @@
     el("sessionDetails").hidden = el("sessionActions").hidden = true;
     el("sessionCredit").textContent = el("sessionAmounts").textContent = el("sessionIdentity").textContent = "";
     el("sessionModels").replaceChildren();
-    profiles = [];
-    rates = null;
-    controls();
+    sources.clear();
+    discovery.textContent = "";
+    populate();
   }
 
-  async function check() {
-    if (pending) return;
-    const key = connected || field.value.trim();
+  async function inspect(key, signal) {
+    const managed = managedKey(key);
+    const response = await fetch(managed ? managedPath : "/balances/session", {
+      method:"POST", headers:{"Content-Type":managed ? "application/json" : "text/plain", "X-Taskwell-CSRF":csrf},
+      body:managed ? JSON.stringify({op:"connect", handle:key, version:view.version}) : key,
+      signal, redirect:"error", cache:"no-store"
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(response.status === 403 || result.detail === "Sign in required"
+      ? "Sign in again to connect." : response.status === 409
+      ? "Finish funding your Inference Session in Clear402 first." : "Could not verify this session. Check the key or refresh.");
+    return result;
+  }
+
+  function details(key, result) {
+    snapshot = result;
+    connected = key;
+    el("sessionEntry").hidden = true;
+    el("sessionDetails").hidden = el("sessionActions").hidden = false;
+    el("sessionCredit").textContent = result.name + (managedKey(key) ? " · Managed by Taskwell" : " · External key");
+    el("sessionAmounts").textContent = result.available.toLocaleString() + " available · " +
+      result.reserved.toLocaleString() + " reserved";
+    el("sessionIdentity").textContent = result.unit + " · " + result.mint;
+    const models = el("sessionModels");
+    models.replaceChildren();
+    for (const row of result.models) {
+      const verified = result.profiles?.some(p => p.route === row.route && p.model === row.model);
+      const names = window.assignments.sessionWizards([row], verified).map(w => w.name);
+      models.append(node("li", row.model + " · " + (names.join(", ") || "No matching wizard")));
+    }
+    if (!result.models.length) models.append(node("li", "No compatible models are available right now."));
+    status.textContent = "Connected · " + result.state + " · checked " + new Date().toLocaleTimeString();
+  }
+
+  async function check(key = connected) {
+    if (pending || saving || view?.running) return;
+    const controller = pending = new AbortController();
+    const handles = (view?.managed || []).filter(item => !item.action && !item.refund).map(item => item.handle);
+    const keys = new Set(key ? [key, ...handles] : handles);
+    snapshot = undefined;
+    el("sessionDetails").hidden = true;
+    sources.clear();
+    profiles = [];
+    selected = undefined;
+    controls();
+    field.disabled = true;
+    discovery.textContent = "Checking balances and models…";
+    let failed = 0;
+    // Managed reads use the owner's existing exclusive lock. Inspect in sequence.
+    for (const source of keys) {
+      try {
+        const result = await inspect(source, controller.signal);
+        if (controller.signal.aborted) return;
+        sources.set(source, result);
+        if (source === key) details(source, result);
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        failed++;
+        if (source === key) {
+          status.textContent = error.message;
+          connected = "";
+          el("sessionEntry").hidden = false;
+          el("sessionActions").hidden = true;
+        }
+      }
+    }
+    pending = undefined;
+    field.disabled = false;
+    populate();
+    discovery.textContent = (profiles.length ? "" : "No funded Wizard available. Check your balances or add a Credit Key. ") +
+      (failed ? "Some sessions could not be checked. Refresh to retry." : "");
+  }
+
+  function connect() {
+    const key = field.value.trim();
     field.value = "";
-    const managed = connected && connected.startsWith("managed:");
-    if (!managed && !/^sk-[a-f0-9]{64}$/.test(key)) {
+    if (!/^sk-[a-f0-9]{64}$/.test(key)) {
       status.textContent = "Enter a Clear402 Session API Key beginning with sk-.";
       return;
     }
-    snapshot = undefined;
-    const controller = pending = new AbortController();
-    field.disabled = el("sessionConnect").disabled = el("sessionRefresh").disabled = true;
-    el("sessionDetails").hidden = true;
-    profiles = [];
-    rates = null;
-    controls();
-    status.textContent = "Checking balance and models…";
-    try {
-      const response = await fetch(managed ? managedPath : "/balances/session", {
-        method:"POST", headers:{"Content-Type":managed ? "application/json" : "text/plain", "X-Taskwell-CSRF":csrf},
-        body:managed ? JSON.stringify({op:"connect", handle:key, version:view.version}) : key, signal:controller.signal, redirect:"error", cache:"no-store"
-      });
-      const result = await response.json();
-      if (controller.signal.aborted) return;
-      if (!response.ok) {
-        if (![400,401,403,409].includes(response.status)) throw new Error();
-        forget();
-        status.textContent = response.status === 403 || result.detail === "Sign in required"
-          ? "Sign in again to connect." : response.status === 409
-          ? "Finish funding your Inference Session in Clear402 first." : "Check your Session API Key and try again.";
-        return;
-      }
-      snapshot = result;
-      connected = key;
-      el("sessionEntry").hidden = true;
-      el("sessionDetails").hidden = el("sessionActions").hidden = false;
-      el("sessionCredit").textContent = result.name + (managed ? " · Managed by Taskwell" : " · External key");
-      el("sessionAmounts").textContent = result.available.toLocaleString() + " available · " +
-        result.reserved.toLocaleString() + " reserved";
-      el("sessionIdentity").textContent = result.unit + " · " + result.mint;
-      const models = el("sessionModels");
-      models.replaceChildren();
-      for (const row of result.models) {
-        const names = window.assignments.matchingWizards([row]);
-        models.append(node("li", row.model + " · " + (names.join(", ") || "No matching wizard")));
-      }
-      if (!result.models.length) models.append(node("li", "No compatible models are available right now."));
-      for (const terms of result.profiles || []) {
-        if (!result.available || result.available > terms.tender || result.reserved) continue;
-        const matches = result.models.filter(r => r.route === terms.route && r.model === terms.model);
-        for (const wizard of window.assignments.sessionWizards(matches))
-          profiles.push({...wizard, terms});
-      }
-      const prior = picker.value;
-      picker.replaceChildren(...profiles.map(w => new Option(w.name, w.id)));
-      picker.value = profiles.find(w => w.id === prior)?.id || profiles[0]?.id || "";
-      picker.onchange();
-      status.textContent = "Connected · " + result.state + " · checked " + new Date().toLocaleTimeString() +
-        (rates ? "" : " · No wizard available for this balance.");
-    } catch {
-      if (!controller.signal.aborted) status.textContent = "Could not check the Inference Session. Try again.";
-    } finally {
-      if (pending === controller) {
-        pending = undefined;
-        controls();
-        field.disabled = el("sessionConnect").disabled = el("sessionRefresh").disabled = false;
-      }
-    }
+    return check(key);
   }
 
   function renderManaged(locked) {
@@ -243,7 +314,14 @@
     }
     for (const item of view.managed) {
       const handle = item.handle;
-      list.append(node("strong", item.name));
+      const result = sources.get(handle);
+      const summary = result ? result.available.toLocaleString() + " available" +
+        (result.reserved ? " · " + result.reserved.toLocaleString() + " reserved" : "") +
+        (result.state === "models unavailable" ? " · models unavailable" :
+         !result.available && !result.reserved ? " · top up with a Credit Key" :
+         !result.reserved && !profiles.some(w => w.key === handle) ? " · no eligible Wizard" : "")
+        : pending || item.action || item.refund || view.job ? "" : "unverified";
+      list.append(node("strong", item.name + (summary ? " · " + summary : "")));
       if (item.action) {
         action("Resume " + ({create:"funding",topup:"top-up",close:"closure"})[item.action],
           () => manage({op:"resume",handle}));
@@ -251,7 +329,9 @@
         action("Collect " + item.refund.toLocaleString() + " remaining credits",
           () => manage({op:"collect",handle}));
       } else {
-        action(handle === connected ? "Refresh this Inference Session" : "Use this Inference Session", () => {
+        action(handle === connected ? "Refresh details" : "View Inference Session", () => {
+          if (connected && !managedKey(connected) &&
+              !confirm("Disconnect this tab’s external key to view the managed Inference Session?")) return;
           forget();
           connected = handle;
           return check();
@@ -340,9 +420,8 @@
       }
       saving = false;
       controls();
-      if (activate && view) {
-        forget();
-        connected = activate;
+      if (view && !["review","collect"].includes(op)) {
+        if (activate && (!connected || managedKey(connected))) connected = activate;
         await check();
       }
     }
@@ -365,7 +444,12 @@
       return manage({op:"ack", handle:collecting});
   };
   window.addEventListener("pagehide", () => { clearReview(); clearRefund(); forget(); });
-  el("sessionForget").onclick = forget;
-  el("sessionConnect").onclick = el("sessionRefresh").onclick = check;
-  field.onkeydown = event => { if (event.key === "Enter") check(); };
+  el("sessionForget").onclick = () => {
+    forget();
+    if (view?.managed?.length) return check();
+  };
+  el("sessionConnect").onclick = connect;
+  el("sessionRefresh").onclick = el("sessionDiscover").onclick = () => check();
+  field.onkeydown = event => { if (event.key === "Enter") connect(); };
+  loadWork();
 })();
