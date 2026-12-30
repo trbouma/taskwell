@@ -29,8 +29,12 @@ window.assignments = (() => {
     row.price === 2 ? Math.min(3, b.pairs || 0) :
       Math.min(6, row.max_tender ? (b.fixed_available ?? b.available) : b.singles);
   function pricing(row) {
-    if (row.image) return "5,000 Inference Credits per image";
     const format = n => n.toLocaleString("en-US", {maximumFractionDigits:6});
+    if (row.image) {
+      if (row.price) return format(row.price) + " Inference Credits per image";
+      return format(row.output_per_million / row.denominator) +
+        " Inference Credits per output token · Free input · Up to " + format(row.max_charge) + " Inference Credits per image";
+    }
     if (row.pricing === "metered-v1") return "1 credit per input or output token";
     const input = row.input_per_million, output = row.output_per_million;
     if (row.model === "qwen2.5-coder:7b" && input === 0 && output === 500000)
@@ -661,6 +665,13 @@ window.assignments = (() => {
     const receipt = saved.image;
     report.append(node("p", saved.title), node("p", number(receipt.charged) +
       " Inference Credits charged · " + number(receipt.remaining) + " remaining at purchase"));
+    if (receipt.usage) {
+      const usage = receipt.usage, terms = receipt.terms;
+      const capped = usage.completion_tokens * terms.output_per_million > terms.max_charge * terms.denominator;
+      report.append(node("p", number(usage.prompt_tokens) + " input tokens · " +
+        number(usage.completion_tokens) + " output tokens · " + pricing({...terms, image:true}) +
+        (capped ? " · Charge capped" : "")));
+    }
     const note = node("p", "");
     report.append(note);
     if (Date.now() >= receipt.expires_at * 1000) {

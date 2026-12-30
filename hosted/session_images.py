@@ -1,4 +1,4 @@
-"""Fixed-price Clear402 image purchases on the existing session journal."""
+"""Fixed-price and metered Clear402 image purchases on the existing session journal."""
 import asyncio
 import base64
 import hashlib
@@ -32,6 +32,13 @@ def verify(offer):
                     provider="openrouter", model=MODEL, n=1, size="1024x1024",
                     output_format="png", response_format="b64_json", quality="low",
                     max_prompt_chars=1500, download_seconds=86400, price=PRICE, max_tender=tender)
+    if "price" not in offer:
+        rate = offer["output_per_million"]
+        if type(rate) is not int or not 1 <= rate <= 999999999:
+            raise ValueError
+        expected.update(pricing="metered-v2", input_per_million=0, cached_input_per_million=0,
+                        output_per_million=rate, max_charge=expected.pop("price"),
+                        denominator=1000000, rounding="ceil_total")
     version = hashlib.sha256(canonical(["session-image-v1", expected]).encode()).hexdigest()
     expected["rate_version"] = version
     if canonical(offer) != canonical(expected):
@@ -54,6 +61,21 @@ async def discover(client, read, available):
     return None
 
 
+def expected_charge(offer, receipt):
+    if "price" in offer:
+        if "usage" in receipt:
+            raise ValueError
+        return offer["price"]
+    usage = receipt["usage"]
+    if set(usage) != {"prompt_tokens", "completion_tokens", "total_tokens"}:
+        raise ValueError
+    i, o = usage["prompt_tokens"], usage["completion_tokens"]
+    if (not all(type(n) is int for n in usage.values()) or not 0 <= i <= 1048576
+            or not 1 <= o <= 1048576 or i + o != usage["total_tokens"]):
+        raise ValueError
+    return min(offer["max_charge"], (o * offer["output_per_million"] + 999999) // 1000000)
+
+
 def purchase(client, headers, job):
     from balances import unique
     with client.stream("POST", POST, headers=headers, json=job["payload"]) as response:
@@ -66,7 +88,7 @@ def purchase(client, headers, job):
         status = response.status_code
     if status != 200:
         code = body["error"]["code"]
-        if (status, code) in {(502, "image_generation_failed"), (504, "image_timeout"),
+        if (status, code) in {(502, "image_generation_failed"), (502, "image_invalid_usage"), (504, "image_timeout"),
                               (409, "purchase_not_charged")}:
             return None, code
         if not job.get("replaying") and (status, code) in {
@@ -81,10 +103,14 @@ def purchase(client, headers, job):
 
     receipt = body["receipt"]
     offer = job["terms"]["image"]
-    if (set(receipt) != {"id", "created", "expires_at", "terms", "charged", "remaining", "sha256"}
+    charge = expected_charge(offer, receipt)
+    fields = {"id", "created", "expires_at", "terms", "charged", "remaining", "sha256"}
+    if "price" not in offer:
+        fields.add("usage")
+    if (set(receipt) != fields
             or canonical(receipt["terms"]) != canonical(offer)
             or not all(type(receipt[k]) is int for k in ("created", "expires_at", "charged", "remaining"))
-            or receipt["charged"] != PRICE or not 0 <= receipt["remaining"] <= offer["max_tender"] - PRICE
+            or receipt["charged"] != charge or not 0 <= receipt["remaining"] <= offer["max_tender"] - charge
             or not 0 < receipt["created"] <= time.time() + 300
             or (status == 410 and receipt["expires_at"] > time.time() + 300)
             or receipt["expires_at"] != receipt["created"] + offer["download_seconds"]

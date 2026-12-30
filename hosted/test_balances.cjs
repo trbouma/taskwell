@@ -1074,18 +1074,23 @@ test("Wizard-first discovery separates balances, asks on ties and sends only the
   assert.equal(el("sessionRun").disabled,true);
 });
 
-test("Image Wizard confirms one fixed purchase and displays a private PNG", async()=>{
+for (const metered of [false,true])
+test("Image Wizard confirms one " + (metered ? "metered" : "fixed") + " purchase and displays a private PNG", async()=>{
   const elements={}, calls=[];
   const node=(tag,text)=>({tag,text,value:"",dataset:{},children:[],focus(){},scrollIntoView(){},
     setAttribute(){},prepend(){},append(...items){this.children.push(...items)},replaceChildren(...items){this.children=items}});
   const el=id=>elements[id]??=node("div","");
   const model="openrouter://openai/gpt-image-2", key="sk-"+"c".repeat(64);
   const image={model,provider:"openrouter",price:5000,max_tender:100000,max_prompt_chars:1500,rate_version:"image-only"};
+  if(metered){
+    delete image.price;
+    Object.assign(image,{max_charge:5000,output_per_million:25000000,denominator:1000000});
+  }
   let approved=false, work={reports:[],version:0};
   const context=vm.createContext({window:{addEventListener(){}},clearTimeout,AbortController,
     Option:function(name,value){this.value=value}, balances:[], el,node,csrf:"csrf",busy:false,
     document:{body:{dataset:{}},getElementById:el,createElement:node},
-    confirm:text=>approved && text.includes("5,000 Inference Credits") && !text.includes(key),
+    confirm:text=>approved && text.includes(metered ? "Spend up to 5,000" : "Spend 5,000") && !text.includes(key),
     async fetch(url,options){
       if(url==="/balances/session")return {ok:true,json:()=>({
         available:work.version ? 1000 : 6000,reserved:0,state:"active",name:"Inference Credits",
@@ -1096,6 +1101,8 @@ test("Image Wizard confirms one fixed purchase and displays a private PNG", asyn
       calls.push(data);
       work={version:2,reports:[{id:"done",model,provider:"openrouter",title:data.title,
         mode:"session",status:"complete",answers:[],image:{charged:5000,remaining:1000,expires_at:Date.now()/1000+3600}}]};
+      if(metered) Object.assign(work.reports[0].image,{charged:4900,remaining:1100,terms:image,
+        usage:{prompt_tokens:99,completion_tokens:196,total_tokens:295}});
       return {status:202};
     }});
   for(const file of ["assignments.js","session_link.js"])
@@ -1104,6 +1111,7 @@ test("Image Wizard confirms one fixed purchase and displays a private PNG", asyn
   el("sessionKey").value=key;
   await el("sessionConnect").onclick();
   assert.equal(el("sessionWizard").value,"image");
+  if(metered) assert.match(el("sessionTerms").textContent,/25 Inference Credits per output token/);
   assert.match(el("sessionTerms").textContent,/24 hours/);
   el("sessionTask").value="A summer picnic";
   await el("sessionRun").onclick();
@@ -1112,6 +1120,7 @@ test("Image Wizard confirms one fixed purchase and displays a private PNG", asyn
   await Promise.all([el("sessionRun").onclick(),el("sessionRun").onclick()]);
   assert.deepEqual(calls,[{op:"image",key,rate_version:"image-only",title:"A summer picnic",version:0}]);
   const report=el("reports").children[0];
+  if(metered) assert.ok(report.children.some(e=>e.text?.includes("196 output tokens")));
   assert.equal(report.children.find(e=>e.tag==="img").src,"/balances/session/images/done");
   assert.equal(report.children.find(e=>e.tag==="a").download,"taskwell-done.png");
   assert.equal(el("sessionForm").hidden,true);

@@ -333,7 +333,7 @@ def install(app, site, session, vault):
                 if not offer or offer["rate_version"] != data["rate_version"]:
                     raise HTTPException(409, "Check image availability, price and balance")
                 matches = [dict(image=offer, model=offer["model"], provider=offer["provider"],
-                                credit=qwen.CREDIT.id, ceiling=offer["price"], tender=offer["max_tender"])]
+                                credit=qwen.CREDIT.id, ceiling=offer.get("max_charge", offer.get("price")), tender=offer["max_tender"])]
             else:
                 matches = [p for p in snapshot["profiles"] if p["rate_version"] == data["rate_version"]]
             if "target" in data:

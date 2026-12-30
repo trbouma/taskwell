@@ -10,7 +10,7 @@
 
   function describe(terms) {
     if (terms.image) return "GPT Image 2 via OpenRouter · 1 PNG · 1,024 × 1,024 · low quality setting. " +
-      "5,000 Inference Credits per image. Download within 24 hours. Describe the image in up to 1,500 characters.";
+      window.assignments.pricing(terms) + ". Download within 24 hours. Describe the image in up to 1,500 characters.";
     const price = terms.input_per_million === 0 && terms.output_per_million < 1000000 &&
       1000000 % terms.output_per_million === 0
       ? "Free input · 1 credit per " + (1000000 / terms.output_per_million).toLocaleString() +
@@ -61,7 +61,7 @@
     for (const [key, result] of sources) {
       if (result.state !== "active" || !result.available || result.reserved) continue;
       const image = result.image;
-      if (image && result.available >= image.price && result.available <= image.max_tender) {
+      if (image && result.available >= (image.price ?? image.max_charge) && result.available <= image.max_tender) {
         hasImages = true;
         profiles.push({id:"image", name:"Image Wizard", model:image.model, instruction:"",
           key, available:result.available, slot:String(profiles.length),
@@ -131,7 +131,9 @@
           "Result unconfirmed. Reconnect the original Inference Session to resume “") +
           state.job.title + "” with the same request ID. Do not start a replacement.";
       } else if (state.failure) {
-        progress.textContent = state.failure === "coding_output_limit"
+        progress.textContent = state.failure === "image_invalid_usage"
+          ? "Image usage could not be verified. No credits were charged."
+          : state.failure === "coding_output_limit"
           ? "The last answer reached its output limit. Try a smaller task."
           : "The last inference request stopped (" + state.failure.replaceAll("_"," ") + "). Check your balance.";
       } else if (finished) progress.textContent = "Completed. See Taskwell History.";
@@ -213,7 +215,8 @@
         return false;
       }
       if (!confirm(title + "\n\n" + label(option) + "\n" + describe(terms) +
-          "\nSpend 5,000 Inference Credits to generate one new image?")) return false;
+          "\nSpend " + (terms.price ? "" : "up to ") + (terms.price ?? terms.max_charge).toLocaleString("en-US") +
+          " Inference Credits to generate one new image?")) return false;
       return send({op:"image", key, rate_version:terms.rate_version, title, parent}, feedback);
     }
     let target;
@@ -285,7 +288,7 @@
       const names = window.assignments.sessionWizards([row], verified).map(w => w.name);
       models.append(node("li", row.model + " · " + (names.join(", ") || "No matching wizard")));
     }
-    if (result.image) models.append(node("li", "GPT Image 2 · Image Wizard · 5,000 Inference Credits"));
+    if (result.image) models.append(node("li", "GPT Image 2 · Image Wizard · " + window.assignments.pricing({...result.image, image:true})));
     if (!result.image && !result.models.length) models.append(node("li", "No compatible models are available right now."));
     status.textContent = "Connected · " + result.state + " · checked " + new Date().toLocaleTimeString();
   }

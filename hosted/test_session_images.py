@@ -51,17 +51,64 @@ class ImageWizard(unittest.TestCase):
         if self.mode == "timeout":
             return httpx.Response(504, json=dict(error=dict(code="image_timeout")))
         if retry not in self.results:
-            self.f.balance["available"] -= 5000
+            charge = 4900 if "max_charge" in self.offer else 5000
+            self.f.balance["available"] -= charge
             now = int(time.time()) - (86401 if self.mode == "expired" else 0)
             self.results[retry] = dict(id=retry, created=now, expires_at=now+86400, terms=self.offer.copy(),
-                charged=5000, remaining=self.f.balance["available"], sha256=hashlib.sha256(self.png).hexdigest())
+                charged=charge, remaining=self.f.balance["available"], sha256=hashlib.sha256(self.png).hexdigest())
+            if "max_charge" in self.offer:
+                self.results[retry]["usage"] = dict(prompt_tokens=99, completion_tokens=196, total_tokens=295)
         receipt = self.results[retry].copy()
+        if self.mode == "overcharge":
+            receipt["charged"] = 5000
         if self.mode == "expired":
             return httpx.Response(410, json=dict(error=dict(code="image_expired"), receipt=receipt))
         if self.mode == "broken":
             receipt["sha256"] = "0"*64
         return httpx.Response(200, json=dict(created=receipt["created"], receipt=receipt,
             data=[dict(media_type="image/png", b64_json=base64.b64encode(self.png).decode())]))
+
+    def meter(self, rate=25000000):
+        self.offer.pop("rate_version")
+        self.offer.pop("price", None)
+        self.offer.update(max_charge=5000, pricing="metered-v2", input_per_million=0,
+                          cached_input_per_million=0, output_per_million=rate,
+                          denominator=1000000, rounding="ceil_total")
+        version = hashlib.sha256(json.dumps(["session-image-v1", self.offer], sort_keys=True).encode()).hexdigest()
+        self.offer["rate_version"] = version
+        self.data["rate_version"] = version
+
+    def test_metered_receipt_and_rate_change(self):
+        self.meter()
+        self.assertEqual(self.f.check().json()["image"], self.offer)
+        self.mode = "overcharge"
+        self.assertEqual(self.post().status_code, 202)
+        state = self.read()
+        self.assertFalse(state["reports"])
+        self.assertEqual(state["job"]["ceiling"], 5000)
+        self.mode = "ok"
+        self.meter(20000000)
+        self.assertEqual(self.client.post(work.PATH, headers=self.headers, json=dict(
+            op="resume", version=state["version"], id=state["job"]["id"], key=link.KEY)).status_code, 202)
+        receipt = self.read()["reports"][0]["image"]
+        self.assertEqual(receipt["usage"]["completion_tokens"], 196)
+        self.assertEqual(receipt["charged"], 4900)
+        self.assertEqual(receipt["remaining"], 7100)
+        self.assertEqual(self.calls, [self.calls[0]] * 2)
+
+    def test_metered_rates_and_cap(self):
+        self.meter()
+        version = self.data["rate_version"]
+        self.meter(30000000)
+        self.assertEqual(self.post(rate_version=version).status_code, 409)
+        self.assertFalse(self.calls)
+        terms = images.verify(self.offer)
+        usage = dict(prompt_tokens=99, completion_tokens=196, total_tokens=295)
+        self.assertEqual(images.expected_charge(terms, dict(usage=usage)), 5000)
+        with self.assertRaises(ValueError):
+            images.expected_charge(terms, dict(usage=dict(usage, total_tokens=1)))
+        self.meter(0)
+        self.assertIsNone(self.f.check().json()["image"])
 
     def test_managed_session_binding(self):
         import server

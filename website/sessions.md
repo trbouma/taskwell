@@ -124,7 +124,12 @@ up, select **Refresh Wizards and balances**.
 
 Describe one image in up to 1,500 characters. For example, try “A neighbourhood
 barbecue poster with hand-drawn vegetables and room for a date at the top.”
-Review the selected balance and confirm **5,000 Inference Credits**. Clear402
+Review the selected balance and confirm the offer. A fixed image costs
+**5,000 Inference Credits**. A metered offer displays its output rate and
+a maximum of **5,000 Inference Credits**. For example, at 25 credits per
+output token, 99 free input tokens and 196 output tokens cost **4,900 credits**.
+A balance of 12,000 then has 7,100 left. Taskwell checks the charge against
+the original rate and shows the token counts on the receipt. Clear402
 sends your description to GPT Image 2 through OpenRouter. One purchase produces
 one 1,024 × 1,024 PNG at the low quality setting.
 
@@ -132,7 +137,7 @@ Open **Taskwell History** to preview the image, see the charge and remaining
 balance at purchase, and **Download PNG** within 24 hours. The download also
 ends if you delete the version or it leaves history. Keep a local copy.
 **Continue Taskwell** lets you edit the description and approve a new
-5,000-credit image. Only the revised text goes to the model, so the composition
+image at the current offer. Only the revised text goes to the model, so the composition
 can change.
 
 If the result is unconfirmed, use **Resume saved inference request** with
