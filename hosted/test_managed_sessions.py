@@ -19,6 +19,10 @@ A = qwen.CREDIT
 B = next(c for c in credits.CREDITS.values() if c.name == "ImagineIF Credits")
 
 
+CARE = credits.Credit("ClearCare - for Healthcare", credits.CLEAR, "cmu-000f9493cb4bc7f6",
+                      "0158adaf66b8f8e007cf4056ec66c02ef1acfba8676fb87c274bc545ed95367ba2")
+
+
 class Managed(unittest.TestCase):
     def setUp(self):
         self.enterContext(patch.dict(os.environ, TASKWELL_ASSIGNMENTS="true",
@@ -26,6 +30,10 @@ class Managed(unittest.TestCase):
         self.f = fixture.Balances()
         self.addCleanup(self.f.doCleanups)
         self.f.setUp()
+        self.offer = dict(mint=CARE.mint, unit=CARE.unit, keyset_id=CARE.keyset, fee=0,
+                          refresh="/v1/funding/refresh", recovery_seconds=86400, max_amount=1000,
+                          session_funding=dict(name=CARE.name, allow_without_models=True))
+        self.offers = [self.offer]
         self.sessions = {}
         self.calls = []
         self.replay = {}
@@ -45,8 +53,16 @@ class Managed(unittest.TestCase):
         body = json.loads(request.content or b"{}")
         retry = request.headers.get("Idempotency-Key")
         self.calls.append((op, auth, retry, body))
+        if op == "info":
+            self.assertEqual(str(request.url), "https://compute.safebox.dev/info")
+            self.assertEqual(request.method, "GET")
+            self.assertFalse(auth or retry or request.content)
+            if self.offers is None:
+                return httpx.Response(503)
+            return httpx.Response(200, json=dict(name="Clear402", discovery_version=1,
+                services=dict(funding=dict(credits="#/funding_credits")), funding_credits=self.offers))
         if op in ("inspect", "create"):
-            c = credits.CREDITS[credits.detect_token(body["token"])["credit"]]
+            c, = (c for c in (A, B, CARE) if credits.identity(c) == credits.token_identity(body["token"]))
             amount = credits.inspect_token(body["token"], c)[0]
             asset = dict(mint=c.mint, unit=c.unit, keyset_id=c.keyset)
             if op == "inspect":
@@ -73,6 +89,8 @@ class Managed(unittest.TestCase):
             sid = hashlib.sha256(auth[10:].encode()).hexdigest()
         _, balance = self.sessions[sid]
         result = balance.copy()
+        if op == "models" and balance["unit"] == CARE.unit:
+            return httpx.Response(200, json=dict(object="list", data=[]))
         if op == "models":
             c = A if balance["unit"] == A.unit else B
             offer = dict(provider="ollama", model="qwen3:8b", mint=c.mint, keyset=c.keyset, unit=c.unit,
@@ -96,7 +114,7 @@ class Managed(unittest.TestCase):
                 amount = balance["available"]
                 balance.update(state="closed", available=0, refund=amount)
                 if amount:
-                    balance["token"] = fixture.token("refund", amount=amount, credit=A if balance["unit"] == A.unit else B)
+                    balance["token"] = fixture.token("refund", amount=amount, credit=next(c for c in (A, B, CARE) if c.unit == balance["unit"]))
             result = balance.copy()
         if retry:
             self.replay[retry] = (self.calls[-1],result.copy())
@@ -124,6 +142,60 @@ class Managed(unittest.TestCase):
         result = self.post("fund",token=token,review=review["review"])
         self.assertEqual(result.status_code,status,result.text)
         return result.json()
+
+    def test_funding_without_models_and_offline_recovery(self):
+        self.assertNotIn(CARE.id, credits.CREDITS)
+        initial = self.client.get("/balances/data").json()
+        token = token_sharing.shared(fixture.token("care", credit=CARE))
+        review = self.post("review", token=token).json()
+        self.assertEqual((review["name"], review["independent_limit"]), (CARE.name, 1000))
+        self.assertEqual([r[0] for r in self.calls], ["info"])
+        self.lose = "create"
+        self.fund(token, status=503)
+        self.offers = None
+        self.f.app = server.create_app(self.f.cache, "test")
+        self.client = self.f.login()
+        handle = self.state()["managed"][0]["handle"]
+        self.assertEqual(self.post("resume", handle=handle).json()["available"], 2)
+        connected = self.post("connect", handle=handle).json()
+        self.assertEqual((connected["models"], connected["profiles"], connected["name"]), ([], [], CARE.name))
+        key = self.calls[-1][1][7:]
+        extra = fixture.token("extra", credit=CARE)
+        self.assertEqual(self.post("review", token=extra).status_code, 503)
+        self.offers = [self.offer]
+        external = self.client.post("/balances/session", content=key,
+                                    headers={**self.headers, "Content-Type":"text/plain"})
+        self.assertEqual(external.json(), connected)
+        self.reject = "limit"
+        self.fund(extra, "topup", 409)
+        self.reject = None
+        self.assertEqual(self.fund(extra, "topup")["available"], 4)
+        self.offers = []
+        self.lose = "close"
+        self.assertEqual(self.post("close", amount=4, handle=handle).status_code, 503)
+        self.assertEqual(self.post("resume", handle=handle).json()["refund"], 4)
+        change = self.post("collect", handle=handle).json()
+        self.assertEqual(token_sharing.standard(change["token"]), fixture.token("refund", amount=4, credit=CARE))
+        self.assertEqual(self.post("ack", handle=handle).status_code, 200)
+        self.assertEqual(self.state()["managed"], [])
+        self.assertEqual(self.client.get("/balances/data").json(), initial)
+
+    def test_require_explicit_unambiguous_funding_authority(self):
+        token = fixture.token("care", credit=CARE, amount=512)
+        good = self.offer
+        for offers in ([], [good, good], [dict(good, fee=1)], [dict(good, mint=credits.BRAZIL)],
+                       [dict(good, unit=B.unit)], [dict(good, keyset_id=B.keyset)],
+                       [dict(good, session_funding={})], [dict(good, max_amount=511)],
+                       [dict(good, session_funding=dict(name="Care", allow_without_models=1))]):
+            self.offers = offers
+            self.assertEqual(self.post("review", token=token).status_code, 400)
+        self.offers = [good]
+        review = self.post("review", token=token).json()
+        good["max_amount"] = 999
+        self.assertEqual(self.post("fund", token=token, review=review["review"]).status_code, 409)
+        self.assertTrue(all(c[0] == "info" for c in self.calls))
+        self.fund(token)
+        self.assertEqual(self.post("review", token=fixture.token("other", credit=CARE, amount=512)).status_code, 400)
 
     def test_multi_credit_and_isolation(self):
         initial = self.client.get("/balances/data").json()

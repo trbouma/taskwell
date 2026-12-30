@@ -45,6 +45,19 @@ funding and withdrawals through Clear402. Keep its Recovery Key private.
 
 [See how Taskwell matches three Credit Keys to two Inference Sessions](milestone-007.md).
 
+## Can I fund a session before a model accepts my credits?
+
+Yes. For example, paste a **ClearCare** Credit Key under **Managed by Taskwell**
+and review the name, amount and session limit before confirming. Taskwell
+checks Clear402’s funding catalogue and offers to create a session or top up
+your existing ClearCare balance.
+
+If no model accepts ClearCare yet, you’ll see the balance without a Wizard
+for that credit. Refresh later to check for new models. To take your credits
+back, choose **View Inference Session**, then **Close Inference Session and
+collect change**. Collect and save the returned Credit Key before confirming
+collection. Your other Inference Sessions stay open.
+
 ## How much work does a credit buy?
 
 A provider can set three rates for each model and accepted credit. **Uncached

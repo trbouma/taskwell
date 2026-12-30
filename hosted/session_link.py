@@ -7,11 +7,12 @@ import secrets
 import httpx
 import qwen
 import metered
-from credits import CREDITS, identity
+import service_directory
+from credits import CREDITS, Credit, identity, token_limit
 from fastapi import HTTPException, Request
 from starlette.concurrency import run_in_threadpool
 
-from change_refresh import GATEWAY, KEYSET, MINT, UNIT
+from change_refresh import GATEWAY, KEYSET, MINT, UNIT, REFRESH, funding_offer
 
 SPEND = re.compile(rb"sk-[0-9a-f]{64}")
 IDENTITY = dict(mint=MINT, unit=UNIT, keyset=KEYSET)
@@ -28,7 +29,8 @@ async def read(client, path):
             body.extend(part)
             if len(body) > 262144:
                 raise ValueError
-        return json.loads(body)
+        from balances import unique
+        return json.loads(body, object_pairs_hook=unique)
 
 
 PINNED = {identity(c): c for c in CREDITS.values()}
@@ -41,6 +43,47 @@ PROFILES = {
 }
 
 
+def independent_credit(info, asset):
+    """Only the configured gateway can advertise a new session denomination."""
+    directory = service_directory.services(info)["funding"]
+    if directory["credits"] != "#/funding_credits":
+        raise ValueError
+    mint, unit, keyset = asset
+    if (not re.fullmatch(r"https://[A-Za-z0-9][A-Za-z0-9.-]*(?::[0-9]{1,5})?", mint)
+            or not re.fullmatch(r"cmu-[0-9a-f]{16}", unit)
+            or not re.fullmatch(r"01[0-9a-f]{64}", keyset)):
+        raise ValueError
+    offer = funding_offer(info, Credit("", *asset))
+    policy = offer["session_funding"]
+    name = policy["name"]
+    if (policy["allow_without_models"] is not True or not isinstance(name, str)
+            or not 1 <= len(name) <= 80 or not name.isprintable() or name.strip() != name
+            or offer["refresh"] != REFRESH or offer["recovery_seconds"] != 86400
+            or type(offer["recovery_seconds"]) is not int):
+        raise ValueError
+    credit = Credit(name, *asset)
+    limit = min(token_limit(credit), metered.positive(offer["max_amount"]),
+                metered.positive(offer.get("max_refresh_amount", offer["max_amount"])))
+    return credit, limit
+
+
+async def discover_credit(asset):
+    # Preserve legacy checks and availability without adding a catalogue dependency.
+    if asset in PINNED:
+        return PINNED[asset], None
+    # Never forward a Session API Key or Credit Key to public discovery.
+    try:
+        async with httpx.AsyncClient(base_url=GATEWAY, follow_redirects=False,
+                                     trust_env=False, timeout=5) as client:
+            info = await asyncio.wait_for(read(client, "/info"), timeout=8)
+    except (httpx.HTTPError, TimeoutError, ValueError, HTTPException, RecursionError):
+        raise HTTPException(503, "Cannot check supported session credits. Try again later.") from None
+    try:
+        return independent_credit(info, asset)
+    except (ValueError, KeyError, TypeError, AttributeError):
+        raise HTTPException(400, "Clear402 has no verified session funding offer for this credit.") from None
+
+
 def catalogue(data, credit):
     if data["object"] != "list" or not isinstance(data["data"], list):
         raise ValueError
@@ -50,9 +93,9 @@ def catalogue(data, credit):
             continue
         offer, = row["clear402"]
         asset = (offer["mint"], offer["unit"], offer["keyset"])
-        if asset not in PINNED:
-            raise ValueError
         if asset != identity(credit):
+            if asset not in PINNED:
+                raise ValueError
             continue
         model, route = row["id"], offer["route_id"]
         if (not re.fullmatch(r"[a-zA-Z0-9:/_.-]{1,160}", model)
@@ -114,9 +157,14 @@ async def inspect(key, expected=None, *, balance_only=False):
         follow_redirects=False, trust_env=False, timeout=5,
     ) as client:
         balance = await read(client, "/v1/session/balance")
-        credit = PINNED[balance["mint"], balance["unit"], balance["keyset_id"]]
-        if expected is not None and (credit, balance["session_id"]) != expected:
-            raise ValueError
+        asset = balance["mint"], balance["unit"], balance["keyset_id"]
+        if expected is None:
+            credit, _ = await discover_credit(asset)
+        else:
+            # Saved identity is authoritative for recovery, even after delisting.
+            credit, session_id = expected
+            if identity(credit) != asset or balance["session_id"] != session_id:
+                raise ValueError
         if balance["state"] not in ("active", "depleted"):
             raise HTTPException(409, "Session not ready")
         available, reserved = balance["available"], balance["reserved"]

@@ -288,7 +288,10 @@
     pending = undefined;
     field.disabled = false;
     populate();
-    discovery.textContent = (profiles.length ? "" : "No funded Wizard available. Check your balances or add a Credit Key. ") +
+    const held = Array.from(sources.values()).some(s => s.available && !s.models.length);
+    discovery.textContent = (profiles.length ? "" : held ?
+      "No funded Wizard available. Your balance is held. Refresh later to check for compatible models. " :
+      "No funded Wizard available. Check your balances or add a Credit Key. ") +
       (failed ? "Some sessions could not be checked. Refresh to retry." : "");
   }
 
@@ -319,6 +322,7 @@
         (result.reserved ? " · " + result.reserved.toLocaleString() + " reserved" : "") +
         (result.state === "models unavailable" ? " · models unavailable" :
          !result.available && !result.reserved ? " · top up with a Credit Key" :
+         !result.reserved && !result.models.length ? " · no compatible models yet" :
          !result.reserved && !profiles.some(w => w.key === handle) ? " · no eligible Wizard" : "")
         : pending || item.action || item.refund || view.job ? "" : "unverified";
       list.append(node("strong", item.name + (summary ? " · " + summary : "")));
@@ -389,6 +393,8 @@
         el("managedSummary").textContent = (create ? "Create an Inference Session with " : "Top up the matching Inference Session with ") +
           result.amount.toLocaleString() + " " + result.name + " · " + result.mint + " · " +
           result.unit + ". Expected balance " + (result.before + result.amount).toLocaleString() +
+          (result.independent_limit ? ". Session limit " + result.independent_limit.toLocaleString() +
+            ". You can hold these credits even if no model accepts them yet. Close the session to collect your balance" : "") +
           ". Confirming exchanges the entire Credit Key. Keep the original until funding is confirmed.";
         el("managedApprove").textContent = create ? "Create and fund Inference Session" : "Confirm top-up";
         el("managedConfirm").hidden = false;

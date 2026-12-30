@@ -16,6 +16,7 @@ import qwen
 import session_link
 import managed_sessions as managed
 from change_refresh import GATEWAY
+from credits import inspect_token
 from vault import Conflict, save_report
 
 POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="session-work")
@@ -116,7 +117,7 @@ class History:
 
     def release(self, state, credit, item):
         pending = item.pop("pending")
-        _, _, _, proofs = managed.decode(pending["token"])
+        _, proofs = inspect_token(pending["token"], credit)
         if pending["op"] == "create":
             del state["managed"][credit.id]
         self.save(state, release=(credit, proofs))

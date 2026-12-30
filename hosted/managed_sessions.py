@@ -4,6 +4,7 @@ import hashlib
 import json
 import re
 import secrets
+from dataclasses import asdict
 
 import cbor2
 import httpx
@@ -12,15 +13,24 @@ from starlette.concurrency import run_in_threadpool
 
 import session_link
 from change_refresh import GATEWAY, identity
-from credits import CREDITS, detect_token, inspect_token
+from credits import CREDITS, Credit, token_identity, inspect_token
 from token_sharing import MAX_SHARED, shared, standard
 from vault import Conflict
 
 HANDLE = re.compile(r"managed:[0-9a-f]{32}")
 
 
+def saved_credit(cid, item):
+    if "asset" not in item:
+        return CREDITS[cid]
+    credit = Credit(**item["asset"])
+    if credit.id != cid:
+        raise ValueError
+    return credit
+
+
 def summaries(state):
-    return [dict(handle=item["handle"], name=CREDITS[cid].name,
+    return [dict(handle=item["handle"], name=saved_credit(cid, item).name,
                  action=item.get("pending", {}).get("op"), refund=item.get("refund"))
             for cid, item in state.get("managed", {}).items()]
 
@@ -28,7 +38,7 @@ def summaries(state):
 def find(state, handle):
     for cid, item in state.get("managed", {}).items():
         if item["handle"] == handle:
-            return CREDITS[cid], item
+            return saved_credit(cid, item), item
     raise HTTPException(409, "Refresh your managed Inference Sessions.")
 
 
@@ -71,15 +81,17 @@ async def post(op, item):
             return r.status_code, json.loads(body, object_pairs_hook=unique)
 
 
-def decode(value):
+async def decode(value):
     try:
         token = standard(value)
-        detected = detect_token(token)
-        credit = CREDITS[detected["credit"]]
-        amount, proofs = inspect_token(token, credit)
+        asset = token_identity(token)
+        if not all(isinstance(v, str) for v in asset):
+            raise ValueError
+        amount, proofs = inspect_token(token, Credit("", *asset))
         if amount <= 0:
             raise ValueError
-        return credit, token, amount, proofs
+        credit, limit = await session_link.discover_credit(asset)
+        return credit, token, amount, proofs, limit
     except (ValueError, KeyError, TypeError, OverflowError, cbor2.CBORDecodeError):
         raise HTTPException(400, "Check the Credit Key and its amount.") from None
 
@@ -116,6 +128,8 @@ async def finish(history, state, credit, item):
                 raise ValueError
             item.clear()
             item.update(handle=pending["handle"], refund=amount, token=token)
+            if credit.id not in CREDITS:
+                item["asset"] = asdict(credit)
         else:
             del state["managed"][credit.id]
         history.save(state)
@@ -157,7 +171,7 @@ async def operate(history, data):
         if type(data["version"]) is not int or state["version"] != data["version"] or state.get("job"):
             raise HTTPException(409, "Refresh Taskwell History or finish the pending request.")
         if op in ("review", "fund"):
-            credit, token, amount, proofs = decode(data["token"])
+            credit, token, amount, proofs, limit = await decode(data["token"])
             item = items.get(credit.id)
             before = 0
             if item:
@@ -169,9 +183,14 @@ async def operate(history, data):
             action = "topup" if item else "create"
             review = history.vault.tag("managed-review-v1", history.index.hex(), state["version"],
                                        action, before, token).hex()
+            if limit is not None:
+                if before + amount > limit:
+                    raise HTTPException(400, f"This Inference Session can hold up to {limit:,} credits.")
+                review = history.vault.tag("managed-independent-v1", review, credit.name, limit).hex()
             if op == "review":
                 return dict(review=review, action=action, amount=amount, name=credit.name,
-                            mint=credit.mint, unit=credit.unit, before=before)
+                            mint=credit.mint, unit=credit.unit, before=before,
+                            independent_limit=limit)
             if data["review"] != review:
                 raise HTTPException(409, "Review the Credit Key again.")
             status, inspected = await post("inspect", token)
@@ -183,6 +202,8 @@ async def operate(history, data):
             if not item:
                 item = items[credit.id] = dict(handle="managed:" + secrets.token_hex(16),
                     spend="sk-" + secrets.token_hex(32), recovery="rk-" + secrets.token_hex(32))
+                if limit is not None:
+                    item["asset"] = asdict(credit)
             item["pending"] = dict(op=action, token=token, amount=amount, before=before,
                                    retry=secrets.token_hex(32))
             history.save(state, register=(credit, proofs))

@@ -8,6 +8,20 @@
 should this Credit Key go?” Once Taskwell has funded the matching Inference
 Session, the next question is “What can I do with it?”
 
+## Funding before a model is available
+
+ClearCare illustrates two separate decisions. Clear402 can accept a credit
+for an Inference Session even when no model accepts it for work. For a new
+credit identity, Taskwell checks the public `/info` funding catalogue at
+review and confirmation. It requires a unique match on mint, CMU and keyset
+and explicit `session_funding.allow_without_models` permission. Discovery
+sends no keys. The gateway still validates the Credit Key before exchange.
+
+Taskwell saves the identity with the encrypted managed session so pending
+operations, closure and collection can survive a catalogue outage. An empty
+authenticated `/v1/models` list leaves the balance visible and contributes
+no Wizard. Existing working balances keep their own acceptance rules.
+
 ## What works today
 
 Taskwell checks managed Inference Sessions when My Taskwells opens and

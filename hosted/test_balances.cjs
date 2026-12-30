@@ -891,12 +891,14 @@ test("ImagineIF session offers only Local Wizard and shows its own rate", async 
   assert.match(el("sessionTerms").textContent,/21 ImagineIF Credits/);
 });
 
-test("managed funding confirms inline, selects the matching session and sends only its handle",async()=>{
+for (const hold of [false, true]) test(hold ?
+  "managed funding without models shows a balance and permits closure without starting work" :
+  "managed funding confirms inline, selects the matching session and sends only its handle",async()=>{
   const elements={}, calls=[];
   const node=(tag,text)=>({tag,text,value:"",dataset:{},children:[],focus(){},scrollIntoView(){},
     setAttribute(){},prepend(){},append(...items){this.children.push(...items)},replaceChildren(...items){this.children=items}});
   const el=id=>elements[id]??=node("div","");
-  const model="qwen3:8b", route="metered-boumster-qwen3-8b-secondary", name="ImagineIF Credits";
+  const model="qwen3:8b", route="metered-boumster-qwen3-8b-secondary", name=hold?"ClearCare":"ImagineIF Credits";
   const handle="managed:"+"a".repeat(32);
   const work={reports:[],version:0,managed:[]};
   const context=vm.createContext({window:{addEventListener(){}},clearTimeout,AbortController,
@@ -908,13 +910,14 @@ test("managed funding confirms inline, selects the matching session and sends on
       calls.push(data);
       if(url==="/balances/session/work")return {status:202};
       assert.equal(url,"/balances/session/managed");
-      if(data.op==="review")return {ok:true,json:()=>({name,action:"create",amount:50,before:0,review:"binding"})};
+      if(data.op==="review")return {ok:true,json:()=>({name,action:"create",amount:50,before:0,independent_limit:hold?1000:null,review:"binding"})};
       if(data.op==="fund"){
         work.version++;
         work.managed.push({handle,name});
         return {ok:true,json:()=>({handle,available:50,name})};
       }
       assert.equal(data.op,"connect");
+      if(hold)return {ok:true,json:()=>({available:50,reserved:0,state:"active",name,models:[],profiles:[]})};
       return {ok:true,json:()=>({available:50,reserved:0,state:"active",name,models:[{model,route}],
         profiles:[{model,route,name,rate_version:"current",pricing:"metered-v2",input_per_million:0,
           output_per_million:5000,ceiling:21,tender:1000}]})};
@@ -925,12 +928,19 @@ test("managed funding confirms inline, selects the matching session and sends on
   el("managedToken").value="cashuBsynthetic";
   await el("managedReview").onclick();
   assert.equal(calls.length,1);
-  assert.match(el("managedSummary").textContent,/Create an Inference Session with 50 ImagineIF Credits/);
+  assert.ok(el("managedSummary").textContent.includes("Create an Inference Session with 50 "+name));
+  if(hold)assert.match(el("managedSummary").textContent,/even if no model accepts/);
   await Promise.all([el("managedApprove").onclick(),el("managedApprove").onclick()]);
   assert.deepEqual(calls.map(c=>c.op),["review","fund","connect"]);
   assert.equal(calls[1].review,"binding");
   assert.equal(el("managedToken").value,"");
-  assert.equal(el("sessionCredit").textContent,"ImagineIF Credits · Managed by Taskwell");
+  assert.equal(el("sessionCredit").textContent,name+" · Managed by Taskwell");
+  if(hold){
+    assert.match(el("sessionAmounts").textContent,/50 available/);
+    assert.equal(el("sessionForm").hidden,true);
+    assert.ok(el("managedList").children.some(n=>n.text==="Close Inference Session and collect change"));
+    return;
+  }
   assert.equal(el("sessionWizard").value,"local");
   el("sessionTask").value="Write a poem";
   await el("sessionRun").onclick();

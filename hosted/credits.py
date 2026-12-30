@@ -81,6 +81,11 @@ def _decode_token(token):
     return obj["m"], obj["u"], group["i"].hex(), group["p"]
 
 
+def token_identity(token):
+    """Read the claimed mint, unit and keyset. This grants no payment authority."""
+    return _decode_token(token)[:3]
+
+
 def detect_token(token):
     mint, unit, keyset, proofs = _decode_token(token)
     credit, = (c for c in CREDITS.values() if (c.mint, c.unit, c.keyset) == (mint, unit, keyset))
