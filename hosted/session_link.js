@@ -149,6 +149,20 @@
       [...(view?.managed || []), ...savedKeys()].some(item => item.reference === result.reference);
   }
 
+  function keySummary(tag, label, result) {
+    const summary = node(tag, label);
+    if (!result || result.state === "models unavailable") return summary;
+    const names = new Set(result.models.map(row => row.model));
+    if (result.image) names.add("GPT Image 2");
+    if (names.size) {
+      const models = node("span", [...names].join("\n"));
+      models.className = "key-models";
+      models.ariaLabel = "Compatible models";
+      summary.append(models);
+    }
+    return summary;
+  }
+
   // Totals are display-only. Never construct a payment option from a group.
   const expanded = new Set();
   function renderTotals() {
@@ -167,7 +181,7 @@
           (balance.reserved ? " · " + balance.reserved.toLocaleString() + " reserved" : "");
       }
       group.note = note;
-      group.lines.push(label + (note ? " · " + note : ""));
+      group.lines.push(keySummary("p", label + (note ? " · " + note : ""), balance));
     }
     const checking = !!pending || saving;
     function sessionRow(key, item, label) {
@@ -205,7 +219,7 @@
       };
       multiple ||= g.lines.length > 1;
       details.append(node("summary", "Balance details (" + g.lines.length + ")"));
-      for (const line of g.lines) details.append(node("p", line));
+      for (const line of g.lines) details.append(line);
       if (g.asset?.unit) details.append(node("p", g.asset.unit + " · " + g.asset.mint + (typeof identity === "string" ? " · ID " + identity.slice(0, 12) : "")));
       row.append(details);
       rows.append(row);
@@ -498,7 +512,7 @@
         (info.reserved ? " · " + info.reserved.toLocaleString() + " reserved" : "") :
         pending ? "Checking…" : "Balance unavailable");
 
-      const show = node("button", "View models"), remove = node("button", "Forget key");
+      const show = node("button", "View details"), remove = node("button", "Forget key");
       show.type = remove.type = "button";
       show.disabled = remove.disabled = locked;
       show.onclick = () => {
@@ -509,7 +523,9 @@
         if (confirm("Forget " + savedLabel(handle) + " in this account? Keep your own copy. The Clear402 session stays open."))
           return changeRemembered({op:"forget", handle});
       };
-      list.append(node("p", summary), show, remove);
+      const note = info?.state === "models unavailable" ? " · models unavailable" :
+        info && !info.models.length && !info.image ? " · no compatible models yet" : "";
+      list.append(keySummary("p", summary + note, info), show, remove);
     }
   }
 
@@ -565,7 +581,7 @@
          !result.reserved && !result.models.length && !result.image ? " · no compatible models yet" :
          !result.reserved && !profiles.some(w => w.key === handle) ? " · no eligible Wizard" : "")
         : pending || item.action || item.refund || view.job ? "" : "unverified";
-      list.append(node("strong", item.name + (summary ? " · " + summary : "")));
+      list.append(keySummary("strong", item.name + (summary ? " · " + summary : ""), result));
       if (item.action) {
         action("Resume " + ({create:"funding",topup:"top-up",close:"closure"})[item.action],
           () => manage({op:"resume",handle}));

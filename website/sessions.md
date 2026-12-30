@@ -112,7 +112,7 @@ In **My Credits**, open **Connect an existing Session API Key**. Paste the
 spending key, select **Remember this Session API Key** and choose **Connect balance**.
 Taskwell saves the key encrypted for your account. When you sign back in,
 Taskwell checks each saved balance and lists compatible Wizards automatically.
-Use **View models** to inspect a saved key. These checks spend no credits.
+Expand **Balance details** in **My Credits** to see the compatible models under each key. The saved key list also shows these models. Choose **View details** for Wizard and pricing information. These checks spend no credits.
 
 Leave the box unchecked for a temporary connection that clears on reload
 or disconnect. All apps using the same key share the balance. Keep your

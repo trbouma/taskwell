@@ -1264,6 +1264,7 @@ test("Remember is opt-in, reload discovers Image Wizard by handle and Forget rem
   const next=await signIn();
   assert.match(next("sessionWizard").children[0].label,/Image Wizard/);
   assert.match(next("sessionBalanceRows").children[0].children[0].children[1].text,/Saved key 1/);
+  assert.equal(next("rememberedList").children[0].children[0].text,"GPT Image 2");
   await next("rememberedList").children.find(b=>b.text==="Forget key").onclick();
   assert.equal(next("sessionWizard").children.length,0);
   assert.equal(next("sessionBalanceRows").children.length,0);
@@ -1293,8 +1294,8 @@ test("My Credits groups exact identities once and each Wizard spends from one el
       if(offline && item.number===2) throw Error("offline");
       const available=[2300,3100,90000,0][item.number-1];
       return {ok:true,json:()=>({name,credit:item.credit,reference:item.reference,state:"active",
-        available,reserved:item.number===4?70:0,models:[{model,route}],
-        image:{model:"gpt-image-2",price:5000},
+        available,reserved:item.number===4?70:0,models:item.number===4?[]:[{model,route}],
+        image:item.number===1?null:{model:"gpt-image-2",price:5000},
         profiles:[{model,route,name,credit:item.credit,provider:"openrouter",ceiling:10000,tender:100000,
           pricing:"metered-v2",input_per_million:0,output_per_million:1000000,rate_version:"rate"+item.number}]})};
     }});
@@ -1309,6 +1310,9 @@ test("My Credits groups exact identities once and each Wizard spends from one el
   assert.equal(details.tag,"details");
   assert.equal(details.children[0].text,"Balance details (3)");
   assert.match(details.children[3].text,/Saved key 4.*0 available.*70 reserved/);
+  assert.equal(details.children[1].children[0].text,model);
+  assert.equal(details.children[2].children[0].text,model+"\nGPT Image 2");
+  assert.equal(details.children[3].children[0].text,"GPT Image 2");
   details.isConnected=true;
   details.open=true;
   details.ontoggle();

@@ -301,4 +301,13 @@ main.shared-page { display: block; padding: clamp(1rem, 5vw, 3rem) 0; max-width:
 
 #sharedCredits .remember-option { display: flex; align-items: center; gap: .6rem; }
 #sharedCredits #sessionRemember { width: auto; margin: 0; }
+.key-models {
+  display: block;
+  margin-top: .25rem;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  font-size: .9rem;
+  line-height: 1.55;
+  font-weight: 400;
+}
 #rememberedList button { margin: .25rem .5rem .5rem 0; }
