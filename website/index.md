@@ -311,6 +311,22 @@ to see when the credits become available.
 
 [Follow the QR top-up](milestone-006.md){ .md-button }
 
+## Where does a Credit Key go?
+
+Paste a Credit Key and Taskwell finds the matching Inference Session.
+If this is your first time using that credit, Taskwell offers to open one.
+You review the destination and amount before confirming.
+
+[Follow three Credit Keys across two balances](milestone-007.md){ .md-button }
+
+## What can you do with the credits you hold?
+
+The Local Wizard accepts two kinds of credits. The Gemini Wizard accepts
+one of them. See how your choice of balance changes the models you can
+use and the price of a 600-token answer.
+
+[Compare your options](milestone-008.md){ .md-button }
+
 ## Where Taskwell fits
 
 [Mainstay](https://mainstay.safebox.dev/product-family/) brings together independent projects. [Clear](https://trbouma.github.io/clear/) issues credits. Clear402 accepts payment for AI services. [SmartThing](https://smartthing.safebox.dev/) shows how a physical device can buy a briefing from its own allowance. Taskwell applies that idea to software agents.

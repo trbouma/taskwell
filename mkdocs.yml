@@ -57,6 +57,8 @@ nav:
   - "004 · Credit Acceptance": milestone-004.md
   - "005 · Funded Assignments": milestone-005.md
   - "006 · QR Funding": milestone-006.md
+  - "007 · Multiple Inference Sessions": milestone-007.md
+  - "008 · Credit-Aware Discovery": milestone-008.md
   - A funded task: funded-task.md
   - Repository briefs:
       - "001 · Architecture": 001-funded-agent-harness-architecture.md
@@ -65,4 +67,6 @@ nav:
       - "004 · Provider Independence, Credit Acceptance and Inference Rate Discovery": 004-provider-independence-credit-acceptance-and-inference-rate-discovery.md
       - "005 · Funded Assignments, Metered Intelligence and Subagent Allowances": 005-funded-assignments-metered-intelligence-and-subagent-allowances.md
       - "006 · QR Funding and Nostr Payment Settlement": 006-qr-funding-and-nostr-payment-settlement.md
+      - "007 · One User Session, Multiple Inference Sessions": 007-one-user-session-multiple-inference-sessions.md
+      - "008 · Credit-Aware Service Discovery": 008-credit-aware-service-discovery.md
   - Mainstay family: https://mainstay.safebox.dev/product-family/

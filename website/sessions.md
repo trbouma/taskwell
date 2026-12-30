@@ -37,6 +37,8 @@ Session** to use that same balance. Spending in either app reduces what the
 other can use. Refresh the balance before starting work. Manage that key's
 funding and withdrawals through Clear402. Keep its Recovery Key private.
 
+[See how Taskwell matches three Credit Keys to two Inference Sessions](milestone-007.md).
+
 ## How much work does a credit buy?
 
 A provider can set three rates for each model and accepted credit. **Uncached
@@ -70,6 +72,8 @@ even when its credit charge stays constant. A provider could respond by
 lowering the output rate, or discounting cached input to attract repeat work.
 Those revised offers can influence demand again. This is a possible market
 response. Taskwell displays provider terms and does no currency conversion.
+
+[Explore which models each balance can fund](milestone-008.md).
 
 ## What happens when you leave?
 

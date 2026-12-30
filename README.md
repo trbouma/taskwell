@@ -178,6 +178,16 @@ traces a 99,000-credit OakGate payment from the QR request to the stored
 token. [Follow the payment](website/milestone-006.md) through Spurline,
 Clear Brazil and Clear402.
 
+[007 — One User Session, Multiple Inference Sessions](docs/007-one-user-session-multiple-inference-sessions.md)
+explains how Taskwell matches a Credit Key to a managed balance and asks
+for confirmation before creating or topping up an Inference Session.
+[Follow three Credit Keys across two balances](website/milestone-007.md).
+
+[008 — Credit-Aware Service Discovery](docs/008-credit-aware-service-discovery.md)
+proposes showing eligible Wizards across funded Inference Sessions.
+[Compare the same answer across two credits](website/milestone-008.md)
+and see why one model can have two prices.
+
 ### Use a completed HTML Taskwell
 
 Expand a completed report under **My Taskwells**. When the final answer

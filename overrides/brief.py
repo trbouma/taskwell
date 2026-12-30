@@ -14,6 +14,8 @@ def on_files(files, config):
         "004-provider-independence-credit-acceptance-and-inference-rate-discovery.md",
         "005-funded-assignments-metered-intelligence-and-subagent-allowances.md",
         "006-qr-funding-and-nostr-payment-settlement.md",
+        "007-one-user-session-multiple-inference-sessions.md",
+        "008-credit-aware-service-discovery.md",
     ):
         brief = docs / name
         content = brief.read_text(encoding="utf-8").replace("](../website/", "](")
