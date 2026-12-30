@@ -5,6 +5,7 @@ import re
 import secrets
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+from dataclasses import asdict
 from threading import BoundedSemaphore
 
 import httpx
@@ -23,6 +24,45 @@ from vault import Conflict, save_report
 POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="session-work")
 SLOTS = BoundedSemaphore(4)
 SECRET = re.compile(r"cashu[ab]|(?:sk|rk)-[a-f0-9]{64}", re.I)
+
+
+REMEMBERED = re.compile(r"remembered:[0-9a-f]{32}")
+
+
+def saved_external(state, handle):
+    item = state.get("remembered", {}).get(handle)
+    if not item:
+        raise HTTPException(409, "Refresh your saved keys")
+    return managed.saved_credit(item["credit"], item), item
+
+
+def change_external(history, data, verified):
+    # Use the same owner lock and version as session work. No key changes during recovery.
+    with history.lock():
+        state = history.read()
+        if state["version"] != data["version"] or state.get("job"):
+            raise HTTPException(409, "Refresh or finish the pending request first")
+        items = state.setdefault("remembered", {})
+        if data["op"] == "forget":
+            saved_external(state, data["handle"])
+            del items[data["handle"]]
+            history.save(state)
+            return {"forgotten": True}
+        credit, session_id = verified
+        if any(item.get("session_id") == session_id or item.get("spend") == data["key"]
+               for item in state.get("managed", {}).values()):
+            raise HTTPException(409, "Already managed by Taskwell")
+        for handle, item in items.items():
+            if item["session_id"] == session_id or item["spend"] == data["key"]:
+                if (item["session_id"], item["credit"], item["spend"]) != (session_id, credit.id, data["key"]):
+                    raise HTTPException(409, "Saved key identity changed")
+                return {"handle": handle}
+        handle = "remembered:" + secrets.token_hex(16)
+        state["external_number"] = state.get("external_number", 0) + 1
+        items[handle] = dict(credit=credit.id, asset=asdict(credit), session_id=session_id,
+                             spend=data["key"], number=state["external_number"])
+        history.save(state)
+        return {"handle": handle}
 
 
 def answer(body, job):
@@ -143,7 +183,9 @@ class History:
             state = self.read()
             running = True
         job = state.get("job")
-        return dict(version=state["version"], managed=managed.summaries(state), reports=state.get("reports", []),
+        remembered = [dict(handle=h, name=item["asset"]["name"], number=item["number"])
+                      for h, item in state.get("remembered", {}).items()]
+        return dict(version=state["version"], remembered=remembered, managed=managed.summaries(state), reports=state.get("reports", []),
                     failure=state.get("failure"), running=running,
                     job=dict(id=job["id"], title=job["title"], ceiling=job["terms"]["ceiling"],
                              source=job.get("source"), model=job["payload"]["model"],
@@ -198,6 +240,10 @@ class History:
                 credit, current = managed.resolve(state, data["managed"])
                 if key != current or (terms and terms["credit"] != credit.id):
                     raise Conflict
+            if "remembered" in data:
+                credit, current = saved_external(state, data["remembered"])
+                if key != current["spend"] or (terms and terms["credit"] != credit.id):
+                    raise Conflict
             binding = self.vault.tag("session-spend", key).hex()
             if data["op"] == "resume":
                 if not job or job["id"] != data["id"] or job["binding"] != binding:
@@ -247,8 +293,8 @@ class History:
                 else:
                     payload = dict(model=terms["model"], messages=messages, stream=False, max_tokens=terms["output"])
                 state["job"] = dict(link, id=secrets.token_hex(16), retry=secrets.token_hex(32),
-                    # UI hint only. Never persist an external key. Resume still checks binding.
-                    source=data.get("managed", "external"),
+                    # A source handle is a UI hint. Resume still checks the original binding.
+                    source=data.get("managed", data.get("remembered", "external")),
                     title=title, binding=binding, terms=terms,
                     payload=payload)
             if not SLOTS.acquire(blocking=False):
@@ -267,6 +313,37 @@ class History:
 
 
 def install(app, site, session, vault):
+    @app.post("/balances/session/remembered")
+    async def remembered(request: Request):
+        user = await session_link.authorize(request, session, site, "application/json")
+        from balances import unique
+        try:
+            data = json.loads((await session_link.body(request, 512)).decode(), object_pairs_hook=unique)
+            op = data["op"]
+            field = {"remember": "key", "connect": "handle", "forget": "handle"}[op]
+            if set(data) != {"op", field, "version"} or type(data["version"]) is not int:
+                raise ValueError
+            if field == "key":
+                if not session_link.SPEND.fullmatch(data[field].encode()):
+                    raise ValueError
+            elif not REMEMBERED.fullmatch(data[field]):
+                raise ValueError
+        except (KeyError, TypeError, ValueError, AttributeError, RecursionError):
+            raise HTTPException(400) from None
+        history = History(vault, user)
+        if op == "connect":
+            state = await run_in_threadpool(history.read)
+            credit, item = saved_external(state, data["handle"])
+            result = await session_link.checked(item["spend"], (credit, item["session_id"]))
+            if await run_in_threadpool(session, request) != user:
+                raise HTTPException(401)
+            saved_external(await run_in_threadpool(history.read), data["handle"])
+            return result
+        verified = await session_link.checked(data["key"], identify=True) if op == "remember" else None
+        if await run_in_threadpool(session, request) != user:
+            raise HTTPException(401)
+        return await run_in_threadpool(change_external, history, data, verified)
+
     @app.get("/balances/session/work")
     async def history(request: Request):
         user = await session_link.authorize(request, session)
@@ -321,6 +398,11 @@ def install(app, site, session, vault):
                 data["managed"] = key
                 state = await run_in_threadpool(History(vault, user).read)
                 _, key = managed.resolve(state, data["managed"])
+            elif op != "delete" and REMEMBERED.fullmatch(key):
+                data["remembered"] = key
+                state = await run_in_threadpool(History(vault, user).read)
+                _, item = saved_external(state, key)
+                key = item["spend"]
             elif op != "delete" and not session_link.SPEND.fullmatch(key.encode()):
                 raise ValueError
         except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
@@ -330,6 +412,9 @@ def install(app, site, session, vault):
             expected = None
             if "managed" in data:
                 credit, item = managed.find(state, data["managed"])
+                expected = (credit, item["session_id"])
+            elif "remembered" in data:
+                credit, item = saved_external(state, data["remembered"])
                 expected = (credit, item["session_id"])
             snapshot = await session_link.checked(key, expected, images=op == "image")
             if op == "image":

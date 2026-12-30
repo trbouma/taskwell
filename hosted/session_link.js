@@ -29,9 +29,14 @@
   const discovery = el("sessionDiscovery");
   const sources = new Map();
   const managedKey = key => key.startsWith("managed:");
+  const rememberedPath = "/balances/session/remembered";
+  const savedKeys = () => view?.remembered || [];
+  const rememberedKey = key => key.startsWith("remembered:");
+  const storedKey = key => managedKey(key) || rememberedKey(key);
+  const savedLabel = key => "Saved key " + savedKeys().find(item => item.handle === key)?.number;
   function label(option) {
     return option.terms.name + " · " + option.available.toLocaleString() + " available · " +
-      (option.working ? "Working balance" : managedKey(option.key) ? "Managed by Taskwell" : "Shared balance");
+      (option.working ? "Working balance" : managedKey(option.key) ? "Managed by Taskwell" : rememberedKey(option.key) ? savedLabel(option.key) : "Shared balance");
   }
   function chosen() {
     return profiles.find(w => w.group === picker.value && w.slot === payment.value);
@@ -101,7 +106,7 @@
     }
     // Use the account's managed order even after inspecting a different balance.
     // A successful choice is remembered from history, never from a raw API key.
-    const order = new Map((view?.managed || []).map((item,i) => [item.handle,i]));
+    const order = new Map([...(view?.managed || []), ...savedKeys()].map((item,i) => [item.handle,i]));
     for (const w of profiles) {
       w.managed = !w.working && managedKey(w.key);
       w.group = window.assignments.wizardGroup(w);
@@ -157,7 +162,7 @@
   let review, collecting, snapshot;
   function resumeKey() {
     const source = view?.job?.source;
-    if (source === "external") return managedKey(connected) ? "" : connected;
+    if (source === "external") return storedKey(connected) ? "" : connected;
     return source || connected;
   }
   function controls() {
@@ -169,12 +174,12 @@
     if (unified) {
       el("sessionTask").disabled = locked;
       el("manageCredits").hidden = !view?.managed?.length;
-      const shared = connected && !managedKey(connected) && sources.get(connected);
+      const shared = connected && !storedKey(connected) && sources.get(connected);
       el("sharedRows").replaceChildren(...(shared ? [node("li", shared.name + " · " +
         shared.available.toLocaleString() + " available · Shared balance" +
         (shared.reserved ? " · " + shared.reserved.toLocaleString() + " reserved" : ""))] : []));
       el("creditHint").textContent = !view ? "Check saved balances before spending." :
-        view.managed?.length || shared || el("workingRows").children.length ? "" :
+        view.managed?.length || savedKeys().length || shared || el("workingRows").children.length ? "" :
         "Add a Credit Key or use credits you already have in another app.";
       if (view?.managed?.some(item => item.action || item.refund)) el("manageCredits").open = true;
     }
@@ -186,6 +191,8 @@
     el("managedPanel").disabled = locked;
     el("managedAck").disabled = locked;
     el("sessionBalances").hidden = !view?.managed?.length;
+    el("sessionRemember").disabled = locked;
+    renderRemembered(locked);
     if (view?.managed) renderManaged(locked);
   }
 
@@ -220,7 +227,7 @@
           ? "The last answer reached its output limit. Try a smaller task."
           : "The last inference request stopped (" + state.failure.replaceAll("_"," ") + "). Check your balance.";
       } else if (finished) progress.textContent = "Completed. See My Taskwells.";
-      if (changed && !state.job && !saving && (connected || state.managed?.length)) await check();
+      if (changed && !state.job && !saving && (connected || savedKeys().length || state.managed?.length)) await check();
       else if (unified && !pending) explainChoices();
     } catch {
       if (current !== generation) return;
@@ -255,7 +262,7 @@
       saving = false;
       controls();
     }
-    if ((connected || view?.managed?.length) && data.op !== "delete" && !view?.running) await check();
+    if ((connected || savedKeys().length || view?.managed?.length) && data.op !== "delete" && !view?.running) await check();
     return accepted;
   }
 
@@ -267,7 +274,7 @@
       funding:label(w), details:describe(w.terms), managed:w.managed, preferred:w.preferred,
       original:store === "session" &&
         (saved.image || (saved.credit ? saved.credit === w.terms.credit : w.terms.name === (saved.name || "Inference Credits"))) &&
-        (!saved.source || saved.source === (managedKey(w.key) ? w.key : "external")),
+        (!saved.source || saved.source === (storedKey(w.key) ? w.key : "external")),
       current:() => version === catalogueVersion
     }));
     const selectedRevision = window.assignments.revisionPicker(container, saved, store, options);
@@ -344,6 +351,7 @@
     pending?.abort();
     pending = undefined;
     snapshot = undefined;
+    el("sessionRemember").checked = false;
     connected = field.value = status.textContent = "";
     field.disabled = el("sessionConnect").disabled = el("sessionRefresh").disabled = false;
     el("sessionEntry").hidden = false;
@@ -356,10 +364,10 @@
   }
 
   async function inspect(key, signal) {
-    const managed = managedKey(key);
-    const response = await fetch(managed ? managedPath : "/balances/session", {
-      method:"POST", headers:{"Content-Type":managed ? "application/json" : "text/plain", "X-Taskwell-CSRF":csrf},
-      body:managed ? JSON.stringify({op:"connect", handle:key, version:view.version}) : key,
+    const stored = storedKey(key);
+    const response = await fetch(rememberedKey(key) ? rememberedPath : stored ? managedPath : "/balances/session", {
+      method:"POST", headers:{"Content-Type":stored ? "application/json" : "text/plain", "X-Taskwell-CSRF":csrf},
+      body:stored ? JSON.stringify({op:"connect", handle:key, version:view.version}) : key,
       signal, redirect:"error", cache:"no-store"
     });
     const result = await response.json();
@@ -372,13 +380,14 @@
   function details(key, result) {
     snapshot = result;
     connected = key;
-    el("sessionEntry").hidden = !managedKey(key);
+    el("sessionEntry").hidden = !storedKey(key);
+    el("sessionForget").textContent = storedKey(key) ? "Hide details" : "Disconnect";
     if (unified) {
       const section = el(managedKey(key) ? "manageCredits" : "sharedCredits");
       section.append(status, el("sessionDetails"), el("sessionActions"));
     }
     el("sessionDetails").hidden = el("sessionActions").hidden = false;
-    el("sessionCredit").textContent = result.name + (managedKey(key) ? " · Managed by Taskwell" : " · External key");
+    el("sessionCredit").textContent = result.name + (managedKey(key) ? " · Managed by Taskwell" : rememberedKey(key) ? " · " + savedLabel(key) : " · External key");
     el("sessionAmounts").textContent = result.available.toLocaleString() + " available · " +
       result.reserved.toLocaleString() + " reserved";
     el("sessionIdentity").textContent = result.unit + " · " + result.mint;
@@ -398,6 +407,7 @@
     if (pending || saving || runningWorking || view?.running) return;
     const controller = pending = new AbortController();
     const handles = (view?.managed || []).filter(item => !item.action && !item.refund).map(item => item.handle);
+    handles.push(...savedKeys().map(item => item.handle));
     const keys = new Set(key ? [key, ...handles] : handles);
     snapshot = undefined;
     el("sessionDetails").hidden = true;
@@ -439,7 +449,67 @@
       status.textContent = "Enter a Clear402 Session API Key beginning with sk-.";
       return;
     }
+    if (el("sessionRemember").checked) {
+      el("sessionRemember").checked = false;
+      return changeRemembered({op:"remember", key});
+    }
     return check(key);
+  }
+
+  function renderRemembered(locked) {
+    const list = el("rememberedList");
+    list.replaceChildren();
+    for (const {handle, name} of savedKeys()) {
+      const info = sources.get(handle);
+      const summary = savedLabel(handle) + " · " + name + " · " + (info ?
+        info.available.toLocaleString() + " available" +
+        (info.reserved ? " · " + info.reserved.toLocaleString() + " reserved" : "") :
+        pending ? "Checking…" : "Balance unavailable");
+      if (unified) el("sharedRows").append(node("li", summary));
+      const show = node("button", "View models"), remove = node("button", "Forget key");
+      show.type = remove.type = "button";
+      show.disabled = remove.disabled = locked;
+      show.onclick = () => {
+        if (connected && !storedKey(connected) && !confirm("Disconnect the temporary key in this tab?")) return;
+        return check(handle);
+      };
+      remove.onclick = () => {
+        if (confirm("Forget " + savedLabel(handle) + " in this account? Keep your own copy. The Clear402 session stays open."))
+          return changeRemembered({op:"forget", handle});
+      };
+      list.append(node("p", summary), show, remove);
+    }
+  }
+
+  async function changeRemembered(data) {
+    if (!view || view.job || view.running || pending || runningWorking || saving) return;
+    const message = el("rememberedStatus");
+    saving = true;
+    controls();
+    message.textContent = data.op === "remember" ? "Checking and saving key…" : "Forgetting key…";
+    let next = connected;
+    try {
+      const response = await fetch(rememberedPath, {
+        method:"POST", headers:{"Content-Type":"application/json", "X-Taskwell-CSRF":csrf},
+        body:JSON.stringify({...data, version:view.version}), redirect:"error", cache:"no-store"
+      });
+      if (!response.ok) throw Error();
+      const result = await response.json();
+      if (result.forgotten) {
+        if (connected === data.handle) { forget(); next = ""; }
+        message.textContent = "Key forgotten. Your Clear402 session remains open.";
+      } else {
+        next = result.handle;
+        message.textContent = "Key saved to your account.";
+      }
+    } catch {
+      message.textContent = "Could not confirm the change. Check saved keys before retrying.";
+    } finally {
+      await loadWork();
+      saving = false;
+      controls();
+      if (view && !view.job) await check(next);
+    }
   }
 
   function renderManaged(locked) {
@@ -481,7 +551,7 @@
           () => manage({op:"collect",handle}));
       } else {
         action(handle === connected ? "Refresh details" : "View balance", () => {
-          if (connected && !managedKey(connected) &&
+          if (connected && !storedKey(connected) &&
               !confirm("Disconnect this tab’s shared balance to view the managed balance?")) return;
           forget();
           connected = handle;
@@ -576,7 +646,7 @@
       saving = false;
       controls();
       if (view && !["review","collect"].includes(op)) {
-        if (activate && (!connected || managedKey(connected))) connected = activate;
+        if (activate && (!connected || storedKey(connected))) connected = activate;
         await check();
       }
     }
@@ -615,7 +685,7 @@
   window.addEventListener("pagehide", () => { clearReview(); clearRefund(); forget(); });
   el("sessionForget").onclick = () => {
     forget();
-    if (view?.managed?.length) return check();
+    if (savedKeys().length || view?.managed?.length) return check();
   };
   el("sessionConnect").onclick = connect;
   el("sessionRefresh").onclick = el("sessionDiscover").onclick = () => unified ? Promise.all([check(), refresh()]) : check();

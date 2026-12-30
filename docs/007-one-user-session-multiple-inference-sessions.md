@@ -45,7 +45,12 @@ by a handle. A user can select one entry at a time and switch between them.
    and rates can change independently of the credit identity.
 
 An externally connected Session API Key can fund compatible Wizards in
-the current tab. Taskwell excludes it from automatic Credit Key deposits. Its owner manages funding and recovery
+the current tab. With **Remember this Session API Key**, Taskwell saves
+the verified spending key in the encrypted account journal and binds it
+to the Clear402 session and credit identity. Later requests use an opaque
+account-scoped handle. Forgetting removes the saved key while preserving
+history and the upstream session. Pending work must be resolved first.
+Taskwell excludes the external key from automatic Credit Key deposits. Its owner manages funding and recovery
 through Clear402. The Taskwell working balance and Test Drive also remain
 separate.
 

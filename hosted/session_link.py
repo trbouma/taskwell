@@ -162,7 +162,7 @@ def profile(offer, credit):
         return None
 
 
-async def inspect(key, expected=None, *, balance_only=False, images=True):
+async def inspect(key, expected=None, *, balance_only=False, images=True, identify=False):
     async with httpx.AsyncClient(
         base_url=GATEWAY, headers={"Authorization": "Bearer " + key},
         follow_redirects=False, trust_env=False, timeout=5,
@@ -182,6 +182,11 @@ async def inspect(key, expected=None, *, balance_only=False, images=True):
         if (any(type(n) is not int or not 0 <= n < 2**53 for n in (available, reserved))
                 or (available and reserved) or (balance["state"] == "depleted" and (available or reserved))):
             raise ValueError
+        if identify:
+            # Internal binding for opt-in storage. Never return the upstream ID to the browser.
+            if not re.fullmatch("[0-9a-f]{32}", balance["session_id"]):
+                raise ValueError
+            return credit, balance["session_id"]
         if balance_only:
             return dict(available=available, reserved=reserved)
         # Only return public fields. Never proxy arbitrary gateway responses.
@@ -218,9 +223,9 @@ async def body(request, limit):
     return value
 
 
-async def checked(key, expected=None, *, balance_only=False, images=True):
+async def checked(key, expected=None, *, balance_only=False, images=True, identify=False):
     try:
-        return await asyncio.wait_for(inspect(key, expected, balance_only=balance_only, images=images), timeout=14 if images and not balance_only else 12)
+        return await asyncio.wait_for(inspect(key, expected, balance_only=balance_only, images=images, identify=identify), timeout=14 if images and not balance_only else 12)
     except (httpx.HTTPError, TimeoutError, ValueError, KeyError, TypeError,
             AttributeError, RecursionError):
         raise HTTPException(503, "Session inspection unavailable") from None

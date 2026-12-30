@@ -71,15 +71,28 @@ answer is shared along with the instructions. Only the selected balance pays
 for the new answer. Each version keeps its own model, credit and usage details.
 
 If a purchase is interrupted, resume it with the funding source that started
-that revision. Reconnect the same external key if needed. A pending
+that revision. Reconnect the original temporary key if needed. A pending
 purchase cannot switch sessions.
 
 **Working balances and credit history** contains the separate working balance controls, including OakGate QR funding when enabled. **Test Drive**
 has its own guest workspace. Its Wizard choices use only the credits left in that visit.
 
-Choose **Connect an existing Session API Key** to use a Clear402 balance in this tab.
-All apps using the same key share that balance. Reloading the page disconnects the key. Refresh the balance before starting work. Manage that key's
-funding and withdrawals through Clear402. Keep its Recovery Key private.
+### Remember a shared balance
+
+In **My Credits**, open **Connect an existing Session API Key**. Paste the
+spending key, select **Remember this Session API Key** and choose **Connect balance**.
+Taskwell saves the key encrypted for your account. When you sign back in,
+Taskwell checks each saved balance and lists compatible Wizards automatically.
+Use **View models** to inspect a saved key. These checks spend no credits.
+
+Leave the box unchecked for a temporary connection that clears on reload
+or disconnect. All apps using the same key share the balance. Keep your
+own copy of the key and manage funding and withdrawals through Clear402.
+Keep the Recovery Key private.
+
+Choose **Forget key** to remove a saved key from Taskwell. The Clear402
+session stays open and other apps can still use it. Finish or resume any
+pending request first. Your completed Taskwells remain in your history.
 
 [See how Taskwell matches three Credit Keys to two Inference Sessions](milestone-007.md).
 
@@ -164,7 +177,9 @@ After the download expires, the receipt stays with the saved version.
 
 | Action | What happens |
 | --- | --- |
-| Disconnect | Clears the details and external key in this tab. Managed sessions remain available to Wizards. The Inference Session remains open. Reloading also clears an external key. |
+| Disconnect | Clears a temporary key from this tab. Reloading also disconnects it. |
+| Hide details | Hides the selected balance. Its Wizards remain available. |
+| Forget key | Removes a remembered key from your account and leaves its Inference Session open. |
 | Sign out | Ends your Taskwell User Session. Managed Inference Sessions remain available when you sign back in. Submitted work can still finish. |
 | Close balance and collect change | Permanently closes only the selected managed Inference Session and returns any remaining credits as a Credit Key. |
 

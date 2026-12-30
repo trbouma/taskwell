@@ -297,3 +297,7 @@ main.shared-page { display: block; padding: clamp(1rem, 5vw, 3rem) 0; max-width:
 #work.shared-page .formatted-answer img { display: block; width: 100%; height: auto; border-radius: .65rem }
 #work.shared-page .formatted-answer p { max-width: none }
 #work.shared-page pre { white-space: pre-wrap }
+
+#sharedCredits .remember-option { display: flex; align-items: center; gap: .6rem; }
+#sharedCredits #sessionRemember { width: auto; margin: 0; }
+#rememberedList button { margin: .25rem .5rem .5rem 0; }

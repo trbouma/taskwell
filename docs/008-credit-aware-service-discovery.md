@@ -70,7 +70,9 @@ would hide which balance funds the work.
 ## Discovery flow
 
 1. **Start with the account.** List the signed-in user's managed Inference
-   Sessions. Include an external key only while the user has connected it.
+   Sessions. Include temporary keys only while connected. Recheck remembered
+   keys at sign-in against their saved session and credit identity. Skip
+   unavailable balances and allow the user to retry discovery.
    Keep working balances and Test Drive separate.
 2. **Check each balance independently.** Read `/v1/session/balance` using
    that session's credential at its configured Clear402 origin. Distinguish

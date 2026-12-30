@@ -56,15 +56,18 @@
     </div>
     <details id="sharedCredits">
       <summary>Connect an existing Session API Key</summary>
+      <div id="rememberedList"></div>
+      <p id="rememberedStatus" role="status"></p>
       <div id="sessionEntry">
         <h3>Connect a shared balance</h3>
-        <p>Use your existing Clear402 balance in this tab. Other apps using the same key share this balance.
+        <p>Use your existing Clear402 balance. Other apps using the same key share this balance.
           Manage top-ups and withdrawals outside Taskwell.</p>
         <label>Session API Key
           <input id="sessionKey" type="password" autocomplete="off" autocapitalize="none" spellcheck="false"
                  placeholder="sk-…" aria-describedby="sessionHint">
         </label>
-        <p class="note" id="sessionHint">This key can spend credits. Taskwell sends it to compute.safebox.dev to check the balance and run approved work. Disconnecting or reloading clears an external key from this tab. Submitted work can finish in the background. Keep your Recovery Key private.</p>
+        <label class="remember-option"><input id="sessionRemember" type="checkbox" autocomplete="off"> Remember this Session API Key</label>
+        <p class="note" id="sessionHint">This key can spend credits. Taskwell sends it to compute.safebox.dev to check the balance and run approved work. Choose Remember to save it encrypted in your account and refresh compatible Wizards each time you sign in. Otherwise it clears on disconnect or reload. Submitted work can finish in the background. Keep your Recovery Key private.</p>
         <button type="button" id="sessionConnect">Connect balance</button>
       </div>
       <p id="sessionStatus" role="status"></p>
@@ -79,7 +82,7 @@
       <div id="sessionActions" hidden>
         <button type="button" id="sessionRefresh">Refresh balance</button>
         <button type="button" id="sessionForget">Disconnect</button>
-        <p class="note">Disconnecting clears these details and any external key in this tab. Managed balances remain available to Wizards. Your balance stays open at Clear402.</p>
+        <p class="note">Saved keys remain available to Wizards until you choose Forget key. Your balance stays open at Clear402.</p>
       </div>
     </details>
     <details id="manageCredits" hidden>

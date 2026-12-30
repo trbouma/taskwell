@@ -1219,3 +1219,55 @@ test("My Wizards separates working and managed payments for the same Wizard and 
   assert.equal(requests[0].key,handle);
   assert.equal(requests[0].rate_version,"managed-rate");
 });
+
+test("Remember is opt-in, reload discovers Image Wizard by handle and Forget removes it", async()=>{
+  const key="sk-"+"a".repeat(64), handle="remembered:"+"a".repeat(32), calls=[];
+  let work={reports:[],version:0,remembered:[]};
+  async function signIn(){
+    const elements={};
+    const node=(tag,text)=>({tag,text,value:"",dataset:{},children:[],focus(){},scrollIntoView(){},
+      setAttribute(){},prepend(){},append(...items){this.children.push(...items)},replaceChildren(...items){this.children=items}});
+    const el=id=>elements[id]??=node("div","");
+    el("funding").dataset={unified:"yes",metered:"yes"};
+    const context=vm.createContext({window:{addEventListener(){}},clearTimeout,AbortController,
+      Option:function(label,value){this.label=label;this.value=value}, balances:[],el,node,csrf:"csrf",busy:false,
+      document:{body:{dataset:{}},getElementById:el,createElement:node},confirm:()=>true,
+      async fetch(url,options){
+        if(url==="/balances/session/work")return {ok:true,json:()=>work};
+        assert.equal(url,"/balances/session/remembered");
+        const data=JSON.parse(options.body);
+        calls.push(data);
+        if(data.op==="remember"){
+          work={...work,version:1,remembered:[{handle,name:"Inference Credits",number:1}]};
+          return {ok:true,json:()=>({handle})};
+        }
+        assert.equal(data.handle,handle);
+        if(data.op==="forget"){
+          work={...work,version:2,remembered:[]};
+          return {ok:true,json:()=>({forgotten:true})};
+        }
+        return {ok:true,json:()=>({name:"Inference Credits",state:"active",available:8000,reserved:0,
+          models:[],image:{model:"gpt-image-2",price:5000}})};
+      }});
+    for(const file of ["assignments.js","session_link.js"])
+      vm.runInContext(require("node:fs").readFileSync(__dirname+"/"+file,"utf8"),context);
+    await tick();
+    return el;
+  }
+  const first=await signIn();
+  assert.equal(calls.length,0);
+  first("sessionKey").value=key;
+  first("sessionRemember").checked=true;
+  await first("sessionConnect").onclick();
+  assert.equal(first("sessionRemember").checked,false);
+  assert.equal(first("sessionKey").value,"");
+  assert.deepEqual(calls[0],{op:"remember",key,version:0});
+  const next=await signIn();
+  assert.match(next("sessionWizard").children[0].label,/Image Wizard/);
+  assert.match(next("sharedRows").children[0].text,/Saved key 1/);
+  await next("rememberedList").children.find(b=>b.text==="Forget key").onclick();
+  assert.equal(next("sessionWizard").children.length,0);
+  assert.equal(next("sharedRows").children.length,0);
+  assert.deepEqual(calls.map(d=>d.op),["remember","connect","connect","forget"]);
+  assert.ok(!JSON.stringify(calls.slice(1)).includes(key));
+});
