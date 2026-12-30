@@ -47,7 +47,7 @@ window.assignments = (() => {
   const mistralRoute = "metered-openrouter-mistral-small";
   let meteredOffers = [], rateRequest = 0;
   async function loadMetered() {
-    if (el("funding").dataset?.metered !== "yes") return;
+    if (unified() || el("funding").dataset?.metered !== "yes") return;
     const current = ++rateRequest;
     const names = ["qwen", "mistral", "local"];
     const offers = await Promise.allSettled(names.map(async name => {
@@ -59,7 +59,6 @@ window.assignments = (() => {
     meteredOffers = offers.filter(o => o.status === "fulfilled").map(o => o.value);
     const missing = ["Qwen", "Mistral", "Local Wizard"].filter((_, i) => offers[i].status === "rejected");
     el("meterStatus").textContent = missing.length ? missing.join(" and ") + " rates unavailable. Refresh rates to check again." : "";
-    if (unified()) el("workingTools").append(el("meterStatus"));
     choices();
   }
   const unified = () => el("funding").dataset?.unified === "yes";
@@ -229,20 +228,8 @@ window.assignments = (() => {
       " Work continues after you close the page. Keep secrets out of your instructions.";
   }
 
-  function workingOptions() {
-    if (!unified() || stopped) return [];
-    return presets(eligible()).map(({row, wizard, value}) => {
-      const b = balanceFor(row);
-      return {...wizard, working:true, value, version:b.version, available:b.available,
-        terms:{...row, name:b.name, ceiling:wizardTerms(b, row).cap}, limit:taskLimit(row, wizard)};
-    });
-  }
-
   function choices() {
-    if (unified()) {
-      window.sessionWork?.updateWorking();
-      return;
-    }
+    if (unified() || document.body?.dataset?.recoveryOnly) return;
     const rows = eligible();
     const key = JSON.stringify([rows.map(r => [r, balanceFor(r).version]), !!snapshot]);
     const picker = el("funding");
@@ -320,7 +307,7 @@ window.assignments = (() => {
   // Keep the new-task picker independent. Saved DOM controls contain only local
   // option numbers and display labels, never API keys or managed handles.
   function revisionPicker(container, saved, store, sessions = []) {
-    const working = saved.image ? [] : presets(meteredOffers.filter(row => capacity(balanceFor(row), row) && !balanceFor(row).deposit))
+    const working = unified() || saved.image ? [] : presets(meteredOffers.filter(row => capacity(balanceFor(row), row) && !balanceFor(row).deposit))
       .map(({wizard, row}) => {
         const b = balanceFor(row);
         return {...wizard, terms:row, working:true, original:store === b.id,
@@ -833,7 +820,7 @@ window.assignments = (() => {
     clearTimeout(timer);
     const current = ++generation;
     el("work").hidden = false;
-    if (!unified()) el("newWork").hidden = false;
+    if (!unified() && !document.body?.dataset?.recoveryOnly) el("newWork").hidden = false;
     const active = el("active");
     active.replaceChildren();
     const status = {running:"In progress", interrupted:"Interrupted", pending:"Payment pending",
@@ -993,27 +980,20 @@ window.assignments = (() => {
     stopped = true;
     clearTimeout(timer);
     if (!unified()) el("newWork").hidden = true;
-    else window.sessionWork?.updateWorking();
     el("active").replaceChildren();
     el("reports").replaceChildren();
     el("workStatus").textContent = "Reload and check saved work before retrying.";
   }
 
-  async function submitPaid(op, b, option) {
-    if (busy || stopped) return;
-    const {row, wizard} = option ? presets(eligible()).find(p =>
-      p.value === option.value && p.row.rate_version === option.terms.rate_version &&
-      balanceFor(p.row).version === option.version) || {} : selection();
-    if (option && (!row || !row.metered)) {
-      el("progressPaid").textContent = "Balance or rate changed. Refresh Wizards before continuing.";
-      return;
-    }
+  async function submitPaid(op, b) {
+    if (busy || stopped || (op === "assign" && (unified() || document.body?.dataset?.recoveryOnly))) return;
+    const {row, wizard} = op === "assign" ? selection() : {};
     if (op === "assign") b = row && balanceFor(row);
     if (!b || !balances.includes(b)) return;
     const data = {op,credit:b.id,version:b.version};
     const message = el(op === "assign" ? "progressPaid" : "workStatus");
     if (op === "assign") {
-      const input = el(option ? "sessionTask" : "task");
+      const input = el("task");
       data.title = row.metered ? cleanText(input.value) : input.value.trim();
       data.route = row.route;
       if (row.metered) {
@@ -1039,7 +1019,7 @@ window.assignments = (() => {
         return;
       }
       data.title += guidance(wizard);
-      const risk = option ? "Working balance · " + workingRisk(b, row, wizard) : el("risk").textContent;
+      const risk = el("risk").textContent;
       if (!confirm(data.title + "\n\n" + wizard.name + " · " + b.name +
         "\nSpend up to " + data.cap.toLocaleString("en-US") + (data.cap === 1 ? " credit?" : " credits?") + "\n" + risk)) return;
     } else if (op === "cancel") {
@@ -1098,7 +1078,6 @@ window.assignments = (() => {
     document.getElementById("run").onclick = () => submitPaid("assign");
   }
   return {render:show, choices, stop, loadMetered,
-    pricing, sessionWizards, sessionProgress, revisionPicker, workingOptions, countText, preferred, wizardGroup, wizardLabelFor,
-    runWorking: option => submitPaid("assign", null, option),
+    pricing, sessionWizards, sessionProgress, revisionPicker, countText, preferred, wizardGroup, wizardLabelFor,
     matchingWizards: rows => sessionWizards(rows).map(w => w.name)};
 })();

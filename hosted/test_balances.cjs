@@ -1162,7 +1162,7 @@ test("Image Wizard confirms one " + (metered ? "metered" : "fixed") + " purchase
   assert.equal(el("sessionForm").hidden,true);
 });
 
-test("My Wizards separates working and managed payments for the same Wizard and shows recovery", async()=>{
+test("My Wizards excludes old credits from totals, new purchases and revisions while showing recovery", async()=>{
   const elements={}, payments=[], requests=[];
   const node=(tag,text)=>({tag,text,value:"",dataset:{},children:[],focus(){},scrollIntoView(){},
     append(...items){this.children.push(...items)},replaceChildren(...items){this.children=items}});
@@ -1200,23 +1200,20 @@ test("My Wizards separates working and managed payments for the same Wizard and 
   assert.equal(el("sessionRun").disabled,false);
   assert.equal(el("sessionPayLabel").open,false);
   const total=el("sessionBalanceRows").children[0];
-  assert.match(total.text,/1,?000 available/);
-  assert.match(total.children[0].children[2].text,/Working balance.*700 available/);
-  pay.value=pay.children.find(o=>o.label.includes("Working balance")).value;
-  pay.onchange();
-  el("sessionTask").value="Create a calculator";
-  await el("sessionRun").onclick();
-  assert.equal(requests.length,0);
-  assert.equal(payments.length,1);
-  assert.equal(payments[0].op,"meter");
-  assert.equal(payments[0].cap,700);
-  assert.equal(payments[0].rate_version,"working-rate");
-  assert.equal(payments[0].key,undefined);
-  pay.value=pay.children.find(o=>o.label.includes("Managed by Taskwell")).value;
-  pay.onchange();
+  assert.match(total.text,/300 available/);
+  assert.equal(pay.children.length,1);
+  assert.equal(el("sessionPayLabel").hidden,true);
+  const revision=node("div");
+  const pick=context.window.sessionWork.revisionPicker(revision,
+    {model:offer.model,provider:offer.provider,title:"Prior task",wizard:"Web App Wizard"},b.id);
+  const modelSelect=revision.children[0].children[0];
+  modelSelect.value=modelSelect.children.find(o=>o.label.includes("Web App Wizard")).value;
+  modelSelect.onchange();
+  assert.equal(pick().key,handle);
+  assert.equal(pick().terms.rate_version,"managed-rate");
   el("sessionTask").value="Make a clock";
   await el("sessionRun").onclick();
-  assert.equal(payments.length,1);
+  assert.equal(payments.length,0);
   assert.equal(requests.length,1);
   assert.equal(requests[0].key,handle);
   assert.equal(requests[0].rate_version,"managed-rate");

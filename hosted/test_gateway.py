@@ -24,6 +24,7 @@ A, B = fixture.A, fixture.B
 OWNER = (server.ISSUER, "private-test-user")
 
 
+@fixture.before_retirement()
 class Gateway(unittest.TestCase):
     login = fixture.Balances.login
     post = fixture.Balances.post

@@ -111,9 +111,19 @@ can open My Taskwells and that `/connect-acorn` and `/library` return
 
 ## Hosted working balances (Phase 5A)
 
-This optional single-host pilot lets a signed-in user store Clear bearer
-tokens for later use. The hosted demo still uses simulated funds. Phase 5A on its own enables neither paid inference nor wallet access. The operator controls the
-encryption key and can access funds. Use dedicated test tokens only.
+**Current deployment.** The account vault stores managed and remembered
+Session API Keys and previous working balances. Enable hosted assignments
+and metered assignments to offer new signed-in work through Inference Sessions.
+Disabling them does not re-enable working-balance purchases.
+
+Keep the existing database, directory, encryption key, authentication issuer
+and recovery worker configuration. No migration or transfer is needed. Signed-in
+accounts may only read history, delete completed reports, withdraw and confirm
+previous tokens, check issued QR requests, resume pending deposits and resume
+or cancel saved purchases. Test Drive uses its separate vault.
+
+The Phase 5A payment descriptions below document the older journal and recovery
+protocol. New signed-in funding goes through managed Inference Sessions.
 
 ### First installation
 
@@ -219,7 +229,8 @@ payments skip refresh. No database migration is needed.
 ## Clear402 Funding Gateway
 
 Set `TASKWELL_FUNDING_GATEWAY=true` on the hosted balances service to
-route new QR requests for all six approved credits through Clear402.
+finish previously issued QR requests through Clear402. The signed-in workspace
+no longer creates working-balance QR requests.
 Match exactly one entry in `funding_credits` by mint, unit and full keyset.
 Only Inference Credits can use the older `funding` field when the list is
 absent. Missing or ambiguous offers stop new payments. Verify the configured

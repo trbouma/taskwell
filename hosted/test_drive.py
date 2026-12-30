@@ -82,7 +82,8 @@ class Guest(unittest.TestCase):
         self.purchase()
         saved = self.wait()
         self.assertEqual(saved["pending"],9)
-        self.assertEqual(self.f.post("fund",token=jobs.envelope(50,"signed-in")).status_code,200)
+        with jobs.fixtures.before_retirement():
+            self.assertEqual(self.f.post("fund",token=jobs.envelope(50,"signed-in")).status_code,200)
         account = self.f.client.get("/balances/data").json()
         old = self.f.login(None)
         old.cookies.update(self.client.cookies)

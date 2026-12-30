@@ -34,7 +34,8 @@
     <p class="note" id="balanceExplanation" hidden>Each request uses one balance. Choose Change credits in My Wizards to switch.</p>
     <details id="addCredits">
       <summary>Add credits</summary>
-      <p>Paste a Credit Key. Taskwell matches it to the right balance. Review the destination before you confirm.</p>
+      <p>Paste a Credit Key to create or top up a managed Inference Session. Review the destination before you confirm.</p>
+      <p>To pay by QR, open <a href="https://compute.safebox.dev/sessions" target="_blank" rel="noopener noreferrer">Clear402 Sessions</a> and scan with OakGate. Then connect the Session API Key here.</p>
       <fieldset id="managedPanel">
         <label>Credit Key<textarea id="managedToken" rows="3" maxlength="16384" placeholder="cashub1… or cashuB…"
           autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false"></textarea></label>
@@ -89,9 +90,9 @@
       <p>Taskwell keeps the spending and recovery keys for these balances encrypted. Review a balance before closing it.</p>
       <div id="managedList"></div>
     </details>
-    <details id="workingTools">
-      <summary>Working balances and credit history</summary>
-      <p>Use OakGate QR or a Credit Key here to fund a separate working balance. Image Wizard requires a managed or shared balance.</p>
+    <details id="workingTools" hidden>
+      <summary>Previous credits and history</summary>
+      <p>Previous credits are available for recovery and cash-out only. New Taskwells use Inference Sessions.</p>
       <!--wallet-tools-->
     </details>
   </section>
@@ -196,12 +197,14 @@
           <p id="qr-status" role="status" aria-atomic="true"></p>
           <canvas id="qr-image" hidden aria-label="Clear payment request for OakGate"></canvas>
         </div>
+        <!--request-start-->
         <div id="qr-form" hidden>
           <label>Amount in <span id="qr-name"></span>
             <input type="number" inputmode="numeric" min="1" step="1" id="qr-amount" value="10">
           </label>
           <button type="button" id="qr-create">Show payment QR</button>
         </div>
+        <!--request-end-->
         <button type="button" id="qr-check" class="secondary" hidden>Check payment</button>
       </div>
       <!--qr-end-->
@@ -216,6 +219,7 @@
           <p id="deposit-message" role="status"></p>
           <button type="button" id="resume-deposit">Resume deposit</button>
         </div>
+        <!--deposit-start-->
         <div id="deposit-entry">
           <p>Paste a fresh Bech32m (cashub1) or cashuB token. Review the destination before confirming. If the review doesn’t open, tap Review token.</p>
           <label>Credit Key
@@ -234,6 +238,7 @@
           <button type="button" id="confirm-deposit">Confirm and exchange</button>
           <button type="button" id="cancel-deposit" class="secondary">Cancel</button>
         </div>
+        <!--deposit-end-->
       </div>
       <button id="withdraw" class="secondary" hidden></button>
       <div id="handoff" hidden>

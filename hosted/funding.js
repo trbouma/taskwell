@@ -2,6 +2,7 @@
 // Loaded before balances.js. All operations stay with the selected balance.
 window.funding = (() => {
   let active, sequence = 0, timer, expiry;
+  const recovery = () => !el("qr-create");
   const image = () => el("qr-image");
   function clearCode() {
     const canvas = image();
@@ -13,7 +14,8 @@ window.funding = (() => {
     clearTimeout(timer);
     clearTimeout(expiry);
     clearCode();
-    el("qr-form").hidden = el("qr-check").hidden = true;
+    if (!recovery()) el("qr-form").hidden = true;
+    el("qr-check").hidden = true;
     el("qr-transit").hidden = el("qr-settled").hidden = true;
   }
   function draw(rows) {
@@ -29,10 +31,20 @@ window.funding = (() => {
   }
   function show(balance) {
     const key = balance.id + ":" + balance.version;
-    const limit = balance.qr_limit ?? 1000;
-    el("qr-name").textContent = balance.name + " · up to " + limit.toLocaleString("en-US") + " per request";
-    el("qr-amount").max = limit;
-    el("qr-create").onclick = () => check(balance, true);
+    if (recovery()) {
+      el("topup").hidden = !balance.qr_pending && !balance.funding;
+      if (el("topup").hidden) {
+        ++sequence;
+        active = undefined;
+        hide();
+        return;
+      }
+    } else {
+      const limit = balance.qr_limit ?? 1000;
+      el("qr-name").textContent = balance.name + " · up to " + limit.toLocaleString("en-US") + " per request";
+      el("qr-amount").max = limit;
+      el("qr-create").onclick = () => check(balance, true);
+    }
     el("qr-check").onclick = () => check(balance);
     if (active === key) return;
     active = key;
@@ -109,11 +121,13 @@ window.funding = (() => {
           message.textContent = state === "expired" ?
             "Request expired. If you already paid, check your wallet before trying again." : "";
         }
-        el("qr-form").hidden = !!(b.pending || b.assignment || b.count >= 100);
+        if (!recovery()) el("qr-form").hidden = !!(b.pending || b.assignment || b.count >= 100);
         return;
       }
       const amountLabel = amount + " " + b.name;
-      if (state === "waiting" && qr) {
+      if (recovery() && state === "waiting") {
+        message.textContent = "Checking a previous QR request. Do not pay again.";
+      } else if (state === "waiting" && qr) {
         image().dataset.credit = b.id;
         draw(qr);
         message.textContent = "Open Scan in OakGate and approve " + amountLabel + ". Pay once. Valid for " + remaining + " seconds.";

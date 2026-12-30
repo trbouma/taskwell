@@ -56,6 +56,15 @@ real_window = funding.deposit_window
 real_refresh = funding.refresh
 
 
+def before_retirement():
+    """Exercise the older purchase engine with synthetic pre-retirement account traffic."""
+    from balances import ACCOUNT_ACTIONS
+    return patch("balances.ACCOUNT_ACTIONS", ACCOUNT_ACTIONS | {
+        "detect", "review", "fund", "qr-create", "assign", "meter",
+    })
+
+
+@before_retirement()
 class Balances(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()

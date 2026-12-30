@@ -20,13 +20,13 @@ sends no keys. The gateway still validates the Credit Key before exchange.
 Taskwell saves the identity with the encrypted managed session so pending
 operations, closure and collection can survive a catalogue outage. An empty
 authenticated `/v1/models` list leaves the balance visible and contributes
-no Wizard. Existing working balances keep their own acceptance rules.
+no Wizard. Previous working balances are available for cash-out and recovery only.
 
 ## What works today
 
 Taskwell checks managed and remembered Inference Sessions when My Taskwells opens
 and refreshes offers after funding and purchases. **My Credits** totals verified
-amounts by credit identity (mint, unit and keyset), including working balances.
+Inference Session amounts by credit identity (mint, unit and keyset).
 An account-specific reference prevents a temporary connection to the same
 saved key from being counted twice. **Balance details** lists the sources.
 Reserved amounts, unconfirmed deposits and change awaiting collection stay
@@ -35,7 +35,7 @@ outside the available total. Missing balances make the total partial.
 The Wizard picker groups offers by Wizard, model and provider. For a revision,
 the original eligible source has priority. Otherwise Taskwell prefers the last
 successful managed or remembered choice for that Wizard and model, then
-a managed balance, a working balance or a connected shared balance.
+a managed balance or a connected shared balance.
 
 For a selected Inference Session, compare only eligible sessions for the same
 credit. Prefer the largest amount usable for this answer, capped at the offer
@@ -113,7 +113,7 @@ model listing or silently substitute a different balance, provider or model.
 
 Any completed result in the signed-in workspace can start a revision,
 including fixed-price work and results funded from a depleted balance.
-The user selects a Wizard, model and compatible working balance or funded
+The user selects a Wizard, model and compatible funded
 Inference Session. The server rechecks the destination offer and current
 rate. Wizard guidance is user text and grants no spending rights.
 
@@ -123,7 +123,7 @@ its own funding source, usage and estimate. A retry remains bound to the
 saved request, original retry identifier and key used for that purchase.
 The parent and root references identify the history containing each saved
 version. Only the final answer and saved instructions enter the new request.
-A working-balance purchase still uses the existing payment journal. Test
+An interrupted working-balance purchase resumes in its original journal. Test
 Drive can change Wizards within the visit's funds and cannot access account
 history. Older requests without an explicit destination retain their checks.
 

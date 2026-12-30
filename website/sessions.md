@@ -70,7 +70,7 @@ A revision has its own link and stays private until you share it.
 
 Open the version you want in **My Taskwells** and choose **Continue
 Taskwell**. Choose **Wizard and model** and review the matched credit. You can switch
-between a working balance and an Inference Session, even for an older
+between funded Inference Sessions, even for an older
 fixed-price result or a balance that has since run out. Taskwell starts with the previous choice
 when it can identify an eligible match. You can select a different model,
 provider or funded session for each revision.
@@ -87,8 +87,24 @@ If a purchase is interrupted, resume it with the funding source that started
 that revision. Reconnect the original temporary key if needed. A pending
 purchase cannot switch sessions.
 
-**Working balances and credit history** contains the separate working balance controls, including OakGate QR funding when enabled. **Test Drive**
-has its own guest workspace. Its Wizard choices use only the credits left in that visit.
+## What happened to my previous credits?
+
+Signed-in Taskwells and revisions use Session API Keys. If you have an older
+working balance, open **My Credits → Previous credits and history**. These
+credits stay separate from the totals that Wizards can use. Taskwell leaves
+them in the encrypted account journal until you collect them.
+
+1. Check for unfinished payments. Resume an interrupted deposit or check
+   an existing QR request. For pending work, use the saved request in
+   **My Taskwells** or its cancellation option if offered.
+2. Choose the previous balance and select **Cash out**. Redeem the token in
+   OakGate and verify receipt before choosing **I redeemed this token**.
+3. Repeat for each token. If interrupted, use **Show pending token** to
+   retrieve the same token. Check your wallet before attempting redemption again.
+
+To use the value again, issue a **fresh Credit Key** from the wallet and
+review it under **Add credits**. Taskwell never moves old funds automatically.
+**Test Drive** still uses the credits inside its own browser visit.
 
 ### Remember a shared balance
 

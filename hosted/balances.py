@@ -20,6 +20,13 @@ from vault import Conflict, InvalidToken, Vault
 
 ROOT = Path(__file__).parent
 
+# Only saved work can continue using the old account journal. Test Drive
+# has its own cookie, vault and settlement lifecycle.
+ACCOUNT_ACTIONS = frozenset({
+    "withdraw", "resume", "ack", "resume-deposit", "qr-status",
+    "continue", "cancel", "delete-report",
+})
+
 
 def unique(pairs):
     result = dict(pairs)
@@ -37,8 +44,6 @@ def wizard_workspace(template):
     head, work = head.split("<!--work-start-->")
     _, history = work.split("<!--history-start-->")
     page = head.replace("<!--wallet-tools-->", wallet + charges) + history + tail + end
-    if 'id="topup"' not in page:
-        page = page.replace("Use OakGate QR or a Credit Key here", "Use a Credit Key here")
     return (page.replace("<!--workspace-links-->", """
         <nav class="workspace-links" aria-label="Workspace">
           <a href="#myCredits">My Credits</a>
@@ -50,7 +55,7 @@ def wizard_workspace(template):
         .replace("<h1>My Taskwells</h1>", "<h1>Do a Taskwell</h1>")
         .replace("<h2>Taskwell History</h2>", "<h2>My Taskwells</h2>")
         .replace('href="#newWork"', 'href="#clearSession"')
-        .replace("<h2>Available Credits</h2>", "<h3>Working balances</h3>"))
+        .replace("<h2>Available Credits</h2>", "<h3>Previous credits</h3>"))
 
 
 async def command(request, site, user, paid=False, funding=False, metered=False):
@@ -297,8 +302,36 @@ def install(app, site, session):
         def assignment_script():
             return FileResponse(ROOT / "assignments.js", media_type="text/javascript")
 
+    # The guest page was built separately above. Mark only account pages
+    # and remove new-deposit controls even for deployments with Wizards off.
+    template = (template.replace("<body>", '<body data-recovery-only="yes">')
+                .replace('<section id="rates">', '<section id="rates" hidden>')
+                .replace('<h3>Add Credits with a Credit Key</h3>', '')
+                .replace('<h3>Top up with OakGate</h3>', '<h3>Previous QR payment</h3>')
+                .replace('<p>New Credit Keys are exchanged before credits become available. Older deposits may still contain the original token.</p>',
+                         '<p>Cash out one token at a time. Redeem each in your wallet before confirming.</p>'))
+    for start, end in (("<!--deposit-start-->", "<!--deposit-end-->"),
+                       ("<!--request-start-->", "<!--request-end-->")):
+        if start in template:
+            template = template.split(start)[0] + template.split(end)[1]
+    if not metered:
+        template = template.replace('href="#newWork">New Taskwell', 'href="#funds">Previous credits').replace(
+            "Choose a wizard and describe what you need. Review the cost before you confirm.",
+            "New Taskwells require Inference Sessions. You can recover previous work and cash out here.")
+        template = template.replace("Keep credits here for future Taskwells. The hosted demo still uses simulated funds. No paid requests run from this page.",
+                                    "Recover previous credits or cash out here.")
+
     def snapshot(owner, ledger):
         rows = ledger.balances(owner)
+        if qr_enabled and ledger is vault:
+            # An outstanding quote may exist before any credits are reserved.
+            with closing(vault.connect()) as db:
+                for row in rows:
+                    index = vault.tag("balance", *owner, row["id"])
+                    latest = db.execute("SELECT state FROM qr_funding WHERE balance=? ORDER BY rowid DESC LIMIT 1",
+                                        (index,)).fetchone()
+                    if latest and latest[0] not in ("complete", "expired"):
+                        row["qr_pending"] = True
         for row in rows:
             job = row["assignment"]
             if job and job["status"] == "running" and paid and recoverable(vault, owner, row["id"]):
@@ -361,6 +394,8 @@ def install(app, site, session):
         action = await command(request, site, user, paid, qr_enabled and not guest, metered) if request.method == "POST" else None
         if await run_in_threadpool(access, request) != user:
             raise HTTPException(401)
+        if not guest and action and action["op"] not in ACCOUNT_ACTIONS:
+            raise HTTPException(409, "Previous balances are for recovery and cash-out only. Use an Inference Session.")
         if guest and action and "parent_store" in action and action["parent_store"] != action["credit"]:
             raise HTTPException(403)
         if guest and action and action["op"] == "delete-report":

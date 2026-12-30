@@ -23,126 +23,35 @@ and [hosted sign-in and deployment](deploy/hosted-auth.md).
 
 ### How a funded harness works
 
-Give Taskwell a [Credit Key](https://trbouma.github.io/clear402/milestone-025/) (a prepaid Cashu token). The harness can then buy individual
-answers through Clear402 without a wallet connection or a model provider
-API key. Keycloak identifies the hosted user. The token pays for inference.
+Signed-in Taskwells use Clear402 Session API Keys. In **My Credits**, paste a
+[Credit Key](https://trbouma.github.io/clear402/milestone-025/) to create or top up a
+managed Inference Session. Review the mint, credit and amount before confirming.
+Taskwell stores the spending and recovery credentials encrypted. Keep the original
+Credit Key private and avoid spending it again after confirming.
 
-For example, submit a 10-credit token for a one-credit model call.
-Clear402 returns an answer and a new nine-credit token. Taskwell checks
-the amount and credit identity and keeps the refreshed token for the next
-call. For purchases with change, hosted and local Taskwell verify
-the Clear402 Funding Gateway offer before paying and send change through
-`POST /v1/funding/refresh` at `compute.safebox.dev`. The gateway sees the
-replacement token. If interrupted, resume with the saved refresh key and
-deadline. Clear402 forwards the original retry key to the mint, including
-when you resume an older purchase. An exact payment leaves
-no change. Protect the token like a secret. Anyone with a copy can spend it.
+You can also connect an external Session API Key and optionally remember it.
+Manage its top-ups and withdrawals through Clear402. To fund a session by QR,
+use [Clear402 Sessions](https://compute.safebox.dev/sessions) and approve the
+request in OakGate. Keep the Recovery Key private.
 
-The hosted app keeps tokens and pending purchase details together in an
-encrypted SQLite vault. The saved request lets Taskwell resume an interrupted
-payment without starting another purchase. The local harness uses its own
-private storage.
+**My Wizards** shows compatible models. Review the selected balance, rate
+and maximum charge before approving a request. One session pays for each
+answer. Use **Change credits** to select another eligible session before approval.
 
-### Top up by QR with OakGate
+In **My Taskwells**, choose **Continue Taskwell** to refine a completed result,
+including work originally paid for from a working balance. A revision has its
+own receipt. A pending purchase stays bound to its original source and request.
 
-When QR funding is enabled,
-open **Manage credits**, select the credit balance, enter an amount and
-choose **Show payment QR**. Use **Scan** in OakGate, check the mint and
-amount, then approve once. Taskwell shows the new balance after the mint
-refreshes the payment. If interrupted, reopen the same balance to check
-the request before paying again.
+### Previous credits
 
-The optional [Clear402 Funding Gateway](deploy/hosted-auth.md#clear402-funding-gateway)
-handles QR top-ups for all six hosted balances. Clear Brazil supplies
-Inference Credits and Clear Brazil credits. The Beelink Clear mint supplies
-ImagineIF Credits, Compute Credits, Clear Credits and Satellite Shares.
+Under **My Credits → Previous credits and history**, recover interrupted
+payments or cash out earlier working balances one token at a time. Verify
+wallet receipt before confirming removal. An interrupted withdrawal reopens
+the same token. Existing credits are never automatically moved or spent.
+See [cash-out and recovery](website/sessions.md#what-happened-to-my-previous-credits)
+and [deployment instructions](deploy/hosted-auth.md#hosted-working-balances-phase-5a).
 
-With 75 ImagineIF Credits already saved, adding 100 normally leaves one
-encrypted token worth 175. Only the 100 counts as new funding. Each credit
-type stays separate. Taskwell only contacts Clear402 for payments. It validates
-the credit identity and QR recipient locally. It needs no relay connection,
-Acorn pairing or camera. Operators upgrading from direct QR reception
-should [check for unfinished requests](deploy/hosted-auth.md#upgrading-from-direct-qr-funding).
-
-### Hosted working balances · Phase 5A
-
-With the [optional balance service](deploy/hosted-auth.md#hosted-working-balances-phase-5a)
-enabled, sign in and choose **My Taskwells** → **Manage credits**
-(or **Available Credits** when Taskwells are disabled). Paste a fresh
-Bech32m (`cashub1…`) or `cashuB` token for a supported credit. Taskwell detects the matching credit on the server,
-regardless of the balance on screen. Check the amount, mint and destination
-before choosing **Confirm and exchange**. Tap **Review token** if the
-inline review does not appear. Review alone never spends the token.
-
-On confirmation, Taskwell exchanges the token through the Clear402 Funding
-Gateway. The mint spends the original proofs and returns a fresh token of
-equal value. Taskwell verifies the replacement before adding it to your
-balance. The original copy can no longer be redeemed in OakGate.
-
-If interrupted, reopen **Available Credits**, select the pending balance
-and choose **Resume deposit** promptly, within 24 hours of confirmation.
-Do not paste or spend the original again. Older deposits are unchanged
-and may include tokens already redeemed elsewhere. **Cash out** returns one
-stored token at a time. Redeem it in a compatible wallet before
-confirming removal. Reopen a pending cash-out after an interruption.
-
-**Sharing Clear credits** defaults to Bech32m in My Taskwells and Test Drive.
-Choose **cashuB** in the sharing menu for a wallet that needs the original
-format. Both copies spend the same credits. Changing the format does not
-create another withdrawal. Keep either copy private.
-
-### Hosted funded assignments · Phase 5B
-
-When [hosted assignments](deploy/hosted-auth.md#hosted-funded-assignments-phase-5b)
-are enabled, open **My Taskwells**. Under **New Taskwell**, choose
-a wizard and its funding balance. Each wizard
-adds visible instructions to the task and uses the selected route’s normal
-budget and recovery rules. With metered assignments enabled, the hosted
-workspace and Test Drive accept Clear Brazil Inference Credits for new work.
-
-| Wizard | Model through OpenRouter | Result |
-| --- | --- | --- |
-| Recipe | Mistral Small 3.2 | Printable recipe card |
-| Planning | Mistral Small 3.2 | Timeline, responsibilities and checklist |
-| Web App | Qwen3 Coder | Self-contained HTML app |
-| Game | Qwen3 Coder | Playable HTML game |
-
-Choose **Do a Taskwell** to review the maximum charge and rate before
-confirming. Each wizard requests one answer. Taskwell automatically uses
-Standard mode and limits the maximum charge to the largest eligible
-Credit Key, the gateway limit or 10,000 credits, whichever is lowest.
-With free input, it also accounts for the longest possible answer. At one credit per output
-token with free input, a 350-token recipe costs 350 credits.
-The budget is the maximum charge. Fixed-price wizards are hidden in this
-mode. Saved work, recovery and withdrawals remain available.
-
-In **Taskwell History**, open any completed result, including an older
-fixed-price report, and choose **Continue Taskwell**. Select **Wizard and
-model** and **Pay with**, then describe your change. **Review changes**
-shows the destination and current price before you approve one new answer.
-A working balance or funded Inference Session can pay even if the original
-funds are gone. **View previous version** opens the result you worked from.
-In Test Drive you can switch compatible Wizards using the visit's remaining
-credits until you collect change or enter the last ten minutes of the visit.
-
-Hosted Taskwell sets no credit ceiling on the sum of your tokens. Each
-credit identity can hold up to 100 tokens. A single QR request or pasted
-token can add up to 100,000 Clear Brazil Inference Credits or 1,000 units
-of any other supported credit. Either model can take one token up
-to 100,000 credits. The charge cannot exceed 10,000 credits per call.
-**Clear402 receives the entire
-selected token** and returns change. The spending limit caps authorized
-charges. It cannot limit the value exposed to the provider if a payment
-fails. Start small. Keep secrets out of instructions and drafts.
-
-Work continues after you leave. Reopen **My Taskwells** to see
-active tasks and up to ten saved reports per balance. Each entry shows
-the model, provider, credit type, spending limit and actual charge.
-Expand a report to read the final answer and earlier steps. A pending
-payment reserves its token. Choose **Resume saved purchase** to recover
-the same step. If review is required, contact the operator. Creating another
-Taskwell can incur new charges. The hosted reports stay in Taskwell's
-encrypted balance store. No OakGate wallet permissions are needed.
+Test Drive and the local harness retain their independent token workflows.
 
 ## Who manages the work?
 

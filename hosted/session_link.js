@@ -3,7 +3,7 @@
 (() => {
   const field = el("sessionKey"), status = el("sessionStatus");
   let connected = "", pending;
-  let working = [], workingVersion, failed = 0, runningWorking = false;
+  let failed = 0;
   const unified = el("funding")?.dataset?.unified === "yes";
 
   const path = "/balances/session/work", progress = el("sessionProgress");
@@ -11,8 +11,6 @@
   let view, selected, profiles = [], saving = false, timer, generation = 0;
 
   function describe(terms) {
-    if (terms.working) return terms.model + " · " + window.assignments.pricing(terms) +
-      " · Up to " + terms.ceiling.toLocaleString() + " credits for this Taskwell.";
     if (terms.image) return "GPT Image 2 via OpenRouter · 1 PNG · 1,024 × 1,024 · low quality setting. " +
       window.assignments.pricing(terms) + ". Download within 24 hours. Describe the image in up to 1,500 characters.";
     const price = terms.input_per_million === 0 && terms.output_per_million < 1000000 &&
@@ -36,7 +34,7 @@
   const savedLabel = key => "Saved key " + savedKeys().find(item => item.handle === key)?.number;
   function label(option) {
     return option.terms.name + " · " + option.available.toLocaleString() + " available · " +
-      (option.working ? "Working balance" : managedKey(option.key) ? "Managed by Taskwell" : rememberedKey(option.key) ? savedLabel(option.key) : "Shared balance");
+      (managedKey(option.key) ? "Managed by Taskwell" : rememberedKey(option.key) ? savedLabel(option.key) : "Shared balance");
   }
   function chosen() {
     return profiles.find(w => w.group === picker.value && w.slot === payment.value);
@@ -102,20 +100,17 @@
         }
       }
     }
-    for (const option of working) {
-      profiles.push({...option, terms:{...option.terms, working:true}, slot:String(profiles.length)});
-    }
     // Keep account order stable even after inspecting a different balance.
     // A successful choice is remembered from history, never from a raw API key.
     const order = new Map([...(view?.managed || []), ...savedKeys()].map((item,i) => [item.handle,i]));
     for (const w of profiles) {
-      if (!w.working) w.identity = sources.get(w.key).credit;
-      w.managed = !w.working && managedKey(w.key);
+      w.identity = sources.get(w.key).credit;
+      w.managed = managedKey(w.key);
       w.group = window.assignments.wizardGroup(w);
       const last = history.reports.find(r => r.source && storedKey(r.source) && r.model === w.model &&
         r.provider === w.terms.provider && (r.wizard ? r.wizard === w.name :
           w.terms.image || r.title?.endsWith(" " + w.instruction)));
-      w.preferred = !w.working && storedKey(w.key) && last?.source === w.key;
+      w.preferred = storedKey(w.key) && last?.source === w.key;
     }
     profiles.sort((a,b) => Number(!!a.terms.image) - Number(!!b.terms.image) ||
       (order.get(a.key) ?? order.size) - (order.get(b.key) ?? order.size));
@@ -139,19 +134,6 @@
     discovery.textContent = view?.job ? "" : (!profiles.length || unavailable) ? hint :
       insufficient && !profiles.some(w => w.terms.image) ? "Image Wizard needs 5,000 available Inference Credits in one managed or shared balance." : "";
     if (unified) el("fundWizard").hidden = !!profiles.length || !!view?.job;
-  }
-
-  function updateWorking() {
-    if (!unified) return;
-    const next = window.assignments.workingOptions();
-    const version = JSON.stringify(next);
-    if (version === workingVersion) {
-      if (view) controls();
-      return;
-    }
-    workingVersion = version;
-    working = next;
-    if (!pending) populate();
   }
 
   const managedPath = "/balances/session/managed";
@@ -203,12 +185,6 @@
     for (const item of savedKeys()) sessionRow(item.handle, item, savedLabel(item.handle));
     if (connected && !storedKey(connected) && sources.has(connected))
       sessionRow(connected, sources.get(connected), "Shared balance");
-    if (unified) for (const b of balances) {
-      if (!(b.available || b.deposit || b.pending || b.funding || b.assignment)) continue;
-      const note = b.deposit ? "deposit pending" : b.pending ? "cash-out pending" :
-        b.funding ? "top-up pending" : b.assignment ? "Taskwell in progress" : "";
-      add(b.id, b.name, "Working balance", {...b, reserved:b.assignment?.reserved || b.funding || 0}, note);
-    }
     const rows = el("sessionBalanceRows");
     rows.replaceChildren();
     let multiple = false;
@@ -237,11 +213,11 @@
     el("balanceExplanation").hidden = !multiple;
     el("sessionBalances").hidden = !groups.size;
     el("creditHint").textContent = !view ? "Check saved balances before spending." :
-      groups.size ? "" : "Add a Credit Key or use credits you already have in another app.";
+      groups.size ? "" : "Add a Credit Key or connect an existing Session API Key.";
   }
 
   function controls() {
-    const locked = saving || runningWorking || !!pending || !view || view.running || !!view.job;
+    const locked = saving || !!pending || !view || view.running || !!view.job;
     el("sessionResume").hidden = !view?.job || view.running || !resumeKey();
     el("sessionResume").disabled = saving || !!pending;
     el("sessionForm").hidden = !profiles.length || !!view?.job;
@@ -252,10 +228,10 @@
       if (view?.managed?.some(item => item.action || item.refund)) el("manageCredits").open = true;
     }
     picker.disabled = payment.disabled = locked;
-    el("sessionDiscover").disabled = saving || runningWorking || !!pending || !view || view.running;
-    el("sessionRefresh").disabled = !!pending || saving || runningWorking || !!view?.running;
-    el("sessionConnect").disabled = !!pending || saving || runningWorking || !!view?.running;
-    el("sessionForget").disabled = saving || runningWorking;
+    el("sessionDiscover").disabled = saving || !!pending || !view || view.running;
+    el("sessionRefresh").disabled = !!pending || saving || !!view?.running;
+    el("sessionConnect").disabled = !!pending || saving || !!view?.running;
+    el("sessionForget").disabled = saving;
     el("managedPanel").disabled = locked;
     el("managedAck").disabled = locked;
     renderTotals();
@@ -336,7 +312,7 @@
 
   function revisionPicker(container, saved, store = "session") {
     const version = catalogueVersion;
-    const eligible = profiles.filter(w => !w.working && !!w.terms.image === !!saved.image);
+    const eligible = profiles.filter(w => !!w.terms.image === !!saved.image);
     const options = eligible.map(w => ({
       id:w.id, name:w.name, instruction:w.instruction, model:w.model, terms:w.terms,
       identity:w.identity, available:w.available, funding:label(w), details:describe(w.terms), managed:w.managed, preferred:w.preferred,
@@ -348,13 +324,13 @@
     const selectedRevision = window.assignments.revisionPicker(container, saved, store, options);
     return () => {
       const choice = selectedRevision();
-      if (!choice || choice.working) return choice;
+      if (!choice) return;
       return eligible.find(w => w.id === choice.id && w.terms === choice.terms);
     };
   }
 
   async function start(title, parent, feedback, revisionChoice, parent_store) {
-    if (saving || runningWorking || pending || !view || view.running || view.job || !profiles.length) {
+    if (saving || pending || !view || view.running || view.job || !profiles.length) {
       feedback.textContent = "Choose an available Wizard and finish any pending work.";
       return false;
     }
@@ -366,18 +342,6 @@
     if (!option) {
       feedback.textContent = "Select a funded Wizard. If offers changed, reopen Continue Taskwell.";
       return false;
-    }
-    if (option.working) {
-      if (parent || busy || !profiles.includes(option)) return false;
-      runningWorking = true;
-      controls();
-      try {
-        await window.assignments.runWorking(option);
-      } finally {
-        runningWorking = false;
-        controls();
-      }
-      return false; // Working balance submission clears the field on success.
     }
     const {key, terms} = option;
     if (terms.image) {
@@ -402,7 +366,7 @@
     return send({op:"start", key, rate_version:terms.rate_version, title, parent, parent_store, target}, feedback);
   }
 
-  window.sessionWork = {history, updateWorking, start, revisionPicker, reviewCredit, remove:(id, feedback) => send({op:"delete", id}, feedback)};
+  window.sessionWork = {history, start, revisionPicker, reviewCredit, remove:(id, feedback) => send({op:"delete", id}, feedback)};
   el("sessionResume").onclick = () => {
     if (resumeKey() && view?.job && confirm("Resume the original inference request? This can complete the purchase for up to " +
         view.job.ceiling.toLocaleString() + " " + view.job.name + "."))
@@ -472,7 +436,7 @@
   }
 
   async function check(key = connected) {
-    if (pending || saving || runningWorking || view?.running) return;
+    if (pending || saving || view?.running) return;
     const controller = pending = new AbortController();
     const handles = (view?.managed || []).filter(item => !item.action && !item.refund).map(item => item.handle);
     handles.push(...savedKeys().map(item => item.handle));
@@ -550,7 +514,7 @@
   }
 
   async function changeRemembered(data) {
-    if (!view || view.job || view.running || pending || runningWorking || saving) return;
+    if (!view || view.job || view.running || pending || saving) return;
     const message = el("rememberedStatus");
     saving = true;
     controls();
@@ -749,6 +713,5 @@
   el("sessionConnect").onclick = connect;
   el("sessionRefresh").onclick = el("sessionDiscover").onclick = () => unified ? Promise.all([check(), refresh()]) : check();
   field.onkeydown = event => { if (event.key === "Enter") connect(); };
-  if (unified) updateWorking();
   loadWork();
 })();

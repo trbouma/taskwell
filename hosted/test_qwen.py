@@ -34,6 +34,7 @@ class Transport(unittest.TestCase):
             response.read.assert_not_called()
 
 
+@fixtures.before_retirement()
 class Qwen(unittest.TestCase):
     def setUp(self):
         self.enterContext(
@@ -70,7 +71,8 @@ class Qwen(unittest.TestCase):
         self.fault = None
         self.paid, self.refresh = [], []
         self.tender = envelope(1000, "first")
-        self.assertEqual(self.f.post("fund", token=self.tender).status_code, 200)
+        with fixtures.before_retirement():
+            self.assertEqual(self.f.post("fund", token=self.tender).status_code, 200)
         self.tender = fixtures.swapped(self.tender)
 
     def recipe(self):

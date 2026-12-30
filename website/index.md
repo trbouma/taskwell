@@ -34,7 +34,7 @@ Try the garden example here for free or [open Taskwell](https://taskwell.safebox
 
 ## Do a Taskwell
 
-1. Open **My Taskwells** and choose **New Taskwell**.
+1. Open **My Taskwells** and check **My Credits**.
 2. Choose a wizard. Describe the result and check the maximum charge.
 3. Select **Do a Taskwell**. Review the wizard, credit type and maximum charge before confirming.
 4. Open **Taskwell History** to check progress, read the result or resume a pending purchase.
@@ -42,8 +42,8 @@ Try the garden example here for free or [open Taskwell](https://taskwell.safebox
 ### Choose a prepaid balance
 
 One **User Session** lets you manage several **Inference Sessions**. Use
-**New Taskwell** for your working balance or **Inference Sessions** to
-choose a Wizard across your funded sessions. When several balances
+**My Credits** to add a Credit Key or connect a Session API Key.
+**My Wizards** shows the models your Inference Sessions can fund. When several balances
 can pay, compare the rates and select one. [See how to switch sessions and compare purchasing power](sessions.md).
 
 ### Continue Taskwell
@@ -54,7 +54,7 @@ Choose **Review changes** to see the current price and maximum charge. Only appr
 the revision starts a new purchase.
 
 [Choose a Wizard and model](sessions.md#revise-with-another-wizard) and select
-**Pay with** to use a compatible working balance or Inference Session.
+**Change credits** to choose a compatible Inference Session.
 Even an older fixed-price result can become the starting point for a new version.
 
 The chosen model receives the answer you opened, your original instructions if still
@@ -80,7 +80,8 @@ records held by other services are outside this action.
 
 ### See what you spent
 
-In **My Taskwells**, jump to **Credit Key History** and choose a credit
+Open a completed Taskwell to see its usage and cost. For earlier working
+balances, open **Previous credits and history** and choose a credit
 type. See this month’s spending, your all-time total and the 100 most
 recent confirmed charges for that balance. Each entry shows when Taskwell
 verified the charge and how much it cost. Monthly totals use UTC and
@@ -160,42 +161,20 @@ You can download the card as a PDF.
 
 ### What will I pay?
 
-Each wizard buys one answer per Taskwell. Taskwell automatically limits
-the charge to what one Credit Key can cover, up to 10,000 credits.
-A lower provider limit also applies. For example, at one credit per
-output token, a recipe of up to 4,096 tokens can cost at most 4,096 credits. You see the maximum before you approve.
-The rate and actual usage determine the charge. Clear402 returns the change.
+Taskwell shows the rate and maximum charge before you approve. Each new
+signed-in request uses one Session API Key. For example, with free input
+and one credit per output token, a 350-token answer costs 350 credits.
+A session starting with 5,000 credits would have 4,650 left.
 
-For example, if your Credit Key holds 5,000 credits and a recipe costs
-350, you get 4,650 credits back. Starting a new Taskwell requires a new
-approval. Resuming an interrupted purchase keeps its original terms.
+## Fund an Inference Session
 
-## One token can fund several answers
+Under **My Credits → Add credits**, paste a [Credit Key](https://trbouma.github.io/clear402/milestone-025/).
+Review the amount, mint and destination. Confirm to create or top up a
+managed Inference Session. If you already have a Session API Key, connect
+it directly. You can remember it for your next sign-in.
 
-Under **Available Credits**, paste a [Credit Key](https://trbouma.github.io/clear402/milestone-025/) (a prepaid Cashu token).
-Check the amount and mint, then choose **Confirm and exchange**. The mint
-replaces your token through Clear402. Once exchanged, your original copy
-cannot be redeemed again. If interrupted, select **Resume deposit** within
-24 hours.
-
-If QR funding is enabled, you can instead select a credit type and amount
-and choose **Show payment QR**. Scan the
-request with OakGate and approve it once. When the Clear402 Funding Gateway
-is enabled, the same steps work for Inference Credits, Clear Brazil,
-ImagineIF Credits, Compute Credits, Clear Credits and Satellite Shares.
-Clear402 routes the payment to the selected mint and Taskwell saves the
-returned token in the matching balance. Taskwell checks the credit type
-locally. Only Clear402 needs to reach the mint for these payments. Adding 100 ImagineIF Credits to
-75 can leave one saved token worth 175. Your other balances stay separate.
-
-You can fund a Taskwell without
-connecting a wallet or setting up an account with the model provider.
-
-The current wizards accept **Inference Credits**. You can still manage
-and withdraw other balances. If you start with 1,000 Inference Credits
-and spend 350 on a recipe, Taskwell verifies and refreshes the 650 credits
-in change through Clear402. Signed-in users can spend them on another
-Taskwell. Test Drive visitors can copy them back to their wallet.
+Earlier balances remain available for [cash-out and recovery](sessions.md#what-happened-to-my-previous-credits).
+Test Drive keeps its separate, temporary balance.
 
 ## Who manages the work?
 

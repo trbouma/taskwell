@@ -27,6 +27,7 @@ def envelope(n, label, credit=A):
            for bit in range(n.bit_length()) if n & (1 << bit)])]))).decode()
 
 
+@fixtures.before_retirement()
 class Assignments(unittest.TestCase):
     def setUp(self):
         self.enterContext(patch.dict(os.environ, TASKWELL_ASSIGNMENTS="true"))

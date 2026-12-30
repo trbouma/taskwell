@@ -21,6 +21,7 @@ A = fixture.A
 REAL_REFRESH = funding.refresh
 
 
+@fixture.before_retirement()
 class QR(unittest.TestCase):
     setUp = fixture.Balances.setUp
     post = fixture.Balances.post
@@ -62,7 +63,8 @@ class QR(unittest.TestCase):
         info = self.client.get("/info").json()["service_identity"]
         self.assertEqual(info["npub"], Identity(Vault()).npub)
         self.assertNotIn("nsec", str(info))
-        self.assertIn("Show payment QR", self.client.get("/balances").text)
+        self.assertNotIn("Show payment QR", self.client.get("/balances").text)
+        self.assertIn("Check payment", self.client.get("/balances").text)
         self.assertEqual(self.post("qr-create", amount=True).status_code, 400)
         self.assertEqual(
             self.post("qr-create", amount=2, client=self.login(None)).status_code, 401
