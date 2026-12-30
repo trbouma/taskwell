@@ -287,3 +287,13 @@ header nav { min-width: 0 }
   #clearSession #sessionDiscover { width: 100% }
   .library:has(#myCredits) .workspace-links { gap: .2rem; padding: .25rem }
 }
+
+/* Sharing is scoped to the selected saved version. */
+#work .share-control > summary { font-weight: 650 }
+#work .share-control input { width: 100%; font: .9rem ui-monospace, monospace; padding: .75rem; border-radius: .5rem; border: 1px solid #c0cee2 }
+#work .share-control p { max-width: 75ch; font-size: .95rem }
+#work .share-control .secondary { color: #9c3028; background: #fff0ee }
+main.shared-page { display: block; padding: clamp(1rem, 5vw, 3rem) 0; max-width: 54rem; margin: auto }
+#work.shared-page .formatted-answer img { display: block; width: 100%; height: auto; border-radius: .65rem }
+#work.shared-page .formatted-answer p { max-width: none }
+#work.shared-page pre { white-space: pre-wrap }

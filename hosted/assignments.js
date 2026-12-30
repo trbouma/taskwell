@@ -131,6 +131,23 @@ window.assignments = (() => {
     }
     return options;
   }
+  function sessionProgress(job) {
+    if (!job) return "Checking your saved work…";
+    let title = job.title || "";
+    const image = job.model === "openrouter://openai/gpt-image-2";
+    // New text requests include Wizard guidance. Revisions store their Wizard separately.
+    const preset = !image && !job.revision && job.model && job.route &&
+      sessionWizards([job], true).find(w => title.endsWith(" " + w.instruction));
+    if (preset) title = title.slice(0, -preset.instruction.length - 1);
+    const name = job.wizard || preset?.name || (image ? "Image Wizard" : "");
+    const model = modelName(job);
+    const label = [name, model && !name.includes(model) && model].filter(Boolean).join(" · ");
+    const action = job.revision ? "Revising" : image ? "Creating your image" : "Working on";
+    const chars = Array.from(title.trim());
+    const excerpt = chars.length > 100 ? chars.slice(0, 99).join("").trimEnd() + "…" : chars.join("");
+    return (label ? label + " — " : "") + (excerpt ? action + " “" + excerpt + "”" : "Working…");
+  }
+
   function presets(rows) {
     return wizards.flatMap(w => rows.filter(r => w.model === r.model && w.routes.includes(r.route))
       .map(row => ({row, wizard:w, value:["wizard",w.id,row.route,row.credit].join("/")})));
@@ -448,6 +465,81 @@ window.assignments = (() => {
         }
       } finally {
         send.disabled = cancel.disabled = input.disabled = false;
+      }
+    };
+  }
+
+  function shareAction(report, credit, saved) {
+    if (saved.image && Date.now() >= saved.image.expires_at * 1000) return;
+    const box = node("details", "");
+    box.className = "share-control";
+    const title = node("summary", "Share Taskwell");
+    const note = node("p", "Anyone with this link can view and copy this version’s final result without signing in. Check it for private information first. Your instructions, other versions and account details stay private.");
+    const field = node("label", "Share link");
+    const url = node("input", "");
+    url.readOnly = true;
+    url.type = "text";
+    url.onclick = () => url.select();
+    field.append(url);
+    const actions = node("div", "");
+    actions.className = "report-actions";
+    const create = node("button", "Create share link");
+    const copy = node("button", "Copy link");
+    const revoke = node("button", "Revoke share");
+    revoke.className = "secondary";
+    for (const button of [create, copy, revoke]) button.type = "button";
+    const feedback = node("p", "");
+    feedback.role = "status";
+    actions.append(create, copy, revoke);
+    box.append(title, note, field, actions, feedback);
+    report.append(box);
+    let waiting = false;
+    function display(link, ready) {
+      url.value = link || "";
+      field.hidden = copy.hidden = revoke.hidden = !link;
+      create.hidden = !ready || !!link;
+      title.textContent = link ? "Share Taskwell · Link active" : "Share Taskwell";
+    }
+    display(null, false);
+    async function manage(op) {
+      if (waiting || stopped) return;
+      waiting = true;
+      for (const button of [create, copy, revoke]) button.disabled = true;
+      feedback.textContent = op === "status" ? "Checking link…" : "Updating link…";
+      try {
+        const response = await fetch("/balances/shares/" + encodeURIComponent(credit) + "/" +
+          encodeURIComponent(saved.id) + "/" + op, {
+          method:"POST", redirect:"error", cache:"no-store",
+          headers:{"Content-Type":"application/json","X-Taskwell-CSRF":csrf}, body:"{}"
+        });
+        if (!response.ok) throw Error();
+        const data = await response.json();
+        display(data.url, true);
+        feedback.textContent = op === "revoke" ? "Link revoked. Copies already saved by recipients remain available to them." :
+          data.expires ? "Image access ends " + new Date(data.expires * 1000).toLocaleString() + "." :
+          "Access ends when you revoke the link or this version leaves your saved history.";
+      } catch {
+        display(null, false);
+        feedback.textContent = "Link status unconfirmed. Close and reopen Share Taskwell to check.";
+      } finally {
+        waiting = false;
+        for (const button of [create, copy, revoke]) button.disabled = false;
+      }
+    }
+    box.ontoggle = () => { if (box.open) manage("status"); };
+    create.onclick = () => manage("create");
+    revoke.onclick = () => manage("revoke");
+    copy.onclick = async () => {
+      const link = url.value;
+      if (!link || waiting) return;
+      try {
+        await navigator.clipboard.writeText(link);
+        if (url.value === link) feedback.textContent = "Link copied.";
+      } catch {
+        if (url.value !== link) return;
+        url.focus();
+        url.select();
+        feedback.textContent = "Copy the selected link to share this version.";
       }
     };
   }
@@ -869,7 +961,10 @@ window.assignments = (() => {
       }
       if (r.status === "complete") {
         if (r.image || (meteredOnly() && canRevise(b) && r.answers.some(a => a.step === "Final"))) revisionAction(report, b.id, r);
-        if (!guest) deleteAction(report, b.id, r.id);
+        if (!guest) {
+          if (r.image || r.answers.some(a => a.step === "Final" && a.answer)) shareAction(report, b.id, r);
+          deleteAction(report, b.id, r.id);
+        }
       }
       list.append(report);
       if (guest) report.open = list.children.length === 1;
@@ -995,12 +1090,13 @@ window.assignments = (() => {
       compare();
     }
   }
+  if (document.body?.dataset?.shared === "yes") return {formattedPart, htmlDocument, openPreview};
   if (document.getElementById("funding").dataset?.unified !== "yes") {
     document.getElementById("funding").onchange = () => budget(true);
     document.getElementById("run").onclick = () => submitPaid("assign");
   }
   return {render:show, choices, stop, loadMetered,
-    pricing, sessionWizards, revisionPicker, workingOptions, countText, preferred, wizardGroup, wizardLabelFor,
+    pricing, sessionWizards, sessionProgress, revisionPicker, workingOptions, countText, preferred, wizardGroup, wizardLabelFor,
     runWorking: option => submitPaid("assign", null, option),
     matchingWizards: rows => sessionWizards(rows).map(w => w.name)};
 })();

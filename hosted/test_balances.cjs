@@ -1083,6 +1083,33 @@ test("Wizard-first discovery selects the last successful managed balance on ties
   assert.equal(el("sessionRun").disabled,true);
 });
 
+test("Session progress follows the saved job on reload and strips text Wizard guidance", async()=>{
+  const elements={};
+  const node=(tag,text)=>({tag,text,value:"",dataset:{},children:[],append(){},replaceChildren(){}});
+  const el=id=>elements[id]??=node("div","");
+  const job={model:"openrouter://openai/gpt-image-2",wizard:"Image Wizard",title:"A summer picnic"};
+  let poll;
+  const context=vm.createContext({window:{addEventListener(){}},clearTimeout,setTimeout:fn=>{poll=fn},
+    el,node,balances:[],busy:false,document:{body:{dataset:{}},getElementById:el,createElement:node},
+    async fetch(){return {ok:true,json:()=>({version:1,running:true,job,reports:[]})}}});
+  for(const file of ["assignments.js","session_link.js"])
+    vm.runInContext(require("node:fs").readFileSync(__dirname+"/"+file,"utf8"),context);
+  await tick();
+  const progress=el("sessionProgress");
+  assert.equal(progress.textContent,"Image Wizard · GPT Image 2 — Creating your image “A summer picnic”");
+  const {sessionProgress,sessionWizards}=context.window.assignments;
+  const row={model:"openrouter://qwen/qwen3-coder",route:"metered-openrouter-qwen3-coder"};
+  const game=sessionWizards([row]).find(w=>w.id==="game");
+  assert.equal(sessionProgress({...row,title:"Make a maze "+game.instruction}),
+    "Game Wizard · Qwen3 Coder — Working on “Make a maze”");
+  assert.equal(sessionProgress({...row,wizard:"Game Wizard",revision:true,title:"Add a timer"}),
+    "Game Wizard · Qwen3 Coder — Revising “Add a timer”");
+  assert.match(sessionProgress({title:"🌲".repeat(120)}),/🌲{99}…”$/u);
+  assert.equal(sessionProgress(null),"Checking your saved work…");
+  await poll();
+  assert.match(progress.textContent,/summer picnic/);
+});
+
 for (const metered of [false,true])
 test("Image Wizard confirms one " + (metered ? "metered" : "fixed") + " purchase and displays a private PNG", async()=>{
   const elements={}, calls=[];

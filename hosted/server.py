@@ -105,6 +105,9 @@ def create_app(cache=None, secret=None):
         except RedisError:
             return JSONResponse({"detail": "Sessions unavailable"}, 503, headers=HEADERS)
         response.headers.update(HEADERS)
+        if request.url.path == "/share" and response.status_code == 200:
+            # Only the public viewer creates a blob URL from a verified PNG response.
+            response.headers["Content-Security-Policy"] += "; img-src 'self' blob:"
         if request.url.path == "/html-preview" and response.status_code == 200:
             # The opaque sandbox passes this policy to its nested srcdoc document.
             response.headers["Content-Security-Policy"] = (

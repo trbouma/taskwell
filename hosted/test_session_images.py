@@ -86,6 +86,11 @@ class ImageWizard(unittest.TestCase):
         state = self.read()
         self.assertFalse(state["reports"])
         self.assertEqual(state["job"]["ceiling"], 5000)
+        self.assertEqual(state["job"]["model"], images.MODEL)
+        self.assertEqual(state["job"]["wizard"], "Image Wizard")
+        self.assertFalse(state["job"]["revision"])
+        self.assertNotIn("payload", state["job"])
+        self.assertNotIn("binding", state["job"])
         self.mode = "ok"
         self.meter(20000000)
         self.assertEqual(self.client.post(work.PATH, headers=self.headers, json=dict(

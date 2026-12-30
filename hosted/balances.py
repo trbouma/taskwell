@@ -253,6 +253,8 @@ def install(app, site, session):
                                     "Choose a wizard and describe what you need. Review the cost before you confirm.")
 
         import reports
+        import shares
+        shares.install(app, site, session, vault, metered)
         from qwen import RevisionTooLong
         from assignments import SONAR
 

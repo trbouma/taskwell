@@ -36,6 +36,23 @@ For example, Community Food Bank shares may appear in My Credits even when
 no Wizard accepts them. Choose **Connect an existing Session API Key**
 to connect a compatible shared balance. Refreshing Wizards is free.
 
+## Share a completed Taskwell
+
+1. Sign in and open the version you want to share in **My Taskwells**.
+2. Choose **Share Taskwell** and review the final result for private information.
+3. Select **Create share link**, then **Copy link**. Send the link to your recipient.
+
+Anyone with the link can view and copy that version without signing in.
+They can read a formatted answer, open an interactive HTML preview in a
+sandbox, or view an image until its original download deadline. The page
+excludes your instructions, drafts, other versions, account and payment details.
+Check the answer itself for anything you want to keep private.
+
+**Revoke share** stops future access through that link. It cannot recall
+copies someone has already saved. Creating another link leaves the old one
+revoked. Deleting the version or losing it from saved history also ends access.
+A revision has its own link and stays private until you share it.
+
 ## Revise with another Wizard
 
 Open the version you want in **My Taskwells** and choose **Continue

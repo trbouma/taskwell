@@ -204,7 +204,8 @@
       if (changed) window.assignments.render();
       if (unified && state.job?.source === "external" && !resumeKey()) el("sharedCredits").open = true;
       if (state.running) {
-        progress.textContent = "Your Wizard is working…";
+        const message = window.assignments.sessionProgress(state.job);
+        if (progress.textContent !== message) progress.textContent = message;
         timer = setTimeout(loadWork, 2500);
       } else if (state.job) {
         progress.textContent = (resumeKey() ? "Result unconfirmed. Resume “" :

@@ -146,7 +146,9 @@ class History:
         return dict(version=state["version"], managed=managed.summaries(state), reports=state.get("reports", []),
                     failure=state.get("failure"), running=running,
                     job=dict(id=job["id"], title=job["title"], ceiling=job["terms"]["ceiling"],
-                             source=job.get("source"),
+                             source=job.get("source"), model=job["payload"]["model"],
+                             route=job["terms"].get("route"), wizard=job.get("wizard"),
+                             revision=bool(job.get("parent")),
                              name=job["terms"].get("name", qwen.CREDIT.name))
                     if job else None)
 
