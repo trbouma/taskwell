@@ -44,8 +44,8 @@ by a handle. A user can select one entry at a time and switch between them.
    compatible models and match them to Taskwell wizards. Model availability
    and rates can change independently of the credit identity.
 
-An externally connected Session API Key, such as one already used in Goose,
-stays outside automatic matching. Its owner manages funding and recovery
+An externally connected Session API Key can fund compatible Wizards in
+the current tab. Taskwell excludes it from automatic Credit Key deposits. Its owner manages funding and recovery
 through Clear402. The Taskwell working balance and Test Drive also remain
 separate.
 

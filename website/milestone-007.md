@@ -40,9 +40,9 @@ and check which balance will pay. Use **Change credits** to override a match.
 You can switch models within that balance or switch balances without
 signing out.
 
-Taskwell automatically matches keys only in **Managed by Taskwell**.
-If you connected a Session API Key from Goose, manage its funds through
-Clear402. Signing out leaves your prepaid balances intact.
+Taskwell matches Credit Key deposits to balances it manages.
+If you choose **Connect an existing Session API Key**, manage top-ups and
+withdrawals through Clear402. Signing out leaves your prepaid balances intact.
 
 [Compare rates and learn how to collect change](sessions.md){ .md-button }
 

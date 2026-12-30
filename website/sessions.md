@@ -33,7 +33,7 @@ the other balance in its original credit.
    My Wizards. A retry uses the original funding source.
 
 For example, Community Food Bank shares may appear in My Credits even when
-no Wizard accepts them. Choose **Use credits from Goose or another app**
+no Wizard accepts them. Choose **Connect an existing Session API Key**
 to connect a compatible shared balance. Refreshing Wizards is free.
 
 ## Revise with another Wizard
@@ -60,8 +60,8 @@ purchase cannot switch sessions.
 **Working balances and credit history** contains the separate working balance controls, including OakGate QR funding when enabled. **Test Drive**
 has its own guest workspace. Its Wizard choices use only the credits left in that visit.
 
-Already using a Session API Key in Goose? Choose **Use credits from Goose or another app** to use that same balance. Spending in either app reduces what the
-other can use. Refresh the balance before starting work. Manage that key's
+Choose **Connect an existing Session API Key** to use a Clear402 balance in this tab.
+All apps using the same key share that balance. Reloading the page disconnects the key. Refresh the balance before starting work. Manage that key's
 funding and withdrawals through Clear402. Keep its Recovery Key private.
 
 [See how Taskwell matches three Credit Keys to two Inference Sessions](milestone-007.md).
