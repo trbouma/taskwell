@@ -26,6 +26,9 @@
 !hosted/vendor/clear402/protocol.py
 !hosted/assignments.py
 !hosted/reports.py
+!hosted/shares.py
+!hosted/share.js
+!hosted/share.html
 !hosted/qwen.py
 !taskwell/change_refresh.py
 !taskwell/metered.py
