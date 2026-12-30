@@ -50,7 +50,9 @@
     payment.onchange();
   };
 
+  let catalogueVersion = 0;
   function populate() {
+    catalogueVersion++;
     profiles = [];
     const names = new Map();
     for (const [key, result] of sources) {
@@ -159,7 +161,55 @@
     return accepted;
   }
 
-  async function start(title, parent, feedback) {
+  // Keep the new-task picker independent. Saved DOM controls contain only local
+  // option numbers and display labels, never API keys or managed handles.
+  function revisionPicker(container, saved) {
+    const version = catalogueVersion;
+    const wizard = node("select", ""), balance = node("select", ""), details = node("p", "");
+    const wizardLabel = node("label", "Wizard and model");
+    const balanceLabel = node("label", "Pay with");
+    wizardLabel.append(wizard);
+    balanceLabel.append(balance);
+    container.replaceChildren(wizardLabel, balanceLabel, details);
+    const group = w => JSON.stringify([w.id, w.model, w.terms.provider]);
+    const groups = [...new Set(profiles.map(group))];
+    const options = groups.map((key, index) => {
+      const w = profiles.find(p => group(p) === key);
+      return new Option(w.name + " · " + w.model + " · " + w.terms.provider, String(index));
+    });
+    wizard.replaceChildren(new Option("Choose a Wizard and model", ""), ...options);
+    const prior = profiles.filter(w => w.model === saved.model &&
+      (!saved.provider || saved.provider === w.terms.provider) &&
+      (saved.credit ? saved.credit === w.terms.credit : w.terms.name === (saved.name || "Inference Credits")) &&
+      (!saved.source || saved.source === (managedKey(w.key) ? w.key : "external")));
+    const original = prior.find(w => saved.wizard ? saved.wizard === w.name :
+      saved.title.endsWith(" " + w.instruction)) || (prior.length === 1 ? prior[0] : null);
+    wizard.value = original ? String(groups.indexOf(group(original))) : "";
+    const choices = () => profiles.filter(w => group(w) === groups[wizard.value]);
+    const selection = () => version === catalogueVersion && choices().find(w => w.slot === balance.value);
+    balance.onchange = () => {
+      const w = selection();
+      details.textContent = w ? describe(w.terms) + " " + w.instruction :
+        !groups.length ? "Connect or fund an eligible Inference Session, then reopen Continue Taskwell." :
+        "Choose a Wizard and a funded Inference Session.";
+    };
+    wizard.onchange = () => {
+      const eligible = version === catalogueVersion ? choices() : [];
+      balance.replaceChildren(new Option("Choose a balance", ""),
+        ...eligible.map(w => new Option(label(w), w.slot)));
+      balance.value = eligible.length === 1 ? eligible[0].slot : "";
+      balance.disabled = !eligible.length;
+      balance.onchange();
+    };
+    wizard.onchange();
+    if (original) {
+      balance.value = original.slot;
+      balance.onchange();
+    }
+    return selection;
+  }
+
+  async function start(title, parent, feedback, revisionChoice) {
     if (saving || pending || !view || view.running || view.job || !profiles.length) {
       feedback.textContent = "Choose a funded Inference Session with a compatible model and finish any pending work.";
       return false;
@@ -168,32 +218,25 @@
       feedback.textContent = "Enter up to 2,000 characters without any keys.";
       return false;
     }
-    let option = chosen();
-    if (parent) {
-      const prior = history.reports.find(r => r.id === parent);
-      const compatible = profiles.filter(w => w.model === prior?.model &&
-        w.terms.name === (prior.name || "Inference Credits") &&
-        (!prior.credit || prior.credit === w.terms.credit) &&
-        (!prior.provider || prior.provider === w.terms.provider));
-      const keys = new Set(compatible.map(w => w.key));
-      const original = compatible.find(w => prior.source === (managedKey(w.key) ? w.key : "external"));
-      const explicit = compatible.find(w => w.key === option?.key && w.model === option.model);
-      option = original || (keys.size === 1 && !prior?.source ? compatible[0] : explicit);
-      if (!option) {
-        feedback.textContent = "Select the original credit and model in Inference Sessions to continue.";
-        return false;
-      }
-    } else {
-      if (!option) return false;
-      title += " " + option.instruction;
+    const option = parent ? revisionChoice?.() : chosen();
+    if (!option) {
+      feedback.textContent = "Select a funded Wizard and balance. If offers changed, reopen Continue Taskwell.";
+      return false;
     }
     const {key, terms} = option;
-    if (!confirm(title + "\n\n" + label(option) + "\n" + describe(terms) +
+    let target;
+    if (parent) {
+      target = {model:terms.model, provider:terms.provider, credit:terms.credit, route:terms.route,
+        wizard:option.name, instruction:option.instruction};
+    } else title += " " + option.instruction;
+    const disclosure = parent ? "\n\nSend the original instructions (if saved) and this version to " +
+      option.name + " using " + terms.model + " via " + terms.provider + "?\n" : "";
+    if (!confirm(title + disclosure + "\n\n" + label(option) + "\n" + describe(terms) +
         "\nSpend from this Inference Session?")) return false;
-    return send({op:"start", key, rate_version:terms.rate_version, title, parent}, feedback);
+    return send({op:"start", key, rate_version:terms.rate_version, title, parent, target}, feedback);
   }
 
-  window.sessionWork = {history, start, reviewCredit, remove:(id, feedback) => send({op:"delete", id}, feedback)};
+  window.sessionWork = {history, start, revisionPicker, reviewCredit, remove:(id, feedback) => send({op:"delete", id}, feedback)};
   el("sessionResume").onclick = () => {
     if (resumeKey() && view?.job && confirm("Resume the original inference request? This can complete the purchase for up to " +
         view.job.ceiling.toLocaleString() + " " + view.job.name + "."))

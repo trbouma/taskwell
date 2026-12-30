@@ -76,6 +76,20 @@ other verified choices usable. Show an unavailable or unverified offer
 without allowing a purchase. Never send a key to an endpoint supplied by a
 model listing or silently substitute a different balance, provider or model.
 
+## Continue Taskwell across Inference Sessions
+
+A completed session result belongs to the signed-in user. For a new revision,
+the user can select a verified Wizard, model and funded Inference Session.
+The selection applies to this revision alone. The server rechecks the
+destination credit, provider, model, route and rate against the chosen
+session. Wizard guidance is part of the request and grants no spending rights.
+
+The server looks up the parent and original instructions in the owner's
+encrypted history. It records the new version under the same root with
+its own funding source, usage and estimate. A retry remains bound to the
+saved request, original retry identifier and key used for that purchase.
+Older clients, working balances and Test Drive keep their existing checks.
+
 ## General Wizard compatibility
 
 The fallback accepts new Clear402 session models with verified metered-v2

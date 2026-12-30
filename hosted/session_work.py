@@ -143,7 +143,7 @@ class History:
             job = state["job"]
             result, failure = purchase(key, job)
             if result:
-                report = {k: job[k] for k in ("id", "title", "parent", "root", "source") if k in job}
+                report = {k: job[k] for k in ("id", "title", "parent", "root", "source", "wizard") if k in job}
                 save_report(state, dict(report, status="complete", mode="session",
                     model=job["payload"]["model"], provider=job["terms"].get("provider", "openrouter"),
                     credit=job["terms"].get("credit", qwen.CREDIT.id),
@@ -195,9 +195,18 @@ class History:
                 link = {}
                 messages = [{"role": "user", "content": title}]
                 if "parent" in data:
-                    link, messages = qwen.revision(state, data, terms["model"], provider=terms["provider"])
+                    target = data.get("target")
+                    link, messages = qwen.revision(state, data, terms["model"], provider=terms["provider"],
+                                                   session_revision=target is not None)
                     parent = next(r for r in state["reports"] if r["id"] == data["parent"])
-                    if parent.get("credit", qwen.CREDIT.id) != terms["credit"]:
+                    if target:
+                        # Wizard guidance is user text. The verified offer alone determines
+                        # model, provider, credit identity, rates and spending limits.
+                        link["wizard"] = target["wizard"]
+                        messages[-1]["content"] += (
+                            " Use this Wizard guidance in place of any earlier Wizard defaults. "
+                            + target["instruction"])
+                    elif parent.get("credit", qwen.CREDIT.id) != terms["credit"]:
                         raise Conflict
                 state["job"] = dict(link, id=secrets.token_hex(16), retry=secrets.token_hex(32),
                     # UI hint only. Never persist an external key. Resume still checks binding.
@@ -240,6 +249,18 @@ def install(app, site, session, vault):
                 fields.update(("title", "rate_version", "key"))
                 if "parent" in data:
                     fields.add("parent")
+                    if "target" in data:
+                        fields.add("target")
+                        target = data["target"]
+                        if not isinstance(target, dict) or set(target) != {
+                            "model", "provider", "route", "credit", "wizard", "instruction"
+                        }:
+                            raise ValueError
+                        for field, limit in (("wizard", 200), ("instruction", 256)):
+                            text = target[field]
+                            if (not isinstance(text, str) or not text.strip() or len(text) > limit
+                                    or not text.isprintable() or SECRET.search(text)):
+                                raise ValueError
             elif op in ("resume", "delete"):
                 fields.add("id")
                 if op == "resume":
@@ -264,7 +285,11 @@ def install(app, site, session, vault):
                 credit, item = managed.find(state, data["managed"])
                 expected = (credit, item["session_id"])
             snapshot = await session_link.checked(key, expected)
-            terms = next((p for p in snapshot["profiles"] if p["rate_version"] == data["rate_version"]), None)
+            matches = [p for p in snapshot["profiles"] if p["rate_version"] == data["rate_version"]]
+            if "target" in data:
+                matches = [p for p in matches if all(data["target"][k] == p[k]
+                           for k in ("model", "provider", "route", "credit"))]
+            terms = matches[0] if len(matches) == 1 else None
             if (not terms
                     or not 0 < snapshot["available"] <= terms["tender"] or snapshot["reserved"]):
                 raise HTTPException(409, "Check session availability and rates")

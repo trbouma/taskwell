@@ -309,6 +309,50 @@ class Managed(unittest.TestCase):
                 time.sleep(.02)
         self.assertEqual(self.state()["reports"][0]["name"],B.name)
 
+    def test_switch_managed_session_and_recover_only_on_new_key(self):
+        first = self.fund(fixture.token("first", credit=B))["handle"]
+        second = self.fund(fixture.token("second"))["handle"]
+        a, = self.post("connect", handle=first).json()["profiles"]
+        b, = self.post("connect", handle=second).json()["profiles"]
+        requests = []
+        def purchase(key, job):
+            requests.append((key, job["retry"], job["payload"]))
+            if len(requests) == 2:
+                raise httpx.ReadTimeout("lost revision")
+            return dict(step="Final", answer="Done", input_tokens=5, output_tokens=10, estimate=1), None
+        def submit(handle, **data):
+            return self.client.post(WORK, headers=self.headers, json=dict(
+                key=handle, version=self.state()["version"], **data)).status_code
+        def wait():
+            for _ in range(100):
+                state = self.state()
+                if not state["running"]:
+                    return state
+                time.sleep(.02)
+            self.fail("worker did not finish")
+        with patch("session_work.purchase", side_effect=purchase):
+            self.assertEqual(submit(first, op="start", title="Poem", rate_version=a["rate_version"]), 202)
+            original, = wait()["reports"]
+            target = {k:b[k] for k in ("model","provider","route","credit")}
+            target.update(wizard="Local Wizard", instruction="Be brief.")
+            data = dict(op="start", parent=original["id"], title="Shorter", target=target,
+                        rate_version=b["rate_version"])
+            self.assertEqual(submit(first, **data), 409)
+            self.assertEqual(submit(second, **data), 202)
+            pending = wait()
+            self.assertEqual(pending["reports"], [original])
+            self.assertEqual(pending["job"]["source"], second)
+            self.assertEqual(submit(second, **data), 409)
+            resume = dict(op="resume", id=pending["job"]["id"])
+            self.assertEqual(submit(first, **resume), 409)
+            self.assertEqual(submit(second, **resume), 202)
+            revised, prior = wait()["reports"]
+        self.assertEqual(prior, original)
+        self.assertEqual((revised["source"], revised["credit"]), (second, A.id))
+        self.assertNotEqual(requests[0][0], requests[1][0])
+        self.assertEqual(requests[1], requests[2])
+        self.assertEqual(len(requests), 3)
+
     def test_discovery_cannot_redirect_a_pending_purchase(self):
         one = self.fund(fixture.token("first", credit=B))["handle"]
         two = self.fund(fixture.token("second"))["handle"]

@@ -259,7 +259,9 @@ window.assignments = (() => {
     const label = node("label", "What would you like to change?");
     const input = node("textarea", "");
     input.rows = 3;
-    const limit = instructionLimit(saved.model);
+    const sessionOptions = credit === "session" ? node("div", "") : null;
+    let revisionChoice;
+    const limit = sessionOptions ? 2000 : instructionLimit(saved.model);
     input.placeholder = "Describe your changes.";
     const count = node("small", "");
     input.oninput = () => countText(input, count, limit);
@@ -271,11 +273,13 @@ window.assignments = (() => {
     const feedback = node("p", "");
     feedback.role = "status";
     panel.hidden = true;
+    if (sessionOptions) panel.append(sessionOptions);
     panel.append(label, node("p", "The model will receive this version and the original instructions if still saved. The new version will be saved separately."), send, cancel);
     box.append(start, panel, feedback);
     report.append(box);
     start.onclick = () => {
       if (busy || stopped) return;
+      if (sessionOptions) revisionChoice = window.sessionWork.revisionPicker(sessionOptions, saved);
       start.hidden = true;
       panel.hidden = false;
       input.focus();
@@ -297,7 +301,7 @@ window.assignments = (() => {
         return;
       }
       if (credit === "session") {
-        if (await window.sessionWork.start(title, saved.id, feedback)) {
+        if (await window.sessionWork.start(title, saved.id, feedback, revisionChoice)) {
           panel.hidden = true;
           start.hidden = false;
           input.value = "";
@@ -669,7 +673,7 @@ window.assignments = (() => {
       const badge = node("span", status[r.status] || r.status);
       badge.className = r.status === "complete" ? "state complete" : "state";
       title.append(badge, describe(r,b));
-      report.append(title, node("p", "Model ID · " + r.model));
+      report.append(title, node("p", (r.wizard ? r.wizard + " · " : "") + "Model ID · " + r.model));
       if (r.parent) {
         const prior = b.reports.find(item => item.id === r.parent);
         if (prior) {

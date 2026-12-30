@@ -90,6 +90,40 @@ class SessionWork(unittest.TestCase):
         self.assertEqual(self.client.get(path).status_code,404)
         self.assertEqual(len(self.calls),2)
 
+    def test_explicit_revision_changes_model_and_credit_without_rewriting_history(self):
+        self.assertEqual(self.post().status_code, 202)
+        first = self.read()
+        original, = first["reports"]
+        offer = self.local_offer()
+        terms, = self.f.check().json()["profiles"]
+        target = {k: terms[k] for k in ("model", "provider", "route", "credit")}
+        target.update(wizard="Local Wizard", instruction="Give a complete, practical answer.")
+        data = dict(version=first["version"], parent=original["id"], title="Show seconds",
+                    rate_version=offer["rate_version"])
+        self.assertEqual(self.post(**data).status_code, 409)
+        for field in ("model", "route", "credit", "provider"):
+            self.assertEqual(self.post(**data, target={**target, field:"wrong"}).status_code, 409)
+        self.assertEqual(self.post(**data, target=dict(target, instruction=link.KEY)).status_code, 400)
+        self.assertEqual(self.post(**data, target=dict(target, messages=[])).status_code, 400)
+        self.assertEqual(self.post(**dict(data, parent="missing"), target=target).status_code, 409)
+        self.assertEqual(len(self.calls), 1)
+        self.assertEqual(self.post(**data, target=target).status_code, 202)
+        current, prior = self.read()["reports"]
+        self.assertEqual(prior, original)
+        self.assertEqual((current["parent"], current["root"]), (prior["id"], prior["id"]))
+        self.assertEqual((current["wizard"], current["model"], current["name"]),
+                         ("Local Wizard", session_link.LOCAL, "ImagineIF Credits"))
+        self.assertNotEqual(current["credit"], prior["credit"])
+        payload = self.calls[-1][1]
+        self.assertEqual(payload["model"], session_link.LOCAL)
+        self.assertEqual(payload["max_tokens"], terms["output"])
+        messages = payload["messages"]
+        self.assertEqual([m["content"] for m in messages[:2]], ["Make a clock", "# Clock"])
+        self.assertIn("Show seconds", messages[2]["content"])
+        self.assertIn(target["instruction"], messages[2]["content"])
+        self.assertEqual(self.client.get("/balances/data").json(), self.before)
+        self.f.exchange.assert_not_called()
+
     def test_uncertain_replay_after_depletion(self):
         self.f.balance["available"] = 8
         real = self.mock

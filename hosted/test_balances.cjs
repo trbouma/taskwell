@@ -997,7 +997,7 @@ test("Wizard-first discovery separates balances, asks on ties and sends only the
       if(a) models.push({model:"gemini://gemini-3.1-flash-lite",route:"metered-gemini-3-1-flash-lite"},
         {model:"demo/new",route:"example"});
       return {ok:true,json:()=>({name,available:a?800:reserved?0:30,reserved:a?0:reserved,state:"active",models,
-        profiles:models.map(r=>({...r,name,rate_version:r.route,pricing:"metered-v2",input_per_million:0,
+        profiles:models.map(r=>({...r,name,credit:a?"credit-a":"credit-b",provider:r.model.startsWith("gemini")?"gemini":"ollama",rate_version:r.route,pricing:"metered-v2",input_per_million:0,
           output_per_million:a?500000:5000,ceiling:21,tender:1000}))})};
     }});
   for(const file of ["assignments.js","session_link.js"])
@@ -1029,6 +1029,27 @@ test("Wizard-first discovery separates balances, asks on ties and sends only the
   assert.equal(starts.length,2);
   assert.equal(starts[1].key,first);
   assert.equal(starts[1].rate_version,"metered-gemini-3-1-flash-lite");
+  const revision = node("div"), feedback = node("p");
+  const previous = {title:"A poem",model:"qwen3:8b",credit:"credit-b",source:second};
+  const choice = context.window.sessionWork.revisionPicker(revision,previous);
+  const [modelLabel, balanceLabel, terms] = revision.children;
+  const model = modelLabel.children[0], destination = balanceLabel.children[0];
+  assert.equal(choice().key,second);
+  assert.match(terms.textContent,/ImagineIF Credits/);
+  assert.doesNotMatch(JSON.stringify(revision),/managed:/);
+  model.value=model.children.find(o=>o.label.includes("Gemini Wizard")).value;
+  model.onchange();
+  assert.equal(choice().key,first);
+  assert.match(terms.textContent,/Google may use/);
+  assert.equal(await context.window.sessionWork.start("Rewrite", "parent", feedback, choice),true);
+  const revised=calls.filter(c=>c.op==="start").at(-1);
+  assert.equal(revised.key,first);
+  assert.equal(revised.parent,"parent");
+  assert.equal(revised.target.wizard,"Gemini Wizard");
+  assert.equal(revised.target.credit,"credit-a");
+  assert.match(approvals.at(-1),/original instructions.*Gemini Wizard/);
+  assert.equal(await context.window.sessionWork.start("Retry","parent",feedback,choice),false);
+  assert.equal(calls.filter(c=>c.op==="start").length,3);
   offline=true;
   await el("sessionDiscover").onclick();
   assert.match(el("sessionDiscovery").textContent,/could not be checked/);
