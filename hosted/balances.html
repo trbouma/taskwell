@@ -28,6 +28,21 @@
   <section id="myCredits">
     <h2>My Credits</h2>
     <p id="creditHint" role="status">Checking your balances…</p>
+    <div id="cashouts" hidden>
+      <h3>Ready to collect</h3>
+      <div id="cashoutRows"></div>
+      <div id="managedRefund" hidden>
+        <strong id="refundLabel"></strong>
+        <label>Returned Credit Key<input id="managedChange" readonly autocomplete="off" spellcheck="false"></label>
+        <button id="managedCopy" type="button">Copy Credit Key</button>
+        <button id="refundHide" type="button" class="secondary">Hide key</button>
+        <p>Keep this key private. Redeem it once in OakGate or save it securely. If you already redeemed it, just confirm below.</p>
+        <label><input type="checkbox" id="refundSaved" autocomplete="off"> I saved or redeemed this Credit Key.</label>
+        <p>Confirming removes Taskwell’s recovery copy. You cannot undo this.</p>
+        <button id="managedAck" type="button" disabled>Confirm collection</button>
+      </div>
+      <p id="cashoutStatus" role="status"></p>
+    </div>
     <div id="sessionBalances" hidden>
       <ul id="sessionBalanceRows" class="creditRows"></ul>
     </div>
@@ -48,12 +63,6 @@
       </fieldset>
     </details>
     <p role="status" id="managedStatus"></p>
-    <div id="managedRefund" hidden>
-      <label>Returned Credit Key<input id="managedChange" readonly autocomplete="off" spellcheck="false"></label>
-      <p>Import this key once. Keep it private. You can retrieve the same key again until you confirm collection.</p>
-      <button id="managedCopy" type="button">Copy Credit Key</button>
-      <button id="managedAck" type="button" class="secondary">I have collected my change</button>
-    </div>
     <details id="sharedCredits">
       <summary>Connect an existing Session API Key</summary>
       <div id="rememberedList"></div>

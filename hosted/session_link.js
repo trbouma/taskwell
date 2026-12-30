@@ -165,6 +165,30 @@
     return details;
   }
 
+  function renderCashouts(locked) {
+    const refunds = (view?.managed || []).filter(item => item.refund);
+    if (collecting && !refunds.some(item => item.handle === collecting)) clearRefund();
+    const rows = el("cashoutRows");
+    rows.replaceChildren();
+    el("cashouts").hidden = !refunds.length;
+    for (const item of refunds) {
+      const label = item.name + " · " + item.refund.toLocaleString() + " awaiting collection";
+      if (item.handle === collecting) {
+        el("refundLabel").textContent = label;
+        continue;
+      }
+      const row = node("div", "");
+      const button = node("button", "Collect Credit Key");
+      button.type = "button";
+      button.disabled = locked || !!collecting || !!review;
+      button.onclick = () => manage({op:"collect", handle:item.handle});
+      row.append(node("strong", label), button);
+      rows.append(row);
+    }
+    el("refundSaved").disabled = el("refundHide").disabled = el("managedCopy").disabled = locked;
+    el("managedAck").disabled = locked || !collecting || !el("refundSaved").checked;
+  }
+
   function renderTotals() {
     const groups = new Map();
     function add(id, name, label, balance, note = "") {
@@ -192,7 +216,7 @@
     function sessionRow(key, item, label) {
       const result = sources.get(key);
       if (result && duplicate(key, result)) return;
-      const wait = item.action ? "operation pending" : item.refund ? item.refund.toLocaleString() + " awaiting collection" :
+      const wait = item.action ? "operation pending" :
         view?.job || view?.running ? "check after the pending request" :
         checking ? "checking balance…" : !result ? "balance unavailable" : "";
       const note = wait || (result.state === "models unavailable" ? "models unavailable" :
@@ -200,7 +224,7 @@
         result.available && !profiles.some(w => w.key === key) ? "no eligible Wizard" : "");
       add(item.credit || result?.credit, item.name, label, wait ? null : result, note);
     }
-    for (const item of view?.managed || []) sessionRow(item.handle, item, "Managed by Taskwell");
+    for (const item of view?.managed || []) if (!item.refund) sessionRow(item.handle, item, "Managed by Taskwell");
     for (const item of savedKeys()) sessionRow(item.handle, item, savedLabel(item.handle));
     if (connected && !storedKey(connected) && sources.has(connected))
       sessionRow(connected, sources.get(connected), "Shared balance");
@@ -236,7 +260,7 @@
     el("balanceExplanation").hidden = !multiple;
     el("sessionBalances").hidden = !groups.size;
     el("creditHint").textContent = !view ? "Check saved balances before spending." :
-      groups.size ? "" : "Add a Credit Key or connect an existing Session API Key.";
+      groups.size || !el("cashouts").hidden ? "" : "Add a Credit Key or connect an existing Session API Key.";
   }
 
   function controls() {
@@ -247,16 +271,16 @@
     el("sessionRun").disabled = locked || !selected;
     if (unified) {
       el("sessionTask").disabled = locked;
-      el("manageCredits").hidden = !view?.managed?.length;
-      if (view?.managed?.some(item => item.action || item.refund)) el("manageCredits").open = true;
+      el("manageCredits").hidden = !view?.managed?.some(item => !item.refund);
+      if (view?.managed?.some(item => item.action)) el("manageCredits").open = true;
     }
     picker.disabled = payment.disabled = locked;
     el("sessionDiscover").disabled = saving || !!pending || !view || view.running;
     el("sessionRefresh").disabled = !!pending || saving || !!view?.running;
     el("sessionConnect").disabled = !!pending || saving || !!view?.running;
     el("sessionForget").disabled = saving;
-    el("managedPanel").disabled = locked;
-    el("managedAck").disabled = locked;
+    renderCashouts(locked);
+    el("managedPanel").disabled = locked || !!collecting;
     renderTotals();
     el("sessionRemember").disabled = locked;
     renderRemembered(locked);
@@ -581,6 +605,7 @@
       list.append(button);
     }
     for (const item of view.managed) {
+      if (item.refund) continue;
       const handle = item.handle;
       const result = sources.get(handle);
       const summary = result ? result.available.toLocaleString() + " available" +
@@ -589,14 +614,11 @@
          !result.available && !result.reserved ? " · top up with a Credit Key" :
          !result.reserved && !result.models.length && !result.image ? " · no compatible models yet" :
          !result.reserved && !profiles.some(w => w.key === handle) ? " · no eligible Wizard" : "")
-        : pending || item.action || item.refund || view.job ? "" : "unverified";
+        : pending || item.action || view.job ? "" : "unverified";
       list.append(node("strong", item.name + (summary ? " · " + summary : "")));
       if (item.action) {
         action("Resume " + ({create:"funding",topup:"top-up",close:"closure"})[item.action],
           () => manage({op:"resume",handle}));
-      } else if (item.refund) {
-        action("Collect " + item.refund.toLocaleString() + " remaining credits",
-          () => manage({op:"collect",handle}));
       } else {
         action(handle === connected ? "Refresh details" : "View balance", () => {
           if (connected && !storedKey(connected) &&
@@ -627,6 +649,8 @@
 
   function clearRefund() {
     collecting = undefined;
+    el("refundSaved").checked = false;
+    el("cashoutStatus").textContent = "";
     el("managedChange").value = "";
     el("managedRefund").hidden = true;
   }
@@ -636,7 +660,10 @@
     saving = true;
     controls();
     const op = data.op;
-    managedStatus.textContent = op === "review" ? "Checking credit identity…" :
+    const feedback = ["collect","ack"].includes(op) ? el("cashoutStatus") : managedStatus;
+    if (op === "collect") managedStatus.textContent = "";
+    feedback.textContent = op === "collect" ? "Retrieving your Credit Key…" :
+      op === "ack" ? "Confirming collection…" : op === "review" ? "Checking credit identity…" :
       op === "fund" ? "Redeeming your Credit Key. Please wait…" : "Checking your balance…";
     let activate;
     try {
@@ -647,7 +674,7 @@
       });
       const result = await response.json();
       if (!response.ok) {
-        managedStatus.textContent = response.status === 401 ? "Sign in again." :
+        feedback.textContent = response.status === 401 ? "Sign in again." :
           [400,409,503].includes(response.status) && typeof result.detail === "string"
           ? result.detail : "Could not confirm. Refresh and check pending operations.";
         return;
@@ -668,15 +695,17 @@
         el("managedToken").disabled = el("managedReview").hidden = true;
         managedStatus.textContent = "";
       } else if (op === "collect") {
+        el("refundSaved").checked = false;
         collecting = data.handle;
         el("managedChange").value = result.token;
         el("managedRefund").hidden = false;
-        managedStatus.textContent = "Returned " + result.amount.toLocaleString() + " " + result.name + ".";
+        feedback.textContent = "Credit Key ready. Copy it before confirming.";
       } else if (op === "ack") {
         clearRefund();
-        managedStatus.textContent = "Collection confirmed.";
+        managedStatus.textContent = "Collection confirmed. Taskwell removed its recovery copy.";
+        managedStatus.scrollIntoView({block:"nearest"});
       } else if (result.closed) {
-        managedStatus.textContent = result.refund ? "Balance closed. Select Collect to retrieve your Credit Key." :
+        managedStatus.textContent = result.refund ? "Balance closed. Select Collect Credit Key in My Credits." :
           "Balance closed with no remaining credits.";
       } else {
         activate = result.handle;
@@ -684,7 +713,8 @@
           " " + result.name + " available.";
       }
     } catch {
-      managedStatus.textContent = "Check pending operations before retrying. Keep your original Credit Key.";
+      feedback.textContent = op === "collect" ? "Could not retrieve the key. Try collecting again." :
+        "Check pending operations before retrying. Keep your original Credit Key.";
     } finally {
       if (!["review","collect"].includes(op)) {
         clearReview();
@@ -693,9 +723,12 @@
       }
       saving = false;
       controls();
+      if (op === "collect" && collecting) el("managedChange").focus();
       if (view && !["review","collect"].includes(op)) {
         if (activate && (!connected || storedKey(connected))) connected = activate;
         await check();
+        if (["close","resume"].includes(op) && view?.managed?.some(item => item.handle === data.handle && item.refund))
+          el("cashouts").scrollIntoView({block:"center"});
       }
     }
   }
@@ -716,18 +749,26 @@
   el("managedReview").onclick = () => manage({op:"review",
     token:el("managedToken").value.replace(/[\s\u200B\u00AD]/gu, "")});
   el("managedApprove").onclick = () => review && manage(review);
-  el("managedCancel").onclick = clearReview;
+  el("managedCancel").onclick = () => { clearReview(); controls(); };
+  el("refundHide").onclick = () => { clearRefund(); controls(); };
+  el("refundSaved").onchange = () => {
+    el("managedAck").disabled = !collecting || !el("refundSaved").checked || el("refundSaved").disabled;
+  };
   el("managedCopy").onclick = async () => {
+    const handle = collecting;
+    if (!handle) return;
     try {
       await navigator.clipboard.writeText(el("managedChange").value);
-      managedStatus.textContent = "Copied. Import once in your wallet.";
+      if (collecting !== handle) return;
+      el("cashoutStatus").textContent = "Copied. Import once in your wallet.";
     } catch {
+      if (collecting !== handle) return;
       el("managedChange").select();
-      managedStatus.textContent = "Copy the selected Credit Key manually.";
+      el("cashoutStatus").textContent = "Copy the selected Credit Key manually.";
     }
   };
   el("managedAck").onclick = () => {
-    if (collecting && confirm("Have you saved or redeemed this Credit Key? Taskwell will remove its recovery copy."))
+    if (collecting && el("refundSaved").checked && !review)
       return manage({op:"ack", handle:collecting});
   };
   window.addEventListener("pagehide", () => { clearReview(); clearRefund(); forget(); });

@@ -232,7 +232,12 @@ header nav { min-width: 0 }
 #managedPanel label { margin-top: 0 }
 #managedList strong { display: block; margin-top: 1rem }
 #managedList strong + button + button { background: #eef3ff; color: #18479e }
-#managedRefund { border-left: 4px solid #087744; padding: 1rem; margin-bottom: 1rem }
+#cashouts { background: #effaf4; border-left: 4px solid #087744; border-radius: .4rem; padding: 1rem; margin: .75rem 0; overflow-wrap: anywhere }
+#cashouts h3 { margin: 0 0 .6rem; font-size: 1rem; color: #075c39 }
+#cashoutRows > div { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: .5rem }
+#cashouts button { margin: .25rem 0 }
+#managedRefund p { font-size: .9rem }
+#refundSaved { display: inline; width: auto; margin: 0 .3rem 0 0 }
 #clearSession p { max-width: 75ch }
 
 #sessionForm { background: #f6f8fc; border: 1px solid #d9e1ee; border-radius: .7rem; padding: 1rem }

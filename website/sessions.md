@@ -141,8 +141,16 @@ your existing ClearCare balance.
 Look for ClearCare in **My Credits**. If no model accepts ClearCare
 yet, you’ll see the balance without a Wizard for that credit. Refresh later to check for new models. To take your credits
 back, choose **Manage balances and collect change → View balance**, then **Close balance and
-collect change**. Collect and save the returned Credit Key before confirming
-collection. Your other Inference Sessions stay open.
+collect change**. Your other Inference Sessions stay open.
+
+Under **My Credits → Ready to collect**, choose **Collect Credit Key** for
+the closed balance. Select **Copy Credit Key** and redeem it once in OakGate
+or save it securely. **Hide key** hides it without removing the recovery copy.
+If you reload or sign back in, you can retrieve the same key again.
+
+Once you have saved or redeemed the key, tick the confirmation box and select
+**Confirm collection**. This permanently removes Taskwell’s recovery copy.
+If you already redeemed the key, skip the import and confirm collection.
 
 ## How much work does a credit buy?
 

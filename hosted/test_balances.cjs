@@ -1079,8 +1079,9 @@ test("Wizard-first discovery selects the last successful managed balance on ties
   assert.match(el("sessionDiscovery").textContent,/could not be checked/);
   assert.deepEqual(el("sessionBalanceRows").children.map(r=>r.text),[
     "Inference Credits · balance unavailable","ImagineIF Credits · 30 available",
-    "A · operation pending","B · 20 awaiting collection"
+    "A · operation pending"
   ]);
+  assert.equal(el("cashoutRows").children[0].children[0].text,"B · 20 awaiting collection");
   assert.match(el("sessionTerms").textContent,/ImagineIF Credits/);
   reserved=30;
   await el("sessionDiscover").onclick();
@@ -1356,4 +1357,65 @@ test("My Credits groups exact identities once and each Wizard spends from one el
   assert.match(rows.children[0].children[0].children[2].text,/balance unavailable/);
   assert.equal(rows.children[1].children[1].children[0].text,"Compatible Models (unavailable)");
   assert.equal(requests.length,1);
+});
+
+test("My Credits retrieves one closed balance at a time and keeps recovery until confirmed",async()=>{
+  const handle="managed:"+"a".repeat(32), token="synthetic-change", calls=[];
+  const work={version:7,reports:[],managed:[
+    {name:"Food Bank",refund:1,handle},{name:"ClearCare",refund:5,handle:"managed:"+"b".repeat(32)}]};
+  let fail=true, copied;
+  async function open(){
+    const elements={};
+    const node=(tag,text)=>({tag,text,value:"",dataset:{},children:[],focus(){},scrollIntoView(){},
+      append(...items){this.children.push(...items)},replaceChildren(...items){this.children=items}});
+    const el=id=>elements[id]??=node("div","");
+    el("funding").dataset={unified:"yes"};
+    const context=vm.createContext({el,node,window:{addEventListener(){}},clearTimeout,AbortController,
+      navigator:{clipboard:{async writeText(value){copied=value}}},
+      document:{getElementById:el,querySelectorAll:()=>[]},csrf:"test",busy:false,balances:[],
+      async fetch(url,options){
+        if(!options.body)return {ok:true,json:()=>work};
+        const data=JSON.parse(options.body);
+        calls.push(data.op);
+        assert.equal(data.handle,handle);
+        assert.equal(data.version,7);
+        if(data.op==="collect")return {ok:true,json:()=>({token,amount:1,name:"Food Bank"})};
+        if(fail)return {ok:false,status:409,json:()=>({detail:"Try again"})};
+        work.managed.shift();
+        work.version++;
+        return {ok:true,json:()=>({confirmed:true})};
+      }});
+    for(const file of ["assignments.js","session_link.js"])
+      vm.runInContext(require("node:fs").readFileSync(__dirname+"/"+file,"utf8"),context);
+    await tick();
+    assert.equal(el("sessionBalances").hidden,true);
+    assert.equal(el("cashouts").hidden,false);
+    assert.equal(el("managedChange").value,"");
+    await el("cashoutRows").children[0].children[1].onclick();
+    assert.equal(el("managedChange").value,token);
+    assert.equal(el("cashoutRows").children[0].children[1].disabled,true);
+    assert.equal(el("managedAck").disabled,true);
+    return el;
+  }
+  const first=await open();
+  await first("managedCopy").onclick();
+  assert.equal(copied,token);
+  await first("managedAck").onclick();
+  first("refundHide").onclick();
+  assert.equal(first("managedChange").value,"");
+  assert.deepEqual(calls,["collect"]);
+  const el=await open();
+  el("refundSaved").checked=true;
+  el("refundSaved").onchange();
+  assert.equal(el("managedAck").disabled,false);
+  await el("managedAck").onclick();
+  assert.equal(el("cashoutStatus").textContent,"Try again");
+  assert.equal(el("managedChange").value,token);
+  fail=false;
+  await Promise.all([el("managedAck").onclick(),el("managedAck").onclick()]);
+  assert.deepEqual(calls,["collect","collect","ack","ack"]);
+  assert.equal(el("managedChange").value,"");
+  assert.equal(el("managedRefund").hidden,true);
+  assert.equal(el("refundSaved").checked,false);
+  assert.equal(el("cashoutRows").children[0].children[0].text,"ClearCare · 5 awaiting collection");
 });
