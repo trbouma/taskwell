@@ -30,7 +30,7 @@ def saved_credit(cid, item):
 
 
 def summaries(state):
-    return [dict(handle=item["handle"], name=saved_credit(cid, item).name,
+    return [dict(handle=item["handle"], name=saved_credit(cid, item).name, credit=cid,
                  action=item.get("pending", {}).get("op"), refund=item.get("refund"))
             for cid, item in state.get("managed", {}).items()]
 

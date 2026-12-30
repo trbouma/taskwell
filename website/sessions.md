@@ -21,7 +21,8 @@ the other balance in its original credit.
 
 ## Find your way around Taskwell
 
-1. **My Credits** lists each balance separately. Select **Add credits**,
+1. **My Credits** shows one total per credit identity. Expand **Balance details**
+   to see each source and its reserved credits. To add funds, select **Add credits**,
    paste a Credit Key and choose **Review Credit Key**. Check the destination
    and amount, then choose **Create and fund balance** or **Confirm top-up**.
 2. **My Wizards** shows the work those credits can fund. Pick a Wizard.
@@ -35,6 +36,18 @@ the other balance in its original credit.
 For example, Community Food Bank shares may appear in My Credits even when
 no Wizard accepts them. Choose **Connect an existing Session API Key**
 to connect a compatible shared balance. Refreshing Wizards is free.
+
+## What can I spend?
+
+Two Session API Keys holding 2,300 and 3,100 Inference Credits give you
+**5,400 available**. Each request draws from a single balance. If a Wizard
+requires 5,000 credits on one key, you would need to top up one of those
+keys before using it.
+
+Taskwell checks the mint, unit and keyset before adding amounts together.
+Reserved credits appear separately. A **partial total** includes only the
+balances Taskwell could check. Choose **Refresh Wizards and balances** to
+try again. Connecting a remembered key again in the same tab counts it once.
 
 ## Share a completed Taskwell
 

@@ -165,7 +165,7 @@ class Managed(unittest.TestCase):
         self.offers = [self.offer]
         external = self.client.post("/balances/session", content=key,
                                     headers={**self.headers, "Content-Type":"text/plain"})
-        self.assertEqual(external.json(), connected)
+        self.assertEqual(external.json(), dict(connected, reference=self.state()["managed"][0]["reference"]))
         self.reject = "limit"
         self.fund(extra, "topup", 409)
         self.reject = None

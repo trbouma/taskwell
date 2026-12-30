@@ -183,9 +183,15 @@ class History:
             state = self.read()
             running = True
         job = state.get("job")
-        remembered = [dict(handle=h, name=item["asset"]["name"], number=item["number"])
+        remembered = [dict(handle=h, name=item["asset"]["name"], number=item["number"], credit=item["credit"])
                       for h, item in state.get("remembered", {}).items()]
-        return dict(version=state["version"], remembered=remembered, managed=managed.summaries(state), reports=state.get("reports", []),
+        balances = managed.summaries(state)
+        for row in balances + remembered:
+            item = (state["remembered"][row["handle"]] if REMEMBERED.fullmatch(row["handle"])
+                    else state["managed"][row["credit"]])
+            if item.get("spend"):
+                row["reference"] = session_link.reference(self.vault, self.owner, item["spend"])
+        return dict(version=state["version"], remembered=remembered, managed=balances, reports=state.get("reports", []),
                     failure=state.get("failure"), running=running,
                     job=dict(id=job["id"], title=job["title"], ceiling=job["terms"]["ceiling"],
                              source=job.get("source"), model=job["payload"]["model"],

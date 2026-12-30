@@ -270,8 +270,9 @@ header nav { min-width: 0 }
   font-size: .94rem; font-weight: 600; font-variant-numeric: tabular-nums; padding: .65rem .9rem;
   background: #f1f6ff; border-left: 3px solid #255bd6; border-radius: .35rem; margin: .4rem 0;
 }
-#myCredits #sharedRows li { background: #e4f9f2; border-color: #087744 }
-#myCredits #workingRows li { background: #f6f8fc; border-color: #647b98 }
+#myCredits .creditRows details { margin-top: .35rem; font-weight: 400; overflow-wrap: anywhere }
+#myCredits .creditRows summary { cursor: pointer; color: #214b94; font-weight: 600 }
+#myCredits .creditRows p { margin: .45rem 0; font-size: .9rem }
 #myCredits :is(.creditRows,p):empty, #clearSession p:empty { display: none }
 #myCredits section { padding: .5rem 0; box-shadow: none; border: none }
 #clearSession .work-head { align-items: center; margin-bottom: 1rem }

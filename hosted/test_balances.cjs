@@ -815,7 +815,7 @@ test("session inspection matches wizards independently and forgets late replies"
     replaceChildren(){this.children=[]}};
   let reply;
   const context = vm.createContext({window:{addEventListener(){}}, document:{getElementById:el},
-    node:(_,text)=>text, csrf:"csrf", el, AbortController, clearTimeout,
+    node:(tag,text)=>({tag,text,append(){}}), csrf:"csrf", el, AbortController, clearTimeout,
     fetch:async (path, options) => {
       if (path === "/balances/session/work") return {ok:true,json:()=>({reports:[],version:0})};
       calls.push([path,options.body]);
@@ -833,8 +833,8 @@ test("session inspection matches wizards independently and forgets late replies"
     {model:"qwen3:8b",route:"other"}]};
   await el("sessionConnect").onclick();
   assert.equal(el("sessionKey").value,"");
-  assert.match(el("sessionModels").children[0],/Web App Wizard, Game Wizard/);
-  assert.match(el("sessionModels").children[1],/No matching wizard/);
+  assert.match(el("sessionModels").children[0].text,/Web App Wizard, Game Wizard/);
+  assert.match(el("sessionModels").children[1].text,/No matching wizard/);
   assert.match(el("sessionAmounts").textContent,/15 available/);
   const refresh = el("sessionRefresh").onclick();
   el("sessionForget").onclick();
@@ -898,7 +898,7 @@ test("ImagineIF session offers only Local Wizard and shows its own rate", async 
   const model = "qwen3:8b", route = "metered-boumster-qwen3-8b-secondary";
   const name = "ImagineIF Credits";
   const context = vm.createContext({window:{addEventListener(){}}, document:{getElementById:el},
-    node:(_,text)=>text, csrf:"csrf", el, AbortController, clearTimeout,
+    node:(tag,text)=>({tag,text,append(){}}), csrf:"csrf", el, AbortController, clearTimeout,
     Option:function(label,value){this.label=label;this.value=value},
     fetch:async path => ({ok:true,json:()=>path.endsWith("/work") ? {reports:[],version:0} :
       {available:100,reserved:0,state:"active",name,models:[{model,route}],
@@ -1184,7 +1184,7 @@ test("My Wizards separates working and managed payments for the same Wizard and 
         requests.push(JSON.parse(options.body));return {status:202};
       }
       if(path==="/balances/session/managed")return {ok:true,json:()=>({
-        state:"active",name,available:300,reserved:0,models:[offer],
+        state:"active",name,credit:b.id,available:300,reserved:0,models:[offer],
         profiles:[{...offer,name,rate_version:"managed-rate",ceiling:300,tender:100000}]})};
       return {ok:path==="/balances/qwen",json:()=>offer};
     }});
@@ -1199,7 +1199,9 @@ test("My Wizards separates working and managed payments for the same Wizard and 
   assert.equal(pay.value,pay.children.find(o=>o.label.includes("Managed by Taskwell")).value);
   assert.equal(el("sessionRun").disabled,false);
   assert.equal(el("sessionPayLabel").open,false);
-  assert.match(el("workingRows").children[0].text,/700 available/);
+  const total=el("sessionBalanceRows").children[0];
+  assert.match(total.text,/1,?000 available/);
+  assert.match(total.children[0].children[2].text,/Working balance.*700 available/);
   pay.value=pay.children.find(o=>o.label.includes("Working balance")).value;
   pay.onchange();
   el("sessionTask").value="Create a calculator";
@@ -1264,10 +1266,78 @@ test("Remember is opt-in, reload discovers Image Wizard by handle and Forget rem
   assert.deepEqual(calls[0],{op:"remember",key,version:0});
   const next=await signIn();
   assert.match(next("sessionWizard").children[0].label,/Image Wizard/);
-  assert.match(next("sharedRows").children[0].text,/Saved key 1/);
+  assert.match(next("sessionBalanceRows").children[0].children[0].children[1].text,/Saved key 1/);
   await next("rememberedList").children.find(b=>b.text==="Forget key").onclick();
   assert.equal(next("sessionWizard").children.length,0);
-  assert.equal(next("sharedRows").children.length,0);
+  assert.equal(next("sessionBalanceRows").children.length,0);
   assert.deepEqual(calls.map(d=>d.op),["remember","connect","connect","forget"]);
   assert.ok(!JSON.stringify(calls.slice(1)).includes(key));
+});
+
+test("My Credits groups exact identities once and each Wizard spends from one eligible session", async()=>{
+  const elements={}, requests=[];
+  const node=(tag,text)=>({tag,text,value:"",dataset:{},children:[],focus(){},scrollIntoView(){},
+    append(...items){this.children.push(...items)},replaceChildren(...items){this.children=items}});
+  const el=id=>elements[id]??=node("div","");
+  el("funding").dataset={metered:"yes",unified:"yes"};
+  const name="Inference Credits", model="openrouter://qwen/qwen3-coder";
+  const route="metered-openrouter-qwen3-coder";
+  const saved=[1,2,3,4].map(number=>({name,number,handle:"remembered:"+String(number).repeat(32),
+    credit:number===3?"other":"same",reference:"opaque"+number}));
+  const work={version:1,remembered:saved,reports:[],managed:[]};
+  let offline=false;
+  const context=vm.createContext({el,node,clearTimeout,AbortController,window:{addEventListener(){}},
+    document:{getElementById:el,querySelectorAll:()=>[]},csrf:"test",busy:false,balances:[],
+    Option:function(label,value){this.label=label;this.value=value},confirm:()=>true,refresh:async()=>{},
+    async fetch(path,options){
+      if(!options.body)return {ok:true,json:()=>work};
+      if(path==="/balances/session/work"){requests.push(JSON.parse(options.body));return {status:202}}
+      const item=path==="/balances/session"?saved[1]:saved.find(s=>s.handle===JSON.parse(options.body).handle);
+      if(offline && item.number===2) throw Error("offline");
+      const available=[2300,3100,90000,0][item.number-1];
+      return {ok:true,json:()=>({name,credit:item.credit,reference:item.reference,state:"active",
+        available,reserved:item.number===4?70:0,models:[{model,route}],
+        image:{model:"gpt-image-2",price:5000},
+        profiles:[{model,route,name,credit:item.credit,provider:"openrouter",ceiling:10000,tender:100000,
+          pricing:"metered-v2",input_per_million:0,output_per_million:1000000,rate_version:"rate"+item.number}]})};
+    }});
+  for(const file of ["assignments.js","session_link.js"])
+    vm.runInContext(require("node:fs").readFileSync(__dirname+"/"+file,"utf8"),context);
+  await tick();
+  const rows=el("sessionBalanceRows"), pay=el("sessionPay"), wizard=el("sessionWizard");
+  assert.equal(rows.children.length,2);
+  assert.match(rows.children[0].text,/5,?400 available · 70 reserved/);
+  assert.match(rows.children[1].text,/90,?000 available/);
+  const details=rows.children[0].children[0];
+  assert.equal(details.tag,"details");
+  assert.equal(details.children[0].text,"Balance details (3)");
+  assert.match(details.children[3].text,/Saved key 4.*0 available.*70 reserved/);
+  details.isConnected=true;
+  details.open=true;
+  details.ontoggle();
+  el("sessionKey").value="sk-"+"a".repeat(64);
+  await el("sessionConnect").onclick();
+  assert.equal(rows.children[0].children[0].open,true);
+  assert.match(rows.children[0].text,/5,?400 available/);
+  assert.equal(pay.children.length,3);
+  assert.match(el("wizardCost").textContent,/Saved key 2/);
+  assert.doesNotMatch(JSON.stringify(rows),/opaque|remembered:|sk-/);
+  el("sessionTask").value="Build a clock";
+  await el("sessionRun").onclick();
+  assert.equal(requests.length,1);
+  assert.equal(requests[0].key,saved[1].handle);
+  assert.equal(requests[0].rate_version,"rate2");
+  const revision=node("div");
+  const pick=context.window.sessionWork.revisionPicker(revision,
+    {model,provider:"openrouter",title:"Original",wizard:"Web App Wizard",credit:"same",source:saved[0].handle});
+  assert.equal(pick().key,saved[1].handle);
+  wizard.value=wizard.children.find(o=>o.label.includes("Image Wizard")).value;
+  wizard.onchange();
+  assert.equal(pay.children.length,1);
+  assert.match(pay.children[0].label,/Saved key 3/);
+  offline=true;
+  await el("sessionDiscover").onclick();
+  assert.match(rows.children[0].text,/2,?300 available · 70 reserved · partial total/);
+  assert.match(rows.children[0].children[0].children[2].text,/balance unavailable/);
+  assert.equal(requests.length,1);
 });

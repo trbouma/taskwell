@@ -43,7 +43,13 @@ class Remembered(unittest.TestCase):
         for op in ("connect", "forget"):
             self.assertEqual(self.request(op, client=other, handle=handle).status_code, 409)
         f.client = f.f.login()
-        self.assertEqual(f.read()["remembered"], [dict(handle=handle, name="Inference Credits", number=1)])
+        saved, = f.read()["remembered"]
+        tab = f.f.check().json()
+        self.assertEqual(saved, dict(handle=handle, name="Inference Credits", number=1,
+                                     credit=tab["credit"], reference=tab["reference"]))
+        other_tab = other.post(PATH, headers=f.f.headers, content=KEY).json()
+        self.assertNotEqual(other_tab["reference"], tab["reference"])
+        self.assertEqual(other_tab["credit"], tab["credit"])
         self.assertEqual(self.request("connect", 1, handle=handle).json()["available"], 30)
         self.assertFalse(f.calls)
         f.f.balance["session_id"] = "d"*32

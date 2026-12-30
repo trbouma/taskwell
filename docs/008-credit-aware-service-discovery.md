@@ -24,14 +24,23 @@ no Wizard. Existing working balances keep their own acceptance rules.
 
 ## What works today
 
-Taskwell checks managed Inference Sessions when My Taskwells opens and
-refreshes offers after funding and purchases. The Wizard picker groups offers
-by Wizard, model and provider. Taskwell selects a compatible balance for you.
-For a revision, the original source takes priority when eligible. Otherwise
-Taskwell uses the most recent successful managed choice for that Wizard and
-model if still eligible, then the first eligible managed balance in account
-order, a working balance, or a connected shared balance. It never sorts
-different credits by their face amounts.
+Taskwell checks managed and remembered Inference Sessions when My Taskwells opens
+and refreshes offers after funding and purchases. **My Credits** totals verified
+amounts by credit identity (mint, unit and keyset), including working balances.
+An account-specific reference prevents a temporary connection to the same
+saved key from being counted twice. **Balance details** lists the sources.
+Reserved amounts, unconfirmed deposits and change awaiting collection stay
+outside the available total. Missing balances make the total partial.
+
+The Wizard picker groups offers by Wizard, model and provider. For a revision,
+the original eligible source has priority. Otherwise Taskwell prefers the last
+successful managed or remembered choice for that Wizard and model, then
+a managed balance, a working balance or a connected shared balance.
+
+For a selected Inference Session, compare only eligible sessions for the same
+credit. Prefer the largest amount usable for this answer, capped at the offer
+limit. Keep the preferred source on ties. A fixed price or maximum image
+charge must fit on one key. The total never authorizes a purchase.
 
 Use **Change credits** to override the selection before approval. Every
 purchase needs approval. If the approved key becomes unavailable, Taskwell

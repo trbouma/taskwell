@@ -198,7 +198,7 @@ async def inspect(key, expected=None, *, balance_only=False, images=True, identi
         if images and credit == qwen.CREDIT and session_images.PRICE <= available and not reserved:
             image = await session_images.discover(client, read, available)
         return dict(state=balance["state"], available=available, reserved=reserved, image=image,
-                    mint=credit.mint, unit=credit.unit, name=credit.name,
+                    mint=credit.mint, unit=credit.unit, name=credit.name, credit=credit.id,
                     models=models, profiles=profiles, terms=terms)
 
 
@@ -231,7 +231,13 @@ async def checked(key, expected=None, *, balance_only=False, images=True, identi
         raise HTTPException(503, "Session inspection unavailable") from None
 
 
-def install(app, site, session):
+def reference(vault, owner, key):
+    # Match a tab-only connection to the same saved key without exposing the
+    # credential, upstream session ID or a cross-account correlation identifier.
+    return vault.tag("session-display-v1", *owner, key).hex()
+
+
+def install(app, site, session, vault):
     @app.post("/balances/session")
     async def check(request: Request):
         user = await authorize(request, session, site, "text/plain")
@@ -239,6 +245,7 @@ def install(app, site, session):
         if not SPEND.fullmatch(key):
             raise HTTPException(400)
         result = await checked(key.decode("ascii"))
+        result["reference"] = reference(vault, (user["iss"], user["sub"]), key.decode("ascii"))
         if await run_in_threadpool(session, request) != user:
             raise HTTPException(401, "Sign in required")
         return result

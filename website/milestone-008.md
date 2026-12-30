@@ -45,10 +45,14 @@ work each buys. Taskwell keeps the balances separate.
    Open **Change credits** to compare rates or use the other credit.
 4. Describe the work and review the model, credit and charge limit before confirming.
 
-Taskwell remembers your last successful managed choice for that Wizard
-and model while it remains in your history. Otherwise it prefers the first
-eligible managed balance, then a working balance, then a shared balance.
-**Continue Taskwell** prefers the original balance when available.
+**My Credits** groups balances with the same mint, unit and keyset.
+Expand **Balance details** to see how much each key can spend.
+
+Taskwell prefers your last successful saved or managed choice for that
+Wizard and model. **Continue Taskwell** starts with the original source.
+Within the chosen credit, Taskwell can select a different eligible key
+when it covers more of the answer limit. Review the selected balance and
+use **Change credits** to override it before approval. Each request uses one source.
 A failed payment never switches to another key.
 
 A top-up and an answer have separate limits. For example, two Inference

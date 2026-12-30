@@ -176,7 +176,7 @@ def install(app, site, session):
         import session_work
         import managed_sessions
         managed_sessions.install(app, site, session, vault)
-        install_session_link(app, site, session)
+        install_session_link(app, site, session, vault)
         session_work.install(app, site, session, vault)
         template = template.replace("<!--session-script-->", '<script defer src="/session-link.js"></script>')
 

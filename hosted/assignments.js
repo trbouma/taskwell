@@ -302,8 +302,14 @@ window.assignments = (() => {
   // Never compare numeric balances across different credit identities.
   // The order of asynchronous discovery must not determine who pays.
   function preferred(options) {
-    return options.find(w => w.original) || options.find(w => w.preferred) ||
+    const first = options.find(w => w.original) || options.find(w => w.preferred) ||
       options.find(w => w.managed) || options.find(w => w.working) || options[0];
+    if (!first?.identity || first.working) return first;
+    // Preserve the preferred credit and source when it can cover the full
+    // allowance. Otherwise maximize usable headroom within that credit only.
+    const capacity = w => Math.min(w.available, w.terms.ceiling ?? w.terms.price ?? w.terms.max_charge);
+    return options.reduce((best, w) => !w.working && w.identity === first.identity &&
+      capacity(w) > capacity(best) ? w : best, first);
   }
 
   const wizardGroup = w => JSON.stringify([w.id, w.model, w.terms.provider]);
@@ -363,10 +369,6 @@ window.assignments = (() => {
       balance.onchange();
     };
     wizard.onchange();
-    if (original) {
-      balance.value = original.slot;
-      balance.onchange();
-    }
     return selection;
   }
 

@@ -85,6 +85,7 @@
     const names = new Map();
 
     for (const [key, result] of sources) {
+      if (duplicate(key, result)) continue;
       if (result.state !== "active" || !result.available || result.reserved) continue;
       const image = result.image;
       if (image && result.available >= (image.price ?? image.max_charge)) {
@@ -104,16 +105,17 @@
     for (const option of working) {
       profiles.push({...option, terms:{...option.terms, working:true}, slot:String(profiles.length)});
     }
-    // Use the account's managed order even after inspecting a different balance.
+    // Keep account order stable even after inspecting a different balance.
     // A successful choice is remembered from history, never from a raw API key.
     const order = new Map([...(view?.managed || []), ...savedKeys()].map((item,i) => [item.handle,i]));
     for (const w of profiles) {
+      if (!w.working) w.identity = sources.get(w.key).credit;
       w.managed = !w.working && managedKey(w.key);
       w.group = window.assignments.wizardGroup(w);
-      const last = history.reports.find(r => r.source?.startsWith("managed:") && r.model === w.model &&
+      const last = history.reports.find(r => r.source && storedKey(r.source) && r.model === w.model &&
         r.provider === w.terms.provider && (r.wizard ? r.wizard === w.name :
           w.terms.image || r.title?.endsWith(" " + w.instruction)));
-      w.preferred = w.managed && last?.source === w.key;
+      w.preferred = !w.working && storedKey(w.key) && last?.source === w.key;
     }
     profiles.sort((a,b) => Number(!!a.terms.image) - Number(!!b.terms.image) ||
       (order.get(a.key) ?? order.size) - (order.get(b.key) ?? order.size));
@@ -141,11 +143,6 @@
 
   function updateWorking() {
     if (!unified) return;
-    const rows = balances.filter(b => b.available || b.deposit || b.pending || b.funding || b.assignment);
-    el("workingRows").replaceChildren(...rows.map(b => node("li", b.name + " · " +
-      b.available.toLocaleString() + " available · Working balance" +
-      (b.deposit ? " · deposit pending" : b.pending ? " · cash-out pending" :
-       b.funding ? " · top-up pending" : b.assignment ? " · Taskwell in progress" : ""))));
     const next = window.assignments.workingOptions();
     const version = JSON.stringify(next);
     if (version === workingVersion) {
@@ -165,6 +162,84 @@
     if (source === "external") return storedKey(connected) ? "" : connected;
     return source || connected;
   }
+  function duplicate(key, result) {
+    return !storedKey(key) && result.reference &&
+      [...(view?.managed || []), ...savedKeys()].some(item => item.reference === result.reference);
+  }
+
+  // Totals are display-only. Never construct a payment option from a group.
+  const expanded = new Set();
+  function renderTotals() {
+    const groups = new Map();
+    function add(id, name, label, balance, note = "") {
+      // Never merge by display name. Missing identities stay isolated.
+      const identity = id || {};
+      if (!groups.has(identity)) groups.set(identity, {name, available:0n, reserved:0n, lines:[], verified:0});
+      const group = groups.get(identity);
+      if (balance) {
+        group.available += BigInt(balance.available);
+        group.reserved += BigInt(balance.reserved || 0);
+        group.verified++;
+        group.asset = balance;
+        label += " · " + balance.available.toLocaleString() + " available" +
+          (balance.reserved ? " · " + balance.reserved.toLocaleString() + " reserved" : "");
+      }
+      group.note = note;
+      group.lines.push(label + (note ? " · " + note : ""));
+    }
+    const checking = !!pending || saving;
+    function sessionRow(key, item, label) {
+      const result = sources.get(key);
+      if (result && duplicate(key, result)) return;
+      const wait = item.action ? "operation pending" : item.refund ? item.refund.toLocaleString() + " awaiting collection" :
+        view?.job || view?.running ? "check after the pending request" :
+        checking ? "checking balance…" : !result ? "balance unavailable" : "";
+      const note = wait || (result.state === "models unavailable" ? "models unavailable" :
+        !result.models.length && !result.image ? "no compatible models yet" :
+        result.available && !profiles.some(w => w.key === key) ? "no eligible Wizard" : "");
+      add(item.credit || result?.credit, item.name, label, wait ? null : result, note);
+    }
+    for (const item of view?.managed || []) sessionRow(item.handle, item, "Managed by Taskwell");
+    for (const item of savedKeys()) sessionRow(item.handle, item, savedLabel(item.handle));
+    if (connected && !storedKey(connected) && sources.has(connected))
+      sessionRow(connected, sources.get(connected), "Shared balance");
+    if (unified) for (const b of balances) {
+      if (!(b.available || b.deposit || b.pending || b.funding || b.assignment)) continue;
+      const note = b.deposit ? "deposit pending" : b.pending ? "cash-out pending" :
+        b.funding ? "top-up pending" : b.assignment ? "Taskwell in progress" : "";
+      add(b.id, b.name, "Working balance", {...b, reserved:b.assignment?.reserved || b.funding || 0}, note);
+    }
+    const rows = el("sessionBalanceRows");
+    rows.replaceChildren();
+    let multiple = false;
+    for (const [identity, g] of groups) {
+      const partial = g.verified < g.lines.length;
+      const total = g.verified ? g.available.toLocaleString() + " available" +
+        (g.reserved ? " · " + g.reserved.toLocaleString() + " reserved" : "") +
+        (partial ? " · partial total" : g.lines.length === 1 && g.note ? " · " + g.note : "") :
+        g.lines.length === 1 ? g.note : checking ? "checking…" : "balance unconfirmed";
+      const row = node("li", g.name + " · " + total);
+      const details = node("details", "");
+      details.open = expanded.has(identity);
+      details.ontoggle = () => {
+        if (details.isConnected) {
+          if (details.open) expanded.add(identity);
+          else expanded.delete(identity);
+        }
+      };
+      multiple ||= g.lines.length > 1;
+      details.append(node("summary", "Balance details (" + g.lines.length + ")"));
+      for (const line of g.lines) details.append(node("p", line));
+      if (g.asset?.unit) details.append(node("p", g.asset.unit + " · " + g.asset.mint + (typeof identity === "string" ? " · ID " + identity.slice(0, 12) : "")));
+      row.append(details);
+      rows.append(row);
+    }
+    el("balanceExplanation").hidden = !multiple;
+    el("sessionBalances").hidden = !groups.size;
+    el("creditHint").textContent = !view ? "Check saved balances before spending." :
+      groups.size ? "" : "Add a Credit Key or use credits you already have in another app.";
+  }
+
   function controls() {
     const locked = saving || runningWorking || !!pending || !view || view.running || !!view.job;
     el("sessionResume").hidden = !view?.job || view.running || !resumeKey();
@@ -174,13 +249,6 @@
     if (unified) {
       el("sessionTask").disabled = locked;
       el("manageCredits").hidden = !view?.managed?.length;
-      const shared = connected && !storedKey(connected) && sources.get(connected);
-      el("sharedRows").replaceChildren(...(shared ? [node("li", shared.name + " · " +
-        shared.available.toLocaleString() + " available · Shared balance" +
-        (shared.reserved ? " · " + shared.reserved.toLocaleString() + " reserved" : ""))] : []));
-      el("creditHint").textContent = !view ? "Check saved balances before spending." :
-        view.managed?.length || savedKeys().length || shared || el("workingRows").children.length ? "" :
-        "Add a Credit Key or use credits you already have in another app.";
       if (view?.managed?.some(item => item.action || item.refund)) el("manageCredits").open = true;
     }
     picker.disabled = payment.disabled = locked;
@@ -190,7 +258,7 @@
     el("sessionForget").disabled = saving || runningWorking;
     el("managedPanel").disabled = locked;
     el("managedAck").disabled = locked;
-    el("sessionBalances").hidden = !view?.managed?.length;
+    renderTotals();
     el("sessionRemember").disabled = locked;
     renderRemembered(locked);
     if (view?.managed) renderManaged(locked);
@@ -271,7 +339,7 @@
     const eligible = profiles.filter(w => !w.working && !!w.terms.image === !!saved.image);
     const options = eligible.map(w => ({
       id:w.id, name:w.name, instruction:w.instruction, model:w.model, terms:w.terms,
-      funding:label(w), details:describe(w.terms), managed:w.managed, preferred:w.preferred,
+      identity:w.identity, available:w.available, funding:label(w), details:describe(w.terms), managed:w.managed, preferred:w.preferred,
       original:store === "session" &&
         (saved.image || (saved.credit ? saved.credit === w.terms.credit : w.terms.name === (saved.name || "Inference Credits"))) &&
         (!saved.source || saved.source === (storedKey(w.key) ? w.key : "external")),
@@ -465,7 +533,7 @@
         info.available.toLocaleString() + " available" +
         (info.reserved ? " · " + info.reserved.toLocaleString() + " reserved" : "") :
         pending ? "Checking…" : "Balance unavailable");
-      if (unified) el("sharedRows").append(node("li", summary));
+
       const show = node("button", "View models"), remove = node("button", "Forget key");
       show.type = remove.type = "button";
       show.disabled = remove.disabled = locked;
@@ -514,8 +582,7 @@
 
   function renderManaged(locked) {
     const list = el("managedList");
-    const rows = el("sessionBalanceRows");
-    rows.replaceChildren();
+
     list.replaceChildren();
     function action(label, fn, disabled = locked) {
       const button = node("button", label);
@@ -534,14 +601,6 @@
          !result.reserved && !result.models.length && !result.image ? " · no compatible models yet" :
          !result.reserved && !profiles.some(w => w.key === handle) ? " · no eligible Wizard" : "")
         : pending || item.action || item.refund || view.job ? "" : "unverified";
-      // Mirror verified managed balances without adding them to the working
-      // balance selector or exposing a session handle in the DOM.
-      const balance = item.action ? "operation pending" :
-        item.refund ? item.refund.toLocaleString() + " awaiting collection" :
-        view.running || view.job ? "check after the pending request" :
-        saving || pending ? "checking balance…" :
-        result ? summary : "balance unavailable";
-      rows.append(node("li", item.name + " · " + balance + (unified ? " · Managed by Taskwell" : "")));
       list.append(node("strong", item.name + (summary ? " · " + summary : "")));
       if (item.action) {
         action("Resume " + ({create:"funding",topup:"top-up",close:"closure"})[item.action],
