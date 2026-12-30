@@ -1,0 +1,141 @@
+"""Fixed-price Clear402 image purchases on the existing session journal."""
+import asyncio
+import base64
+import hashlib
+import json
+import re
+import secrets
+import time
+
+import httpx
+from fastapi import HTTPException
+
+import qwen
+
+MODEL = "openrouter://openai/gpt-image-2"
+POST = "/v1/images/generations"
+PRICE = 5000
+MAX_BYTES = 6 * 1024 * 1024
+PNG_HEADER = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + (1024).to_bytes(4, "big") * 2
+HEX = re.compile("[0-9a-f]{64}")
+
+
+def canonical(value):
+    return json.dumps(value, sort_keys=True)
+
+
+def verify(offer):
+    tender = offer["max_tender"]
+    if type(tender) is not int or not PRICE <= tender <= 100000:
+        raise ValueError
+    expected = dict(mint=qwen.MINT, unit=qwen.UNIT, keyset_id=qwen.KEYSET,
+                    provider="openrouter", model=MODEL, n=1, size="1024x1024",
+                    output_format="png", response_format="b64_json", quality="low",
+                    max_prompt_chars=1500, download_seconds=86400, price=PRICE, max_tender=tender)
+    version = hashlib.sha256(canonical(["session-image-v1", expected]).encode()).hexdigest()
+    expected["rate_version"] = version
+    if canonical(offer) != canonical(expected):
+        raise ValueError
+    return expected
+
+
+async def discover(client, read, available):
+    try:
+        data = await asyncio.wait_for(read(client, "/v1/images/models"), timeout=2)
+        if data["object"] != "list":
+            return None
+        entry, = data["data"]
+        terms = verify(entry)
+        if PRICE <= available <= terms["max_tender"]:
+            return terms
+    except (TimeoutError, httpx.HTTPError, HTTPException, ValueError, KeyError, TypeError, RecursionError):
+        # Optional catalogue failures must not invalidate the chat catalogue.
+        pass
+    return None
+
+
+def purchase(client, headers, job):
+    from balances import unique
+    with client.stream("POST", POST, headers=headers, json=job["payload"]) as response:
+        raw = bytearray()
+        for part in response.iter_bytes(chunk_size=65536):
+            raw.extend(part)
+            if len(raw) > 4 * MAX_BYTES // 3 + 65536:
+                raise ValueError
+        body = json.loads(raw, object_pairs_hook=unique)
+        status = response.status_code
+    if status != 200:
+        code = body["error"]["code"]
+        if (status, code) in {(502, "image_generation_failed"), (504, "image_timeout"),
+                              (409, "purchase_not_charged")}:
+            return None, code
+        if not job.get("replaying") and (status, code) in {
+            (409, "stale_image_price"), (409, "images_paused"), (429, "image_busy"),
+            (402, "insufficient_credits"), (409, "tender_limit_exceeded"),
+            (409, "purchase_pending"), (409, "topup_pending"), (409, "purchase_busy"),
+            (401, "invalid_api_key"), (403, "unsupported_credit"), (400, "invalid_request"),
+        }:
+            return None, code
+        if (status, code) != (410, "image_expired"):
+            raise ValueError
+
+    receipt = body["receipt"]
+    offer = job["terms"]["image"]
+    if (set(receipt) != {"id", "created", "expires_at", "terms", "charged", "remaining", "sha256"}
+            or canonical(receipt["terms"]) != canonical(offer)
+            or not all(type(receipt[k]) is int for k in ("created", "expires_at", "charged", "remaining"))
+            or receipt["charged"] != PRICE or not 0 <= receipt["remaining"] <= offer["max_tender"] - PRICE
+            or not 0 < receipt["created"] <= time.time() + 300
+            or (status == 410 and receipt["expires_at"] > time.time() + 300)
+            or receipt["expires_at"] != receipt["created"] + offer["download_seconds"]
+            or not HEX.fullmatch(receipt["id"]) or not HEX.fullmatch(receipt["sha256"])):
+        raise ValueError
+    if status == 410:
+        return dict(receipt=receipt, png=None), None
+    item, = body["data"]
+    png = base64.b64decode(item["b64_json"], validate=True)
+    if (item["media_type"] != "image/png" or len(png) > MAX_BYTES
+            or not png.startswith(PNG_HEADER) or not png.endswith(b"\0\0\0\0IEND\xaeB\x60\x82")
+            or hashlib.sha256(png).hexdigest() != receipt["sha256"]):
+        raise ValueError
+    return dict(receipt=receipt, png=png), None
+
+
+def store(db, vault, owner, reports, image):
+    """Commit encrypted bytes with history. Prune expired and evicted files."""
+    db.execute("""CREATE TABLE IF NOT EXISTS taskwell_images (
+        owner BLOB, report TEXT, expires INTEGER, sealed BLOB,
+        PRIMARY KEY(owner, report))""")
+    db.execute("DELETE FROM taskwell_images WHERE expires<=?", (int(time.time()),))
+    kept = {r["id"] for r in reports if "image" in r}
+    for (saved,) in db.execute("SELECT report FROM taskwell_images WHERE owner=?", (owner,)).fetchall():
+        if saved not in kept:
+            db.execute("DELETE FROM taskwell_images WHERE owner=? AND report=?", (owner, saved))
+    if image and image["png"] and image["receipt"]["expires_at"] > time.time():
+        report = reports[0]["id"]
+        nonce = secrets.token_bytes(12)
+        sealed = nonce + vault.cipher.encrypt(nonce, image["png"], owner + report.encode())
+        db.execute("INSERT INTO taskwell_images VALUES (?,?,?,?)",
+                   (owner, report, image["receipt"]["expires_at"], sealed))
+
+
+def retrieve(db, vault, owner, report):
+    state = vault.read_key(db, owner)
+    receipt = next((r["image"] for r in state.get("reports", [])
+                    if r["id"] == report and "image" in r), None)
+    if not receipt:
+        raise HTTPException(404)
+    if receipt["expires_at"] <= time.time():
+        db.execute("PRAGMA secure_delete=ON")
+        db.execute("DELETE FROM taskwell_images WHERE expires<=?", (int(time.time()),))
+        db.commit()
+        raise HTTPException(410)
+    row = db.execute("SELECT sealed FROM taskwell_images WHERE owner=? AND report=?",
+                     (owner, report)).fetchone()
+    if not row:
+        raise HTTPException(410)
+    raw = row[0]
+    png = vault.cipher.decrypt(raw[:12], raw[12:], owner + report.encode())
+    if hashlib.sha256(png).hexdigest() != receipt["sha256"]:
+        raise HTTPException(503)
+    return png

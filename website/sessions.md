@@ -115,6 +115,30 @@ response. Taskwell displays provider terms and does no currency conversion.
 
 [Explore which models each balance can fund](milestone-008.md).
 
+## Create an image
+
+In **Inference Sessions**, choose **Image Wizard**. It appears when Clear402
+offers GPT Image 2 for your session and the available balance is between
+5,000 Inference Credits and the provider's tender limit. If you just topped
+up, select **Refresh Wizards and balances**.
+
+Describe one image in up to 1,500 characters. For example, try “A neighbourhood
+barbecue poster with hand-drawn vegetables and room for a date at the top.”
+Review the selected balance and confirm **5,000 Inference Credits**. Clear402
+sends your description to GPT Image 2 through OpenRouter. One purchase produces
+one 1,024 × 1,024 PNG at the low quality setting.
+
+Open **Taskwell History** to preview the image, see the charge and remaining
+balance at purchase, and **Download PNG** within 24 hours. The download also
+ends if you delete the version or it leaves history. Keep a local copy.
+**Continue Taskwell** lets you edit the description and approve a new
+5,000-credit image. Only the revised text goes to the model, so the composition
+can change.
+
+If the result is unconfirmed, use **Resume saved inference request** with
+the same Inference Session. Taskwell reuses the original purchase ID.
+After the download expires, the receipt stays with the saved version.
+
 ## What happens when you leave?
 
 | Action | What happens |

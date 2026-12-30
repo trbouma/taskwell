@@ -8,6 +8,7 @@ import httpx
 import qwen
 import metered
 import service_directory
+import session_images
 from credits import CREDITS, Credit, identity, token_limit
 from fastapi import HTTPException, Request
 from starlette.concurrency import run_in_threadpool
@@ -151,7 +152,7 @@ def profile(offer, credit):
         return None
 
 
-async def inspect(key, expected=None, *, balance_only=False):
+async def inspect(key, expected=None, *, balance_only=False, images=True):
     async with httpx.AsyncClient(
         base_url=GATEWAY, headers={"Authorization": "Bearer " + key},
         follow_redirects=False, trust_env=False, timeout=5,
@@ -178,7 +179,10 @@ async def inspect(key, expected=None, *, balance_only=False):
         models, profiles = catalogue(data, credit)
         # Older open tabs understand only the original Qwen3 Coder terms.
         terms = next((p for p in profiles if p["route"] == qwen.ROUTE), None)
-        return dict(state=balance["state"], available=available, reserved=reserved,
+        image = None
+        if images and credit == qwen.CREDIT and session_images.PRICE <= available <= 100000 and not reserved:
+            image = await session_images.discover(client, read, available)
+        return dict(state=balance["state"], available=available, reserved=reserved, image=image,
                     mint=credit.mint, unit=credit.unit, name=credit.name,
                     models=models, profiles=profiles, terms=terms)
 
@@ -204,9 +208,9 @@ async def body(request, limit):
     return value
 
 
-async def checked(key, expected=None, *, balance_only=False):
+async def checked(key, expected=None, *, balance_only=False, images=True):
     try:
-        return await asyncio.wait_for(inspect(key, expected, balance_only=balance_only), timeout=12)
+        return await asyncio.wait_for(inspect(key, expected, balance_only=balance_only, images=images), timeout=14 if images and not balance_only else 12)
     except (httpx.HTTPError, TimeoutError, ValueError, KeyError, TypeError,
             AttributeError, RecursionError):
         raise HTTPException(503, "Session inspection unavailable") from None

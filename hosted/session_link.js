@@ -9,6 +9,8 @@
   let view, selected, profiles = [], saving = false, timer, generation = 0;
 
   function describe(terms) {
+    if (terms.image) return "GPT Image 2 via OpenRouter · 1 PNG · 1,024 × 1,024 · low quality setting. " +
+      "5,000 Inference Credits per image. Download within 24 hours. Describe the image in up to 1,500 characters.";
     const price = terms.input_per_million === 0 && terms.output_per_million < 1000000 &&
       1000000 % terms.output_per_million === 0
       ? "Free input · 1 credit per " + (1000000 / terms.output_per_million).toLocaleString() +
@@ -55,8 +57,16 @@
     catalogueVersion++;
     profiles = [];
     const names = new Map();
+    let hasImages = false;
     for (const [key, result] of sources) {
       if (result.state !== "active" || !result.available || result.reserved) continue;
+      const image = result.image;
+      if (image && result.available >= image.price && result.available <= image.max_tender) {
+        hasImages = true;
+        profiles.push({id:"image", name:"Image Wizard", model:image.model, instruction:"",
+          key, available:result.available, slot:String(profiles.length),
+          terms:{...image, image:true, name:result.name}});
+      }
       for (const terms of result.profiles || []) {
         if (result.available > terms.tender) continue;
         const matches = result.models.filter(r => r.route === terms.route && r.model === terms.model);
@@ -67,9 +77,11 @@
         }
       }
     }
+    // Preserve the default chat selection when an image offer becomes available.
+    if (hasImages) names.set("image", "Image Wizard");
     const prior = picker.value;
     picker.replaceChildren(...Array.from(names, ([id,name]) => new Option(name,id)));
-    picker.value = names.has(prior) ? prior : profiles[0]?.id || "";
+    picker.value = names.has(prior) ? prior : names.keys().next().value || "";
     picker.onchange();
   }
 
@@ -163,11 +175,12 @@
 
   function revisionPicker(container, saved, store = "session") {
     const version = catalogueVersion;
-    const options = profiles.map(w => ({
+    const eligible = profiles.filter(w => !!w.terms.image === !!saved.image);
+    const options = eligible.map(w => ({
       id:w.id, name:w.name, instruction:w.instruction, model:w.model, terms:w.terms,
       funding:label(w), details:describe(w.terms),
       original:store === "session" &&
-        (saved.credit ? saved.credit === w.terms.credit : w.terms.name === (saved.name || "Inference Credits")) &&
+        (saved.image || (saved.credit ? saved.credit === w.terms.credit : w.terms.name === (saved.name || "Inference Credits"))) &&
         (!saved.source || saved.source === (managedKey(w.key) ? w.key : "external")),
       current:() => version === catalogueVersion
     }));
@@ -175,7 +188,7 @@
     return () => {
       const choice = selectedRevision();
       if (!choice || choice.working) return choice;
-      return profiles.find(w => w.slot === choice.slot && w.terms === choice.terms);
+      return eligible.find(w => w.terms === choice.terms);
     };
   }
 
@@ -194,6 +207,15 @@
       return false;
     }
     const {key, terms} = option;
+    if (terms.image) {
+      if ([...title].length > terms.max_prompt_chars) {
+        feedback.textContent = "Use up to 1,500 characters for an image.";
+        return false;
+      }
+      if (!confirm(title + "\n\n" + label(option) + "\n" + describe(terms) +
+          "\nSpend 5,000 Inference Credits to generate one new image?")) return false;
+      return send({op:"image", key, rate_version:terms.rate_version, title, parent}, feedback);
+    }
     let target;
     if (parent) {
       target = {model:terms.model, provider:terms.provider, credit:terms.credit, route:terms.route,
@@ -263,7 +285,8 @@
       const names = window.assignments.sessionWizards([row], verified).map(w => w.name);
       models.append(node("li", row.model + " · " + (names.join(", ") || "No matching wizard")));
     }
-    if (!result.models.length) models.append(node("li", "No compatible models are available right now."));
+    if (result.image) models.append(node("li", "GPT Image 2 · Image Wizard · 5,000 Inference Credits"));
+    if (!result.image && !result.models.length) models.append(node("li", "No compatible models are available right now."));
     status.textContent = "Connected · " + result.state + " · checked " + new Date().toLocaleTimeString();
   }
 

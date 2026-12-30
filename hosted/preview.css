@@ -241,3 +241,5 @@ header nav { min-width: 0 }
 #sessionTerms { font-size: .95rem; line-height: 1.55 }
 #sessionDiscover { background: #eef3ff; color: #18479e }
 #sessionDiscovery:empty, #sessionProgress:empty, #sessionPayLabel[hidden] { display: none }
+
+.report .generated-image:not([hidden]) { display: block; width: min(100%, 36rem); height: auto; margin: 1rem 0; border-radius: .75rem; }

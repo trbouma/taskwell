@@ -14,6 +14,7 @@ from starlette.concurrency import run_in_threadpool
 import metered
 import qwen
 import session_link
+import session_images
 import managed_sessions as managed
 from change_refresh import GATEWAY
 from credits import inspect_token
@@ -56,6 +57,8 @@ def purchase(key, job):
     headers = {"Authorization": "Bearer " + key, "Idempotency-Key": job["retry"]}
     with httpx.Client(base_url=GATEWAY, trust_env=False, follow_redirects=False,
                       timeout=httpx.Timeout(540, connect=6)) as client:
+        if "image" in job["terms"]:
+            return session_images.purchase(client, headers, job)
         with client.stream("POST", "/v1/chat/completions", headers=headers, json=job["payload"]) as r:
             raw = bytearray()
             for part in r.iter_bytes():
@@ -104,7 +107,7 @@ class History:
         with closing(self.vault.connect()) as db:
             return self.vault.read_key(db, self.index)
 
-    def save(self, state, register=None, release=None):
+    def save(self, state, register=None, release=None, *, image=None, prune=False):
         with closing(self.vault.connect()) as db, db:
             db.execute("PRAGMA secure_delete=ON")
             db.execute("BEGIN IMMEDIATE")
@@ -114,7 +117,13 @@ class History:
                 credit, proofs = release
                 db.executemany("DELETE FROM used WHERE proof=?",
                                [(self.vault.tag("proof", credit.mint, secret),) for secret in proofs])
+            if image or prune:
+                session_images.store(db, self.vault, self.index, state["reports"], image)
             self.vault.write(db, self.index, state)
+
+    def image(self, report):
+        with closing(self.vault.connect()) as db:
+            return session_images.retrieve(db, self.vault, self.index, report)
 
     def release(self, state, credit, item):
         pending = item.pop("pending")
@@ -143,15 +152,19 @@ class History:
         try:
             job = state["job"]
             result, failure = purchase(key, job)
+            image = result if "image" in job["terms"] else None
+            prune = any("image" in r for r in state.get("reports", []))
             if result:
                 report = {k: job[k] for k in ("id", "title", "parent", "root", "parent_store", "root_store", "source", "wizard") if k in job}
+                if image:
+                    report["image"] = image["receipt"]
                 save_report(state, dict(report, status="complete", mode="session",
                     model=job["payload"]["model"], provider=job["terms"].get("provider", "openrouter"),
                     credit=job["terms"].get("credit", qwen.CREDIT.id),
-                    name=job["terms"].get("name", qwen.CREDIT.name), answers=[result]))
+                    name=job["terms"].get("name", qwen.CREDIT.name), answers=[] if image else [result]))
             state.pop("job")
             state["failure"] = failure
-            self.save(state)
+            self.save(state, image=image, prune=prune and bool(result))
         except Exception:
             # The encrypted checkpoint survives ambiguous responses and write errors.
             # Never log provider payloads, headers or the credential.
@@ -175,7 +188,7 @@ class History:
                 if not record:
                     raise HTTPException(404)
                 records.remove(record)
-                self.save(state)
+                self.save(state, prune="image" in record)
                 return
             if "managed" in data:
                 credit, current = managed.resolve(state, data["managed"])
@@ -195,7 +208,17 @@ class History:
                     raise HTTPException(400)
                 link = {}
                 messages = [{"role": "user", "content": title}]
-                if "parent" in data:
+                if data["op"] == "image":
+                    if len(title) > terms["image"]["max_prompt_chars"]:
+                        raise HTTPException(400)
+                    link["wizard"] = "Image Wizard"
+                    if "parent" in data:
+                        parent = next((r for r in state.get("reports", [])
+                                       if r["id"] == data["parent"] and "image" in r), None)
+                        if not parent:
+                            raise Conflict
+                        link.update(parent=parent["id"], root=parent.get("root", parent["id"]))
+                elif "parent" in data:
                     target = data.get("target")
                     history = state
                     if target:
@@ -215,11 +238,15 @@ class History:
                             + target["instruction"])
                     elif parent.get("credit", qwen.CREDIT.id) != terms["credit"]:
                         raise Conflict
+                if data["op"] == "image":
+                    payload = dict(model=terms["model"], prompt=title, rate_version=data["rate_version"])
+                else:
+                    payload = dict(model=terms["model"], messages=messages, stream=False, max_tokens=terms["output"])
                 state["job"] = dict(link, id=secrets.token_hex(16), retry=secrets.token_hex(32),
                     # UI hint only. Never persist an external key. Resume still checks binding.
                     source=data.get("managed", "external"),
                     title=title, binding=binding, terms=terms,
-                    payload=dict(model=terms["model"], messages=messages, stream=False, max_tokens=terms["output"]))
+                    payload=payload)
             if not SLOTS.acquire(blocking=False):
                 raise HTTPException(429)
             try:
@@ -244,6 +271,15 @@ def install(app, site, session, vault):
             raise HTTPException(401)
         return result
 
+    @app.get("/balances/session/images/{report}")
+    async def download(request: Request, report: str):
+        from fastapi import Response
+        user = await session_link.authorize(request, session)
+        png = await run_in_threadpool(History(vault, user).image, report)
+        if await run_in_threadpool(session, request) != user:
+            raise HTTPException(401)
+        return Response(png, media_type="image/png", headers={"Cross-Origin-Resource-Policy": "same-origin"})
+
     @app.post("/balances/session/work", status_code=202)
     async def work(request: Request):
         user = await session_link.authorize(request, session, site, "application/json")
@@ -252,11 +288,11 @@ def install(app, site, session, vault):
             data = json.loads((await session_link.body(request, 16384)).decode(), object_pairs_hook=unique)
             op = data["op"]
             fields = {"op", "version"}
-            if op == "start":
+            if op in ("start", "image"):
                 fields.update(("title", "rate_version", "key"))
                 if "parent" in data:
                     fields.add("parent")
-                    if "target" in data:
+                    if op == "start" and "target" in data:
                         fields.add("target")
                         target = data["target"]
                         if not isinstance(target, dict) or set(target) != {
@@ -286,13 +322,20 @@ def install(app, site, session, vault):
         except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
             raise HTTPException(400) from None
         terms = None
-        if op == "start":
+        if op in ("start", "image"):
             expected = None
             if "managed" in data:
                 credit, item = managed.find(state, data["managed"])
                 expected = (credit, item["session_id"])
-            snapshot = await session_link.checked(key, expected)
-            matches = [p for p in snapshot["profiles"] if p["rate_version"] == data["rate_version"]]
+            snapshot = await session_link.checked(key, expected, images=op == "image")
+            if op == "image":
+                offer = snapshot.get("image")
+                if not offer or offer["rate_version"] != data["rate_version"]:
+                    raise HTTPException(409, "Check image availability, price and balance")
+                matches = [dict(image=offer, model=offer["model"], provider=offer["provider"],
+                                credit=qwen.CREDIT.id, ceiling=offer["price"], tender=offer["max_tender"])]
+            else:
+                matches = [p for p in snapshot["profiles"] if p["rate_version"] == data["rate_version"]]
             if "target" in data:
                 matches = [p for p in matches if all(data["target"][k] == p[k]
                            for k in ("model", "provider", "route", "credit"))]

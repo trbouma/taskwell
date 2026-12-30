@@ -9,6 +9,7 @@ window.assignments = (() => {
     ["openrouter://google/gemini-2.5-flash-lite", "Gemini 2.5 Flash-Lite"],
     ["openrouter://openai/gpt-4.1-nano", "GPT-4.1 Nano"],
     ["openrouter://qwen/qwen3-coder", "Qwen3 Coder"],
+    ["openrouter://openai/gpt-image-2", "GPT Image 2"],
     [sonar, "Perplexity Sonar Pro"],
     ["qwen3:8b", "Qwen3 8B · Boumster"],
     ["gemini://gemini-3.1-flash-lite", "Gemini 3.1 Flash-Lite"],
@@ -28,6 +29,7 @@ window.assignments = (() => {
     row.price === 2 ? Math.min(3, b.pairs || 0) :
       Math.min(6, row.max_tender ? (b.fixed_available ?? b.available) : b.singles);
   function pricing(row) {
+    if (row.image) return "5,000 Inference Credits per image";
     const format = n => n.toLocaleString("en-US", {maximumFractionDigits:6});
     if (row.pricing === "metered-v1") return "1 credit per input or output token";
     const input = row.input_per_million, output = row.output_per_million;
@@ -254,7 +256,7 @@ window.assignments = (() => {
   // Keep the new-task picker independent. Saved DOM controls contain only local
   // option numbers and display labels, never API keys or managed handles.
   function revisionPicker(container, saved, store, sessions = []) {
-    const working = presets(meteredOffers.filter(row => capacity(balanceFor(row), row) && !balanceFor(row).deposit))
+    const working = saved.image ? [] : presets(meteredOffers.filter(row => capacity(balanceFor(row), row) && !balanceFor(row).deposit))
       .map(({wizard, row}) => {
         const b = balanceFor(row);
         return {...wizard, terms:row, working:true, original:store === b.id,
@@ -312,7 +314,7 @@ window.assignments = (() => {
     box.className = "revision";
     const start = node("button", "Continue Taskwell");
     const panel = node("div", "");
-    const label = node("label", "What would you like to change?");
+    const label = node("label", saved.image ? "Edit the full image description" : "What would you like to change?");
     const input = node("textarea", "");
     input.rows = 3;
     const options = node("div", "");
@@ -330,16 +332,19 @@ window.assignments = (() => {
     feedback.role = "status";
     panel.hidden = true;
     panel.append(options);
-    panel.append(label, node("p", "The model will receive this version and the original instructions if still saved. The new version will be saved separately."), send, cancel);
+    panel.append(label, node("p", saved.image ?
+      "This generates a new image using only your revised description. The composition may change. The earlier version stays in history." :
+      "The model will receive this version and the original instructions if still saved. The new version will be saved separately."), send, cancel);
     box.append(start, panel, feedback);
     report.append(box);
     start.onclick = () => {
       if (busy || stopped) return;
       const picker = window.sessionWork?.revisionPicker || revisionPicker;
+      if (saved.image) input.value = saved.title;
       revisionChoice = picker(options, saved, credit);
       options.onchange = () => {
         const option = revisionChoice();
-        limit = option?.working ? instructionLimit(option.model) : 2000;
+        limit = saved.image ? 1500 : option?.working ? instructionLimit(option.model) : 2000;
         input.oninput();
       };
       options.onchange();
@@ -652,6 +657,32 @@ window.assignments = (() => {
       node("p", "Downloaded HTML runs outside the preview sandbox. Review the code before opening it."));
   }
 
+  function imageResult(report, saved) {
+    const receipt = saved.image;
+    report.append(node("p", saved.title), node("p", number(receipt.charged) +
+      " Inference Credits charged · " + number(receipt.remaining) + " remaining at purchase"));
+    const note = node("p", "");
+    report.append(note);
+    if (Date.now() >= receipt.expires_at * 1000) {
+      note.textContent = "The download expired. Generating another image requires a new purchase.";
+      return;
+    }
+    note.textContent = "Download by " + new Date(receipt.expires_at * 1000).toLocaleString();
+    const preview = node("img", "");
+    preview.alt = saved.title;
+    preview.loading = "lazy";
+    preview.className = "generated-image";
+    preview.src = "/balances/session/images/" + saved.id;
+    const download = node("a", "Download PNG");
+    download.href = preview.src;
+    download.download = "taskwell-" + saved.id + ".png";
+    preview.onerror = () => {
+      preview.hidden = download.hidden = true;
+      note.textContent = "Image unavailable or expired. Refresh history to check. Your receipt is saved.";
+    };
+    report.append(preview, download);
+  }
+
   function show() {
     if (stopped) return;
     clearTimeout(timer);
@@ -763,6 +794,7 @@ window.assignments = (() => {
       if (r.status === "stopped") report.append(node("p", r.mode ?
         "No payment submitted. Check your available credits and try a shorter request." :
         "Stopped before the next payment. Check rates and remaining credits."));
+      if (r.image) imageResult(report, r);
       for (const a of [...r.answers].reverse()) {
         const details = node("details","");
         const source = r.model !== sonar && r.status === "complete" && a.step === "Final" && htmlDocument(a.answer);
@@ -784,7 +816,7 @@ window.assignments = (() => {
         report.append(details);
       }
       if (r.status === "complete") {
-        if (meteredOnly() && canRevise(b) && r.answers.some(a => a.step === "Final")) revisionAction(report, b.id, r);
+        if (r.image || (meteredOnly() && canRevise(b) && r.answers.some(a => a.step === "Final"))) revisionAction(report, b.id, r);
         if (!guest) deleteAction(report, b.id, r.id);
       }
       list.append(report);
