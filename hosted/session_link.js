@@ -149,39 +149,44 @@
       [...(view?.managed || []), ...savedKeys()].some(item => item.reference === result.reference);
   }
 
-  function keySummary(tag, label, result) {
-    const summary = node(tag, label);
-    if (!result || result.state === "models unavailable") return summary;
-    const names = new Set(result.models.map(row => row.model));
-    if (result.image) names.add("GPT Image 2");
-    if (names.size) {
-      const models = node("span", [...names].join("\n"));
-      models.className = "key-models";
-      models.ariaLabel = "Compatible models";
-      summary.append(models);
-    }
-    return summary;
+  // Totals are display-only. Never construct a payment option from a group.
+  const expandedBalances = new Set();
+  const expandedModels = new Set();
+  function creditPane(identity, expanded, title) {
+    const details = node("details", "");
+    details.open = expanded.has(identity);
+    details.ontoggle = () => {
+      if (details.isConnected) {
+        if (details.open) expanded.add(identity);
+        else expanded.delete(identity);
+      }
+    };
+    details.append(node("summary", title));
+    return details;
   }
 
-  // Totals are display-only. Never construct a payment option from a group.
-  const expanded = new Set();
   function renderTotals() {
     const groups = new Map();
     function add(id, name, label, balance, note = "") {
       // Never merge by display name. Missing identities stay isolated.
       const identity = id || {};
-      if (!groups.has(identity)) groups.set(identity, {name, available:0n, reserved:0n, lines:[], verified:0});
+      if (!groups.has(identity)) groups.set(identity, {name, available:0n, reserved:0n, lines:[], models:new Set(), modelsChecked:false, verified:0});
       const group = groups.get(identity);
       if (balance) {
         group.available += BigInt(balance.available);
         group.reserved += BigInt(balance.reserved || 0);
         group.verified++;
         group.asset = balance;
+        if (balance.state !== "models unavailable") {
+          group.modelsChecked = true;
+          for (const row of balance.models) group.models.add(row.model);
+          if (balance.image) group.models.add("GPT Image 2");
+        }
         label += " · " + balance.available.toLocaleString() + " available" +
           (balance.reserved ? " · " + balance.reserved.toLocaleString() + " reserved" : "");
       }
       group.note = note;
-      group.lines.push(keySummary("p", label + (note ? " · " + note : ""), balance));
+      group.lines.push(label + (note ? " · " + note : ""));
     }
     const checking = !!pending || saving;
     function sessionRow(key, item, label) {
@@ -191,7 +196,7 @@
         view?.job || view?.running ? "check after the pending request" :
         checking ? "checking balance…" : !result ? "balance unavailable" : "";
       const note = wait || (result.state === "models unavailable" ? "models unavailable" :
-        !result.models.length && !result.image ? "no compatible models yet" :
+        !result.models.length && !result.image ? "" :
         result.available && !profiles.some(w => w.key === key) ? "no eligible Wizard" : "");
       add(item.credit || result?.credit, item.name, label, wait ? null : result, note);
     }
@@ -209,19 +214,23 @@
         (partial ? " · partial total" : g.lines.length === 1 && g.note ? " · " + g.note : "") :
         g.lines.length === 1 ? g.note : checking ? "checking…" : "balance unconfirmed";
       const row = node("li", g.name + " · " + total);
-      const details = node("details", "");
-      details.open = expanded.has(identity);
-      details.ontoggle = () => {
-        if (details.isConnected) {
-          if (details.open) expanded.add(identity);
-          else expanded.delete(identity);
-        }
-      };
       multiple ||= g.lines.length > 1;
-      details.append(node("summary", "Balance details (" + g.lines.length + ")"));
-      for (const line of g.lines) details.append(line);
+      const details = creditPane(identity, expandedBalances, "Balance details (" + g.lines.length + ")");
+      for (const line of g.lines) details.append(node("p", line));
       if (g.asset?.unit) details.append(node("p", g.asset.unit + " · " + g.asset.mint + (typeof identity === "string" ? " · ID " + identity.slice(0, 12) : "")));
       row.append(details);
+      const count = g.modelsChecked ? g.models.size : checking ? "checking…" : "unavailable";
+      const models = creditPane(identity, expandedModels, "Compatible Models (" + count + ")");
+      if (g.models.size) {
+        const list = node("ul", "");
+        list.className = "credit-models";
+        for (const name of g.models) list.append(node("li", name));
+        models.append(list);
+      } else {
+        models.append(node("p", g.modelsChecked ? "No compatible models yet." :
+          checking ? "Checking compatible models…" : "Could not check compatible models. Refresh to try again."));
+      }
+      row.append(models);
       rows.append(row);
     }
     el("balanceExplanation").hidden = !multiple;
@@ -525,7 +534,7 @@
       };
       const note = info?.state === "models unavailable" ? " · models unavailable" :
         info && !info.models.length && !info.image ? " · no compatible models yet" : "";
-      list.append(keySummary("p", summary + note, info), show, remove);
+      list.append(node("p", summary + note), show, remove);
     }
   }
 
@@ -581,7 +590,7 @@
          !result.reserved && !result.models.length && !result.image ? " · no compatible models yet" :
          !result.reserved && !profiles.some(w => w.key === handle) ? " · no eligible Wizard" : "")
         : pending || item.action || item.refund || view.job ? "" : "unverified";
-      list.append(keySummary("strong", item.name + (summary ? " · " + summary : ""), result));
+      list.append(node("strong", item.name + (summary ? " · " + summary : "")));
       if (item.action) {
         action("Resume " + ({create:"funding",topup:"top-up",close:"closure"})[item.action],
           () => manage({op:"resume",handle}));

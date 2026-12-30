@@ -968,7 +968,13 @@ for (const hold of [false, true]) test(hold ?
   if(hold){
     assert.match(el("sessionAmounts").textContent,/50 available/);
     assert.equal(el("sessionBalances").hidden,false);
-    assert.equal(el("sessionBalanceRows").children[0].text,"ClearCare · 50 available · no compatible models yet");
+    const credit=el("sessionBalanceRows").children[0];
+    assert.equal(credit.text,"ClearCare · 50 available");
+    const pane=credit.children[1];
+    assert.equal(pane.tag,"details");
+    assert.equal(pane.open,false);
+    assert.equal(pane.children[0].text,"Compatible Models (0)");
+    assert.equal(pane.children[1].text,"No compatible models yet.");
     assert.equal(el("sessionForm").hidden,true);
     assert.ok(el("managedList").children.some(n=>n.text==="Close balance and collect change"));
     return;
@@ -1264,7 +1270,10 @@ test("Remember is opt-in, reload discovers Image Wizard by handle and Forget rem
   const next=await signIn();
   assert.match(next("sessionWizard").children[0].label,/Image Wizard/);
   assert.match(next("sessionBalanceRows").children[0].children[0].children[1].text,/Saved key 1/);
-  assert.equal(next("rememberedList").children[0].children[0].text,"GPT Image 2");
+  assert.equal(next("rememberedList").children[0].children.length,0);
+  const models=next("sessionBalanceRows").children[0].children[1];
+  assert.equal(models.children[0].text,"Compatible Models (1)");
+  assert.equal(models.children[1].children[0].text,"GPT Image 2");
   await next("rememberedList").children.find(b=>b.text==="Forget key").onclick();
   assert.equal(next("sessionWizard").children.length,0);
   assert.equal(next("sessionBalanceRows").children.length,0);
@@ -1291,7 +1300,7 @@ test("My Credits groups exact identities once and each Wizard spends from one el
       if(!options.body)return {ok:true,json:()=>work};
       if(path==="/balances/session/work"){requests.push(JSON.parse(options.body));return {status:202}}
       const item=path==="/balances/session"?saved[1]:saved.find(s=>s.handle===JSON.parse(options.body).handle);
-      if(offline && item.number===2) throw Error("offline");
+      if(offline && (item.number===2 || item.number===3)) throw Error("offline");
       const available=[2300,3100,90000,0][item.number-1];
       return {ok:true,json:()=>({name,credit:item.credit,reference:item.reference,state:"active",
         available,reserved:item.number===4?70:0,models:item.number===4?[]:[{model,route}],
@@ -1310,15 +1319,20 @@ test("My Credits groups exact identities once and each Wizard spends from one el
   assert.equal(details.tag,"details");
   assert.equal(details.children[0].text,"Balance details (3)");
   assert.match(details.children[3].text,/Saved key 4.*0 available.*70 reserved/);
-  assert.equal(details.children[1].children[0].text,model);
-  assert.equal(details.children[2].children[0].text,model+"\nGPT Image 2");
-  assert.equal(details.children[3].children[0].text,"GPT Image 2");
+  const models=rows.children[0].children[1];
+  assert.equal(models.tag,"details");
+  assert.equal(models.children[0].text,"Compatible Models (2)");
+  assert.deepEqual(models.children[1].children.map(n=>n.text),[model,"GPT Image 2"]);
+  assert.equal(rows.children[1].children[1].children[0].text,"Compatible Models (2)");
+  assert.equal(models.open,false);
+  assert.ok(details.children.slice(1,4).every(line=>line.children.length===0));
   details.isConnected=true;
   details.open=true;
   details.ontoggle();
   el("sessionKey").value="sk-"+"a".repeat(64);
   await el("sessionConnect").onclick();
   assert.equal(rows.children[0].children[0].open,true);
+  assert.equal(rows.children[0].children[1].open,false);
   assert.match(rows.children[0].text,/5,?400 available/);
   assert.equal(pay.children.length,3);
   assert.match(el("wizardCost").textContent,/Saved key 2/);
@@ -1340,5 +1354,6 @@ test("My Credits groups exact identities once and each Wizard spends from one el
   await el("sessionDiscover").onclick();
   assert.match(rows.children[0].text,/2,?300 available · 70 reserved · partial total/);
   assert.match(rows.children[0].children[0].children[2].text,/balance unavailable/);
+  assert.equal(rows.children[1].children[1].children[0].text,"Compatible Models (unavailable)");
   assert.equal(requests.length,1);
 });
