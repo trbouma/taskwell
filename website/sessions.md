@@ -53,8 +53,9 @@ For ClearCare it opens the Inference Session review. Check the name,
 amount and session limit before confirming. Taskwell checks Clear402’s funding catalogue and offers to create a session or top up
 your existing ClearCare balance.
 
-If no model accepts ClearCare yet, you’ll see the balance without a Wizard
-for that credit. Refresh later to check for new models. To take your credits
+Under **Available Credits**, look for ClearCare in **Inference Session
+balances** above the working balance selector. If no model accepts ClearCare
+yet, you’ll see the balance without a Wizard for that credit. Refresh later to check for new models. To take your credits
 back, choose **View Inference Session**, then **Close Inference Session and
 collect change**. Collect and save the returned Credit Key before confirming
 collection. Your other Inference Sessions stay open.

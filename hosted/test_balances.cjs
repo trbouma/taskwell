@@ -958,6 +958,8 @@ for (const hold of [false, true]) test(hold ?
   assert.equal(el("sessionCredit").textContent,name+" · Managed by Taskwell");
   if(hold){
     assert.match(el("sessionAmounts").textContent,/50 available/);
+    assert.equal(el("sessionBalances").hidden,false);
+    assert.equal(el("sessionBalanceRows").children[0].text,"ClearCare · 50 available · no compatible models yet");
     assert.equal(el("sessionForm").hidden,true);
     assert.ok(el("managedList").children.some(n=>n.text==="Close Inference Session and collect change"));
     return;
@@ -977,7 +979,7 @@ test("Wizard-first discovery separates balances, asks on ties and sends only the
   const el=id=>elements[id]??=node("div","");
   const first="managed:"+"a".repeat(32), second="managed:"+"b".repeat(32);
   const managed=[{handle:first,name:"Inference Credits"},{handle:second,name:"ImagineIF Credits"},
-    {handle:"pending",action:"topup"},{handle:"closed",refund:20}];
+    {handle:"pending",name:"A",action:"topup"},{handle:"closed",name:"B",refund:20}];
   const work={version:7,reports:[],managed};
   let offline=false, reserved=0;
   const context=vm.createContext({window:{addEventListener(){}},clearTimeout,AbortController,
@@ -1030,9 +1032,14 @@ test("Wizard-first discovery separates balances, asks on ties and sends only the
   offline=true;
   await el("sessionDiscover").onclick();
   assert.match(el("sessionDiscovery").textContent,/could not be checked/);
+  assert.deepEqual(el("sessionBalanceRows").children.map(r=>r.text),[
+    "Inference Credits · balance unavailable","ImagineIF Credits · 30 available",
+    "A · operation pending","B · 20 awaiting collection"
+  ]);
   assert.match(el("sessionTerms").textContent,/ImagineIF Credits/);
   reserved=30;
   await el("sessionDiscover").onclick();
+  assert.match(el("sessionBalanceRows").children[1].text,/0 available · 30 reserved/);
   assert.equal(el("sessionForm").hidden,true);
   assert.equal(el("sessionRun").disabled,true);
 });

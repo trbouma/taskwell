@@ -92,6 +92,7 @@
     el("sessionForget").disabled = saving;
     el("managedPanel").disabled = locked;
     el("managedAck").disabled = locked;
+    el("sessionBalances").hidden = !view?.managed?.length;
     if (view?.managed) renderManaged(locked);
   }
 
@@ -307,6 +308,8 @@
 
   function renderManaged(locked) {
     const list = el("managedList");
+    const rows = el("sessionBalanceRows");
+    rows.replaceChildren();
     list.replaceChildren();
     function action(label, fn, disabled = locked) {
       const button = node("button", label);
@@ -325,6 +328,14 @@
          !result.reserved && !result.models.length ? " · no compatible models yet" :
          !result.reserved && !profiles.some(w => w.key === handle) ? " · no eligible Wizard" : "")
         : pending || item.action || item.refund || view.job ? "" : "unverified";
+      // Mirror verified managed balances without adding them to the working
+      // balance selector or exposing a session handle in the DOM.
+      const balance = item.action ? "operation pending" :
+        item.refund ? item.refund.toLocaleString() + " awaiting collection" :
+        view.running || view.job ? "check after the pending request" :
+        saving || pending ? "checking balance…" :
+        result ? summary : "balance unavailable";
+      rows.append(node("li", item.name + " · " + balance));
       list.append(node("strong", item.name + (summary ? " · " + summary : "")));
       if (item.action) {
         action("Resume " + ({create:"funding",topup:"top-up",close:"closure"})[item.action],
