@@ -1,14 +1,18 @@
 "use strict";
-// Independent of the working balance, assignment picker and payment journal.
+// One Wizard picker. Each payment source retains its own submission and recovery path.
 (() => {
   const field = el("sessionKey"), status = el("sessionStatus");
   let connected = "", pending;
+  let working = [], workingVersion, failed = 0, runningWorking = false;
+  const unified = el("funding")?.dataset?.unified === "yes";
 
   const path = "/balances/session/work", progress = el("sessionProgress");
   const history = {id:"session", name:"Inference Session", reports:[]};
   let view, selected, profiles = [], saving = false, timer, generation = 0;
 
   function describe(terms) {
+    if (terms.working) return terms.model + " · " + window.assignments.pricing(terms) +
+      " · Up to " + terms.ceiling.toLocaleString() + " credits for this Taskwell.";
     if (terms.image) return "GPT Image 2 via OpenRouter · 1 PNG · 1,024 × 1,024 · low quality setting. " +
       window.assignments.pricing(terms) + ". Download within 24 hours. Describe the image in up to 1,500 characters.";
     const price = terms.input_per_million === 0 && terms.output_per_million < 1000000 &&
@@ -27,7 +31,7 @@
   const managedKey = key => key.startsWith("managed:");
   function label(option) {
     return option.terms.name + " · " + option.available.toLocaleString() + " available · " +
-      (managedKey(option.key) ? "Managed by Taskwell" : "External key");
+      (option.working ? "Working balance" : managedKey(option.key) ? "Managed by Taskwell" : "Shared balance");
   }
   function chosen() {
     return profiles.find(w => w.id === picker.value && w.slot === payment.value);
@@ -36,6 +40,23 @@
     selected = chosen();
     el("sessionTerms").textContent = selected ? label(selected) + " · " + describe(selected.terms) :
       "Choose the balance to spend from. Credit values can differ.";
+    if (unified) {
+      const input = el("sessionTask");
+      el("wizardDetails").hidden = !selected;
+      if (selected) {
+        const t = selected.terms;
+        const cost = t.image ? window.assignments.pricing(t) + " · Download within 24 hours" :
+          "Up to " + Math.min(t.ceiling, selected.available).toLocaleString() + " " + t.name;
+        el("wizardCost").textContent = label(selected) + " · " + cost;
+      } else {
+        el("wizardCost").textContent = "Choose the balance to spend from.";
+      }
+      input.placeholder = selected?.example || (selected?.terms.image ?
+        "Describe the picture you want, including its style and colours." : "Describe the result you want.");
+      input.oninput = () => window.assignments.countText(input, el("wizardLimit"),
+        selected?.limit || selected?.terms.max_prompt_chars || 2000);
+      input.oninput();
+    }
     controls();
   };
   picker.onchange = () => {
@@ -77,12 +98,49 @@
         }
       }
     }
+    for (const option of working) {
+      names.set(option.id, option.name);
+      profiles.push({...option, terms:{...option.terms, working:true}, slot:String(profiles.length)});
+    }
     // Preserve the default chat selection when an image offer becomes available.
     if (hasImages) names.set("image", "Image Wizard");
     const prior = picker.value;
     picker.replaceChildren(...Array.from(names, ([id,name]) => new Option(name,id)));
     picker.value = names.has(prior) ? prior : names.keys().next().value || "";
     picker.onchange();
+    if (!pending) explainChoices();
+  }
+
+  function explainChoices() {
+    const results = [...sources.values()];
+    const held = results.some(s => s.available && !s.models.length && !s.image);
+    const unavailable = failed || results.some(s => s.state === "models unavailable");
+    const insufficient = results.some(s => s.name === "Inference Credits" && s.available < 5000 && !s.reserved);
+    const hint = unavailable ? "Some balances or models could not be checked. Refresh to retry." :
+      results.some(s => s.reserved) ? "Reserved credits are unavailable until the pending request finishes." :
+      held ? "Your credits are saved. No Wizard accepts this balance yet. Add Inference Credits or connect a shared balance." :
+      "Add a Credit Key or connect a shared balance to unlock Wizards.";
+    discovery.textContent = view?.job ? "" : (!profiles.length || unavailable) ? hint :
+      insufficient && !profiles.some(w => w.terms.image) ? "Image Wizard needs 5,000 available Inference Credits in one managed or shared balance." : "";
+    if (unified) el("fundWizard").hidden = !!profiles.length || !!view?.job;
+  }
+
+  function updateWorking() {
+    if (!unified) return;
+    const rows = balances.filter(b => b.available || b.deposit || b.pending || b.funding || b.assignment);
+    el("workingRows").replaceChildren(...rows.map(b => node("li", b.name + " · " +
+      b.available.toLocaleString() + " available · Working balance" +
+      (b.deposit ? " · deposit pending" : b.pending ? " · cash-out pending" :
+       b.funding ? " · top-up pending" : b.assignment ? " · Taskwell in progress" : ""))));
+    const next = window.assignments.workingOptions();
+    const version = JSON.stringify(next);
+    if (version === workingVersion) {
+      if (view) controls();
+      return;
+    }
+    workingVersion = version;
+    working = next;
+    if (!pending) populate();
   }
 
   const managedPath = "/balances/session/managed";
@@ -94,16 +152,28 @@
     return source || connected;
   }
   function controls() {
-    const locked = saving || !view || view.running || !!view.job || !!pending;
+    const locked = saving || runningWorking || !!pending || !view || view.running || !!view.job;
     el("sessionResume").hidden = !view?.job || view.running || !resumeKey();
     el("sessionResume").disabled = saving || !!pending;
     el("sessionForm").hidden = !profiles.length || !!view?.job;
     el("sessionRun").disabled = locked || !selected;
+    if (unified) {
+      el("sessionTask").disabled = locked;
+      el("manageCredits").hidden = !view?.managed?.length;
+      const shared = connected && !managedKey(connected) && sources.get(connected);
+      el("sharedRows").replaceChildren(...(shared ? [node("li", shared.name + " · " +
+        shared.available.toLocaleString() + " available · Shared balance" +
+        (shared.reserved ? " · " + shared.reserved.toLocaleString() + " reserved" : ""))] : []));
+      el("creditHint").textContent = !view ? "Check saved balances before spending." :
+        view.managed?.length || shared || el("workingRows").children.length ? "" :
+        "Add a Credit Key or use credits you already have in another app.";
+      if (view?.managed?.some(item => item.action || item.refund)) el("manageCredits").open = true;
+    }
     picker.disabled = payment.disabled = locked;
-    el("sessionDiscover").disabled = saving || !!pending || !view || view.running;
-    el("sessionRefresh").disabled = !!pending || saving || !!view?.running;
-    el("sessionConnect").disabled = !!pending || saving || !!view?.running;
-    el("sessionForget").disabled = saving;
+    el("sessionDiscover").disabled = saving || runningWorking || !!pending || !view || view.running;
+    el("sessionRefresh").disabled = !!pending || saving || runningWorking || !!view?.running;
+    el("sessionConnect").disabled = !!pending || saving || runningWorking || !!view?.running;
+    el("sessionForget").disabled = saving || runningWorking;
     el("managedPanel").disabled = locked;
     el("managedAck").disabled = locked;
     el("sessionBalances").hidden = !view?.managed?.length;
@@ -123,12 +193,13 @@
       view = state;
       history.reports = state.reports;
       if (changed) window.assignments.render();
+      if (unified && state.job?.source === "external" && !resumeKey()) el("sharedCredits").open = true;
       if (state.running) {
-        progress.textContent = "Using the selected Inference Session…";
+        progress.textContent = "Your Wizard is working…";
         timer = setTimeout(loadWork, 2500);
       } else if (state.job) {
         progress.textContent = (resumeKey() ? "Result unconfirmed. Resume “" :
-          "Result unconfirmed. Reconnect the original Inference Session to resume “") +
+          "Result unconfirmed. Reconnect the original shared balance to resume “") +
           state.job.title + "” with the same request ID. Do not start a replacement.";
       } else if (state.failure) {
         progress.textContent = state.failure === "image_invalid_usage"
@@ -136,12 +207,13 @@
           : state.failure === "coding_output_limit"
           ? "The last answer reached its output limit. Try a smaller task."
           : "The last inference request stopped (" + state.failure.replaceAll("_"," ") + "). Check your balance.";
-      } else if (finished) progress.textContent = "Completed. See Taskwell History.";
+      } else if (finished) progress.textContent = "Completed. See My Taskwells.";
       if (changed && !state.job && !saving && (connected || state.managed?.length)) await check();
+      else if (unified && !pending) explainChoices();
     } catch {
       if (current !== generation) return;
       view = null;
-      progress.textContent = "Taskwell History unavailable. Reload before trying again.";
+      progress.textContent = "My Taskwells unavailable. Reload before trying again.";
     } finally {
       controls();
     }
@@ -162,10 +234,10 @@
       });
       accepted = response.status === 202;
       feedback.textContent = accepted ? "" : response.status === 409
-        ? "Check the Session API Key, available credits and rates before continuing."
-        : "Request not confirmed. Check Taskwell History before retrying.";
+        ? "Check your connection, available credits and rates before continuing."
+        : "Request not confirmed. Check My Taskwells before retrying.";
     } catch {
-      feedback.textContent = "Request not confirmed. Check Taskwell History before retrying.";
+      feedback.textContent = "Request not confirmed. Check My Taskwells before retrying.";
     } finally {
       await loadWork();
       saving = false;
@@ -177,7 +249,7 @@
 
   function revisionPicker(container, saved, store = "session") {
     const version = catalogueVersion;
-    const eligible = profiles.filter(w => !!w.terms.image === !!saved.image);
+    const eligible = profiles.filter(w => !w.working && !!w.terms.image === !!saved.image);
     const options = eligible.map(w => ({
       id:w.id, name:w.name, instruction:w.instruction, model:w.model, terms:w.terms,
       funding:label(w), details:describe(w.terms),
@@ -195,8 +267,8 @@
   }
 
   async function start(title, parent, feedback, revisionChoice, parent_store) {
-    if (saving || pending || !view || view.running || view.job || !profiles.length) {
-      feedback.textContent = "Choose a funded Inference Session with a compatible model and finish any pending work.";
+    if (saving || runningWorking || pending || !view || view.running || view.job || !profiles.length) {
+      feedback.textContent = "Choose an available Wizard and finish any pending work.";
       return false;
     }
     if (!title || [...title].length > 2000 || /cashu[ab]|(?:sk|rk)-[a-f0-9]{64}/i.test(title)) {
@@ -207,6 +279,18 @@
     if (!option) {
       feedback.textContent = "Select a funded Wizard and balance. If offers changed, reopen Continue Taskwell.";
       return false;
+    }
+    if (option.working) {
+      if (parent || busy || !profiles.includes(option)) return false;
+      runningWorking = true;
+      controls();
+      try {
+        await window.assignments.runWorking(option);
+      } finally {
+        runningWorking = false;
+        controls();
+      }
+      return false; // Working balance submission clears the field on success.
     }
     const {key, terms} = option;
     if (terms.image) {
@@ -227,11 +311,11 @@
     const disclosure = parent ? "\n\nSend the original instructions (if saved) and this version to " +
       option.name + " using " + terms.model + " via " + terms.provider + "?\n" : "";
     if (!confirm(title + disclosure + "\n\n" + label(option) + "\n" + describe(terms) +
-        "\nSpend from this Inference Session?")) return false;
+        "\nSpend from this balance?")) return false;
     return send({op:"start", key, rate_version:terms.rate_version, title, parent, parent_store, target}, feedback);
   }
 
-  window.sessionWork = {history, start, revisionPicker, reviewCredit, remove:(id, feedback) => send({op:"delete", id}, feedback)};
+  window.sessionWork = {history, updateWorking, start, revisionPicker, reviewCredit, remove:(id, feedback) => send({op:"delete", id}, feedback)};
   el("sessionResume").onclick = () => {
     if (resumeKey() && view?.job && confirm("Resume the original inference request? This can complete the purchase for up to " +
         view.job.ceiling.toLocaleString() + " " + view.job.name + "."))
@@ -242,6 +326,7 @@
     const original = task.value;
     if (await start(original.trim().replace(/\s+/g," "), undefined, progress) && task.value === original)
       task.value = "";
+    task.oninput?.();
   };
   function forget() {
     pending?.abort();
@@ -275,7 +360,11 @@
   function details(key, result) {
     snapshot = result;
     connected = key;
-    el("sessionEntry").hidden = true;
+    el("sessionEntry").hidden = !managedKey(key);
+    if (unified) {
+      const section = el(managedKey(key) ? "manageCredits" : "sharedCredits");
+      section.append(status, el("sessionDetails"), el("sessionActions"));
+    }
     el("sessionDetails").hidden = el("sessionActions").hidden = false;
     el("sessionCredit").textContent = result.name + (managedKey(key) ? " · Managed by Taskwell" : " · External key");
     el("sessionAmounts").textContent = result.available.toLocaleString() + " available · " +
@@ -294,7 +383,7 @@
   }
 
   async function check(key = connected) {
-    if (pending || saving || view?.running) return;
+    if (pending || saving || runningWorking || view?.running) return;
     const controller = pending = new AbortController();
     const handles = (view?.managed || []).filter(item => !item.action && !item.refund).map(item => item.handle);
     const keys = new Set(key ? [key, ...handles] : handles);
@@ -306,7 +395,7 @@
     controls();
     field.disabled = true;
     discovery.textContent = "Checking balances and models…";
-    let failed = 0;
+    failed = 0;
     // Managed reads use the owner's existing exclusive lock. Inspect in sequence.
     for (const source of keys) {
       try {
@@ -328,16 +417,13 @@
     pending = undefined;
     field.disabled = false;
     populate();
-    const held = Array.from(sources.values()).some(s => s.available && !s.models.length);
-    discovery.textContent = (profiles.length ? "" : held ?
-      "No funded Wizard available. Your balance is held. Refresh later to check for compatible models. " :
-      "No funded Wizard available. Check your balances or add a Credit Key. ") +
-      (failed ? "Some sessions could not be checked. Refresh to retry." : "");
+
   }
 
   function connect() {
     const key = field.value.trim();
     field.value = "";
+    if (unified) el("sharedCredits").append(status);
     if (!/^sk-[a-f0-9]{64}$/.test(key)) {
       status.textContent = "Enter a Clear402 Session API Key beginning with sk-.";
       return;
@@ -364,7 +450,7 @@
         (result.reserved ? " · " + result.reserved.toLocaleString() + " reserved" : "") +
         (result.state === "models unavailable" ? " · models unavailable" :
          !result.available && !result.reserved ? " · top up with a Credit Key" :
-         !result.reserved && !result.models.length ? " · no compatible models yet" :
+         !result.reserved && !result.models.length && !result.image ? " · no compatible models yet" :
          !result.reserved && !profiles.some(w => w.key === handle) ? " · no eligible Wizard" : "")
         : pending || item.action || item.refund || view.job ? "" : "unverified";
       // Mirror verified managed balances without adding them to the working
@@ -374,7 +460,7 @@
         view.running || view.job ? "check after the pending request" :
         saving || pending ? "checking balance…" :
         result ? summary : "balance unavailable";
-      rows.append(node("li", item.name + " · " + balance));
+      rows.append(node("li", item.name + " · " + balance + (unified ? " · Managed by Taskwell" : "")));
       list.append(node("strong", item.name + (summary ? " · " + summary : "")));
       if (item.action) {
         action("Resume " + ({create:"funding",topup:"top-up",close:"closure"})[item.action],
@@ -383,18 +469,18 @@
         action("Collect " + item.refund.toLocaleString() + " remaining credits",
           () => manage({op:"collect",handle}));
       } else {
-        action(handle === connected ? "Refresh details" : "View Inference Session", () => {
+        action(handle === connected ? "Refresh details" : "View balance", () => {
           if (connected && !managedKey(connected) &&
-              !confirm("Disconnect this tab’s external key to view the managed Inference Session?")) return;
+              !confirm("Disconnect this tab’s shared balance to view the managed balance?")) return;
           forget();
           connected = handle;
           return check();
         }, saving || !!pending || view.running);
         if (connected === handle && snapshot && !snapshot.reserved) {
-          action("Close Inference Session and collect change", () => {
+          action("Close balance and collect change", () => {
             const amount = snapshot.available;
-            if (confirm("Permanently close this Inference Session and return " + amount.toLocaleString() +
-                " " + item.name + "? Your User Session and other Inference Sessions will stay open."))
+            if (confirm("Permanently close this balance and return " + amount.toLocaleString() +
+                " " + item.name + "? You will stay signed in and your other balances will stay open."))
               return manage({op:"close", handle, amount});
           });
         }
@@ -422,7 +508,7 @@
     controls();
     const op = data.op;
     managedStatus.textContent = op === "review" ? "Checking credit identity…" :
-      op === "fund" ? "Redeeming your Credit Key. Please wait…" : "Checking your Inference Session…";
+      op === "fund" ? "Redeeming your Credit Key. Please wait…" : "Checking your balance…";
     let activate;
     try {
       const response = await fetch(managedPath, {
@@ -440,13 +526,14 @@
       if (op === "review") {
         review = {op:"fund", token:data.token, review:result.review};
         const create = result.action === "create";
-        el("managedSummary").textContent = (create ? "Create an Inference Session with " : "Top up the matching Inference Session with ") +
+        el("managedSummary").textContent = (create ? "Create a managed balance with " : "Top up your managed balance with ") +
           result.amount.toLocaleString() + " " + result.name + " · " + result.mint + " · " +
           result.unit + ". Expected balance " + (result.before + result.amount).toLocaleString() +
           (result.independent_limit ? ". Session limit " + result.independent_limit.toLocaleString() +
-            ". You can hold these credits even if no model accepts them yet. Close the session to collect your balance" : "") +
+            ". You can hold these credits even if no model accepts them yet. Close the balance to collect your credits" : "") +
           ". Confirming exchanges the entire Credit Key. Keep the original until funding is confirmed.";
-        el("managedApprove").textContent = create ? "Create and fund Inference Session" : "Confirm top-up";
+        el("managedApprove").textContent = create ? "Create and fund balance" : "Confirm top-up";
+        if (unified) el("addCredits").open = true;
         el("managedConfirm").hidden = false;
         el("managedToken").value = "";
         el("managedToken").disabled = el("managedReview").hidden = true;
@@ -460,8 +547,8 @@
         clearRefund();
         managedStatus.textContent = "Collection confirmed.";
       } else if (result.closed) {
-        managedStatus.textContent = result.refund ? "Inference Session closed. Select Collect to retrieve your Credit Key." :
-          "Session closed with no remaining credits.";
+        managedStatus.textContent = result.refund ? "Balance closed. Select Collect to retrieve your Credit Key." :
+          "Balance closed with no remaining credits.";
       } else {
         activate = result.handle;
         managedStatus.textContent = "Funding confirmed. " + result.available.toLocaleString() +
@@ -486,9 +573,9 @@
 
   async function reviewCredit(token) {
     if (review || el("managedToken").value.trim() || collecting)
-      return "Finish the current Inference Session review or collection first.";
+      return "Finish the current credit review or collection first.";
     if (!view || view.running || view.job || saving || pending)
-      return "Inference Sessions are busy. Check for pending work and try Review token again.";
+      return "A credit operation is in progress. Check for pending work and try Review token again.";
     await manage({op:"review", token});
     if (!review) return managedStatus.textContent || "Could not verify session funding.";
     const panel = el("managedConfirm");
@@ -520,7 +607,8 @@
     if (view?.managed?.length) return check();
   };
   el("sessionConnect").onclick = connect;
-  el("sessionRefresh").onclick = el("sessionDiscover").onclick = () => check();
+  el("sessionRefresh").onclick = el("sessionDiscover").onclick = () => unified ? Promise.all([check(), refresh()]) : check();
   field.onkeydown = event => { if (event.key === "Enter") connect(); };
+  if (unified) updateWorking();
   loadWork();
 })();

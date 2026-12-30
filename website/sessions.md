@@ -19,23 +19,26 @@ then select an ImagineIF Inference Session for a poem using Qwen3 8B on Boumster
 Only compatible models appear for the selected key. Switching sessions leaves
 the other balance in its original credit.
 
-## Choose what pays
+## Find your way around Taskwell
 
-1. Open **My Taskwells → Inference Sessions**. Paste a Credit Key and select
-   **Review Credit Key**. A Credit Key carries spendable value. Keep it private.
-2. Check the credit and amount. Choose **Create and fund Inference Session**
-   for a new credit identity or **Confirm top-up** for a matching managed session.
-3. Choose a Wizard. Taskwell automatically matches a single eligible balance.
-   When several can pay, compare their rates and make a choice under **Pay with**.
-4. Review the model, credit and charge limit. Select **Do a Taskwell with this
-   Inference Session** and confirm. **Refresh Wizards and balances** checks
-   current offers without making a purchase.
+1. **My Credits** lists each balance separately. Select **Add credits**,
+   paste a Credit Key and choose **Review Credit Key**. Check the destination
+   and amount, then choose **Create and fund balance** or **Confirm top-up**.
+2. **My Wizards** shows the work those credits can fund. Pick a Wizard.
+   If several balances qualify, compare the rates and choose **Pay with**.
+   Describe what you want and select **Do a Taskwell**. Review the charge
+   before you confirm.
+3. **My Taskwells** keeps your results, versions and pending work together.
+   Resume interrupted purchases here or use the saved request control in
+   My Wizards. A retry uses the original funding source.
 
-Use **View Inference Session** for details and closure.
+For example, Community Food Bank shares may appear in My Credits even when
+no Wizard accepts them. Choose **Use credits from Goose or another app**
+to connect a compatible shared balance. Refreshing Wizards is free.
 
 ## Revise with another Wizard
 
-Open the version you want in **Taskwell History** and choose **Continue
+Open the version you want in **My Taskwells** and choose **Continue
 Taskwell**. Choose **Wizard and model**, then **Pay with**. You can switch
 between a working balance and an Inference Session, even for an older
 fixed-price result or a balance that has since run out. Taskwell starts with the previous choice
@@ -54,11 +57,10 @@ If a purchase is interrupted, resume it with the funding source that started
 that revision. Reconnect the same external key if needed. A pending
 purchase cannot switch sessions.
 
-**New Taskwell** uses your separate Taskwell working balance. **Test Drive**
+**Working balances and credit history** contains the separate working balance controls, including OakGate QR funding when enabled. **Test Drive**
 has its own guest workspace. Its Wizard choices use only the credits left in that visit.
 
-Already using a Session API Key in Goose? Choose **Connect an external Inference
-Session** to use that same balance. Spending in either app reduces what the
+Already using a Session API Key in Goose? Choose **Use credits from Goose or another app** to use that same balance. Spending in either app reduces what the
 other can use. Refresh the balance before starting work. Manage that key's
 funding and withdrawals through Clear402. Keep its Recovery Key private.
 
@@ -66,16 +68,13 @@ funding and withdrawals through Clear402. Keep its Recovery Key private.
 
 ## Can I fund a session before a model accepts my credits?
 
-Yes. For example, paste a **ClearCare** Credit Key under **Managed by Taskwell**
-or **Available Credits**. Available Credits checks for a working balance first.
-For ClearCare it opens the Inference Session review. Check the name,
+Yes. For example, paste a **ClearCare** Credit Key under **My Credits → Add credits**. Check the name,
 amount and session limit before confirming. Taskwell checks Clear402’s funding catalogue and offers to create a session or top up
 your existing ClearCare balance.
 
-Under **Available Credits**, look for ClearCare in **Inference Session
-balances** above the working balance selector. If no model accepts ClearCare
+Look for ClearCare in **My Credits**. If no model accepts ClearCare
 yet, you’ll see the balance without a Wizard for that credit. Refresh later to check for new models. To take your credits
-back, choose **View Inference Session**, then **Close Inference Session and
+back, choose **Manage balances and collect change → View balance**, then **Close balance and
 collect change**. Collect and save the returned Credit Key before confirming
 collection. Your other Inference Sessions stay open.
 
@@ -117,7 +116,7 @@ response. Taskwell displays provider terms and does no currency conversion.
 
 ## Create an image
 
-In **Inference Sessions**, choose **Image Wizard**. It appears when Clear402
+In **My Wizards**, choose **Image Wizard**. It appears when Clear402
 offers GPT Image 2 for your session and the available balance is between
 5,000 Inference Credits and the provider's tender limit. If you just topped
 up, select **Refresh Wizards and balances**.
@@ -133,7 +132,7 @@ the original rate and shows the token counts on the receipt. Clear402
 sends your description to GPT Image 2 through OpenRouter. One purchase produces
 one 1,024 × 1,024 PNG at the low quality setting.
 
-Open **Taskwell History** to preview the image, see the charge and remaining
+Open **My Taskwells** to preview the image, see the charge and remaining
 balance at purchase, and **Download PNG** within 24 hours. The download also
 ends if you delete the version or it leaves history. Keep a local copy.
 **Continue Taskwell** lets you edit the description and approve a new
@@ -150,7 +149,7 @@ After the download expires, the receipt stays with the saved version.
 | --- | --- |
 | Disconnect | Clears the details and external key in this tab. Managed sessions remain available to Wizards. The Inference Session remains open. Reloading also clears an external key. |
 | Sign out | Ends your Taskwell User Session. Managed Inference Sessions remain available when you sign back in. Submitted work can still finish. |
-| Close Inference Session and collect change | Permanently closes only the selected managed Inference Session and returns any remaining credits as a Credit Key. |
+| Close balance and collect change | Permanently closes only the selected managed Inference Session and returns any remaining credits as a Credit Key. |
 
 If interrupted, use **Resume funding**, **Resume top-up**, **Resume closure**
 or **Resume saved inference request** for the original operation. You can

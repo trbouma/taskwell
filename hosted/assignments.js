@@ -58,8 +58,10 @@ window.assignments = (() => {
     meteredOffers = offers.filter(o => o.status === "fulfilled").map(o => o.value);
     const missing = ["Qwen", "Mistral", "Local Wizard"].filter((_, i) => offers[i].status === "rejected");
     el("meterStatus").textContent = missing.length ? missing.join(" and ") + " rates unavailable. Refresh rates to check again." : "";
+    if (unified()) el("workingTools").append(el("meterStatus"));
     choices();
   }
+  const unified = () => el("funding").dataset?.unified === "yes";
   const meteredOnly = () => el("funding").dataset?.metered === "yes";
   const eligible = () => (meteredOnly() ? meteredOffers : snapshot?.offers || [])
     .filter(r => capacity(balanceFor(r), r));
@@ -150,6 +152,12 @@ window.assignments = (() => {
     return {cap, mode: "standard"};
   }
 
+  function workingRisk(b, row, wizard) {
+    return pricing(row) + ". Clear402 receives your " +
+      b.largest.toLocaleString("en-US") + "-credit token and returns unused credits as change. " +
+      "Keep secrets out of your instructions." + (wizard.id === "recipe" ? " Check ingredients for allergens." : "");
+  }
+
   function budget(reset) {
     const {row, wizard} = selection();
     const task = el("task");
@@ -177,9 +185,7 @@ window.assignments = (() => {
     const cap = capacity(b, row);
     el("fixedCap").hidden = !!row.metered;
     if (row.metered) {
-      el("risk").textContent = pricing(row) + ". Clear402 receives your " +
-        b.largest.toLocaleString("en-US") + "-credit token and returns unused credits as change. " +
-        "Keep secrets out of your instructions." + (wizard.id === "recipe" ? " Check ingredients for allergens." : "");
+      el("risk").textContent = workingRisk(b, row, wizard);
       return;
     }
     if (research(row)) {
@@ -200,7 +206,20 @@ window.assignments = (() => {
       " Work continues after you close the page. Keep secrets out of your instructions.";
   }
 
+  function workingOptions() {
+    if (!unified() || stopped) return [];
+    return presets(eligible()).map(({row, wizard, value}) => {
+      const b = balanceFor(row);
+      return {...wizard, working:true, value, version:b.version, available:b.available,
+        terms:{...row, name:b.name, ceiling:wizardTerms(b, row).cap}, limit:taskLimit(row, wizard)};
+    });
+  }
+
   function choices() {
+    if (unified()) {
+      window.sessionWork?.updateWorking();
+      return;
+    }
     const rows = eligible();
     const key = JSON.stringify([rows.map(r => [r, balanceFor(r).version]), !!snapshot]);
     const picker = el("funding");
@@ -579,7 +598,7 @@ window.assignments = (() => {
   }
 
   function describe(job, b) {
-    const info = node("span", (job.finished_at ? timestamp(job.finished_at) + " · " : "") + modelName(job) + " · " + providerName(job) + " · " + (job.mode === "session" ? "Inference Session · " + (job.name || "Inference Credits") : b.name) +
+    const info = node("span", (job.finished_at ? timestamp(job.finished_at) + " · " : "") + modelName(job) + " · " + providerName(job) + " · " + (job.mode === "session" ? (job.name || "Inference Credits") : b.name) +
       (job.mode === "session" ? "" : job.mode && job.phase === "pay" ? " · Charge unconfirmed" :
         " · " + job.charged + " of " + job.cap + (job.cap === 1 ? " credit spent" : " credits spent")));
     info.className = "meta";
@@ -698,7 +717,8 @@ window.assignments = (() => {
     if (stopped) return;
     clearTimeout(timer);
     const current = ++generation;
-    el("work").hidden = el("newWork").hidden = false;
+    el("work").hidden = false;
+    if (!unified()) el("newWork").hidden = false;
     const active = el("active");
     active.replaceChildren();
     const status = {running:"In progress", interrupted:"Interrupted", pending:"Payment pending",
@@ -854,21 +874,29 @@ window.assignments = (() => {
     preview?.close();
     stopped = true;
     clearTimeout(timer);
-    el("newWork").hidden = true;
+    if (!unified()) el("newWork").hidden = true;
+    else window.sessionWork?.updateWorking();
     el("active").replaceChildren();
     el("reports").replaceChildren();
     el("workStatus").textContent = "Reload and check saved work before retrying.";
   }
 
-  async function submitPaid(op, b) {
+  async function submitPaid(op, b, option) {
     if (busy || stopped) return;
-    const {row, wizard} = selection();
+    const {row, wizard} = option ? presets(eligible()).find(p =>
+      p.value === option.value && p.row.rate_version === option.terms.rate_version &&
+      balanceFor(p.row).version === option.version) || {} : selection();
+    if (option && (!row || !row.metered)) {
+      el("progressPaid").textContent = "Balance or rate changed. Refresh Wizards before continuing.";
+      return;
+    }
     if (op === "assign") b = row && balanceFor(row);
     if (!b || !balances.includes(b)) return;
     const data = {op,credit:b.id,version:b.version};
     const message = el(op === "assign" ? "progressPaid" : "workStatus");
     if (op === "assign") {
-      data.title = row.metered ? cleanText(el("task").value) : el("task").value.trim();
+      const input = el(option ? "sessionTask" : "task");
+      data.title = row.metered ? cleanText(input.value) : input.value.trim();
       data.route = row.route;
       if (row.metered) {
         data.op = "meter";
@@ -893,8 +921,9 @@ window.assignments = (() => {
         return;
       }
       data.title += guidance(wizard);
+      const risk = option ? "Working balance · " + workingRisk(b, row, wizard) : el("risk").textContent;
       if (!confirm(data.title + "\n\n" + wizard.name + " · " + b.name +
-        "\nSpend up to " + data.cap.toLocaleString("en-US") + (data.cap === 1 ? " credit?" : " credits?") + "\n" + el("risk").textContent)) return;
+        "\nSpend up to " + data.cap.toLocaleString("en-US") + (data.cap === 1 ? " credit?" : " credits?") + "\n" + risk)) return;
     } else if (op === "cancel") {
       if (!b.assignment?.can_cancel || !confirm("Cancel “" + b.assignment.title +
         "”? Completed steps stay charged. Release " + b.assignment.reserved +
@@ -916,7 +945,11 @@ window.assignments = (() => {
     try {
       await request(data);
       balances = await request();
-      if (op === "assign") el("task").value = "";
+      if (op === "assign") {
+        const input = el(unified() ? "sessionTask" : "task");
+        input.value = "";
+        if (unified()) input.oninput?.();
+      }
       message.textContent = "";
       render(b.id);
       el("work").scrollIntoView({block:"nearest"});
@@ -941,9 +974,12 @@ window.assignments = (() => {
       compare();
     }
   }
-  document.getElementById("funding").onchange = () => budget(true);
-  document.getElementById("run").onclick = () => submitPaid("assign");
+  if (document.getElementById("funding").dataset?.unified !== "yes") {
+    document.getElementById("funding").onchange = () => budget(true);
+    document.getElementById("run").onclick = () => submitPaid("assign");
+  }
   return {render:show, choices, stop, loadMetered,
-    pricing, sessionWizards, revisionPicker,
+    pricing, sessionWizards, revisionPicker, workingOptions, countText,
+    runWorking: option => submitPaid("assign", null, option),
     matchingWizards: rows => sessionWizards(rows).map(w => w.name)};
 })();

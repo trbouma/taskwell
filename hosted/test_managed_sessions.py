@@ -282,8 +282,13 @@ class Managed(unittest.TestCase):
         guest = self.client.get("/testdrive").text
         self.assertIn('<textarea id="managedToken"', page)
         self.assertIn('<input id="sessionKey" type="password"', page)
-        for label in ("User Session", 'href="#clearSession">Inference Sessions',
-                      "Connect an external Inference Session", "managedToken"):
+        self.assertEqual(page.count('id="funding"'), 1)
+        self.assertNotIn('id="newWork"', page)
+        self.assertLess(page.index('id="myCredits"'), page.index('id="clearSession"'))
+        self.assertLess(page.index('id="clearSession"'), page.index('id="work"'))
+        for label in ('href="#myCredits">My Credits', 'href="#clearSession">My Wizards',
+                      'href="#work">My Taskwells', 'id="sharedCredits"', 'id="manageCredits"',
+                      'id="workingTools"', 'id="sessionResume"', 'id="managedToken"'):
             self.assertIn(label, page)
             self.assertNotIn(label, guest)
         self.assertEqual(self.post("review",token="sk-"+"f"*64).status_code,400)

@@ -37,8 +37,8 @@ work each buys. Taskwell keeps the balances separate.
 
 ## Choose a Wizard first
 
-1. Open **My Taskwells → Inference Sessions**. Taskwell checks the balances
-   and models for your managed sessions and any external key connected in this tab.
+1. Open **My Wizards**. Taskwell checks which Wizards you can fund with
+   your managed, shared and working balances.
 2. Choose **Gemini Wizard**. With the two balances above, only Inference Credits
    qualify. Taskwell shows that choice automatically.
 3. Switch to **Local Wizard**. Compare both rates and choose **Pay with**.

@@ -243,3 +243,47 @@ header nav { min-width: 0 }
 #sessionDiscovery:empty, #sessionProgress:empty, #sessionPayLabel[hidden] { display: none }
 
 .report .generated-image:not([hidden]) { display: block; width: min(100%, 36rem); height: auto; margin: 1rem 0; border-radius: .75rem; }
+
+/* Signed-in workspace */
+.library:has(#myCredits) { grid-template-columns: minmax(0, 1fr); gap: 1.15rem; padding-top: 1.5rem }
+.library:has(#myCredits) .intro h1 { font-size: clamp(1.9rem, 4vw, 2.85rem); margin: 0 0 1rem }
+.library:has(#myCredits) .intro p { margin: .8rem 0 0 }
+.library:has(#myCredits) .workspace-links {
+  display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); margin: 0; gap: .4rem;
+  background: #e6edf9; padding: .35rem; border-radius: .85rem;
+}
+.library:has(#myCredits) .workspace-links a {
+  background: white; border-radius: .6rem; padding: .65rem .2rem;
+  text-align: center; font-size: clamp(.78rem, 2.7vw, 1rem); text-decoration: none;
+}
+.library:has(#myCredits) .workspace-links a:hover,
+.library:has(#myCredits:target) a[href="#myCredits"],
+.library:has(#clearSession:target) .workspace-links a[href="#clearSession"],
+.library:has(#myCredits):has(#work:target) .workspace-links a[href="#work"] { background: #255bd6; color: white }
+#myCredits h2, #clearSession h2 { margin: 0 }
+#myCredits p { max-width: 74ch }
+#myCredits > details { border-top: 1px solid #d9e1ee; padding: .8rem 0 }
+#myCredits > details:last-child { padding-bottom: 0 }
+#myCredits > details > summary { font-weight: 650; font-size: .96rem }
+#myCredits .creditRows { margin: .7rem 0; padding: 0; list-style: none }
+#myCredits .creditRows li {
+  font-size: .94rem; font-weight: 600; font-variant-numeric: tabular-nums; padding: .65rem .9rem;
+  background: #f1f6ff; border-left: 3px solid #255bd6; border-radius: .35rem; margin: .4rem 0;
+}
+#myCredits #sharedRows li { background: #e4f9f2; border-color: #087744 }
+#myCredits #workingRows li { background: #f6f8fc; border-color: #647b98 }
+#myCredits :is(.creditRows,p):empty, #clearSession p:empty { display: none }
+#myCredits section { padding: .5rem 0; box-shadow: none; border: none }
+#clearSession .work-head { align-items: center; margin-bottom: 1rem }
+#clearSession #sessionDiscover { width: auto; margin: 0 }
+#clearSession #sessionTask { font: inherit; resize: vertical }
+#clearSession #wizardLimit { text-align: right; font-size: .8rem; margin: -.3rem 0 .4rem }
+#clearSession #sessionTerms { color: #284563; line-height: 1.45 }
+#clearSession #wizardDetails { font-size: .92rem; margin-bottom: 1rem }
+#clearSession #wizardCost { font-size: .98rem; margin: .7rem 0 .3rem; color: #102848; font-weight: 550 }
+#clearSession #sessionRun { padding: 1rem }
+#clearSession #sessionProgress:not(:empty) { background: #eef3ff; padding: .8rem; border-radius: .5rem }
+@media (max-width: 540px) {
+  #clearSession #sessionDiscover { width: 100% }
+  .library:has(#myCredits) .workspace-links { gap: .2rem; padding: .25rem }
+}

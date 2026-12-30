@@ -24,6 +24,104 @@
     <p>Keep credits here for future Taskwells. The hosted demo still uses simulated funds. No paid requests run from this page.</p>
     <noscript>Enable JavaScript to manage credits.</noscript>
   </div>
+  <!--session-start-->
+  <section id="myCredits">
+    <h2>My Credits</h2>
+    <p id="creditHint" role="status">Checking your balances…</p>
+    <div id="sessionBalances" hidden>
+      <ul id="sessionBalanceRows" class="creditRows"></ul>
+    </div>
+    <ul id="sharedRows" class="creditRows"></ul>
+    <ul id="workingRows" class="creditRows"></ul>
+    <details id="addCredits">
+      <summary>Add credits</summary>
+      <p>Paste a Credit Key. Taskwell matches it to the right balance. Review the destination before you confirm.</p>
+      <fieldset id="managedPanel">
+        <label>Credit Key<textarea id="managedToken" rows="3" maxlength="16384" placeholder="cashub1… or cashuB…"
+          autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false"></textarea></label>
+        <button id="managedReview" type="button">Review Credit Key</button>
+        <div id="managedConfirm" tabindex="-1" hidden>
+          <p id="managedSummary"></p>
+          <button id="managedApprove" type="button">Confirm</button>
+          <button id="managedCancel" type="button" class="secondary">Cancel</button>
+        </div>
+      </fieldset>
+    </details>
+    <p role="status" id="managedStatus"></p>
+    <div id="managedRefund" hidden>
+      <label>Returned Credit Key<input id="managedChange" readonly autocomplete="off" spellcheck="false"></label>
+      <p>Import this key once. Keep it private. You can retrieve the same key again until you confirm collection.</p>
+      <button id="managedCopy" type="button">Copy Credit Key</button>
+      <button id="managedAck" type="button" class="secondary">I have collected my change</button>
+    </div>
+    <details id="sharedCredits">
+      <summary>Use credits from Goose or another app</summary>
+      <div id="sessionEntry">
+        <h3>Connect a shared balance</h3>
+        <p>Already using a Session API Key in Goose? Connect it here to share its balance.
+          Manage top-ups and withdrawals outside Taskwell.</p>
+        <label>Session API Key
+          <input id="sessionKey" type="password" autocomplete="off" autocapitalize="none" spellcheck="false"
+                 placeholder="sk-…" aria-describedby="sessionHint">
+        </label>
+        <p class="note" id="sessionHint">This key can spend credits. Taskwell sends it to compute.safebox.dev to check the balance and run approved work. Disconnecting or reloading clears an external key from this tab. Submitted work can finish in the background. Keep your Recovery Key private.</p>
+        <button type="button" id="sessionConnect">Connect balance</button>
+      </div>
+      <p id="sessionStatus" role="status"></p>
+      <div id="sessionDetails" hidden>
+        <h3>Balance details</h3>
+        <strong id="sessionCredit"></strong>
+        <p id="sessionAmounts"></p>
+        <details><summary>Credit identity</summary><p id="sessionIdentity"></p></details>
+        <h3>Compatible models</h3>
+        <ul id="sessionModels"></ul>
+      </div>
+      <div id="sessionActions" hidden>
+        <button type="button" id="sessionRefresh">Refresh balance</button>
+        <button type="button" id="sessionForget">Disconnect</button>
+        <p class="note">Disconnecting clears these details and any external key in this tab. Managed balances remain available to Wizards. Your balance stays open at Clear402.</p>
+      </div>
+    </details>
+    <details id="manageCredits" hidden>
+      <summary>Manage balances and collect change</summary>
+      <p>Taskwell keeps the spending and recovery keys for these balances encrypted. Review a balance before closing it.</p>
+      <div id="managedList"></div>
+    </details>
+    <details id="workingTools">
+      <summary>Working balances and credit history</summary>
+      <p>Use OakGate QR or a Credit Key here to fund a separate working balance. Image Wizard requires a managed or shared balance.</p>
+      <!--wallet-tools-->
+    </details>
+  </section>
+  <section id="clearSession">
+    <div hidden id="funding" data-metered="yes" data-unified="yes"></div>
+    <div class="work-head">
+      <h2>My Wizards</h2>
+      <button id="sessionDiscover" type="button" class="secondary">Refresh Wizards and balances</button>
+    </div>
+    <p id="meterStatus" role="status"></p>
+    <p id="progressPaid" role="status"></p>
+    <p id="sessionDiscovery" role="status"></p>
+    <p id="sessionProgress" role="status"></p>
+    <button type="button" id="sessionResume" hidden>Resume saved inference request</button>
+    <div id="sessionForm" hidden>
+      <label>Choose a Wizard<select id="sessionWizard"></select></label>
+      <label id="sessionPayLabel" hidden>Pay with<select id="sessionPay"></select></label>
+      <ul id="sessionChoices" hidden></ul>
+      <p id="wizardCost" aria-live="polite"></p>
+      <details id="wizardDetails">
+        <summary>Model and pricing details</summary>
+        <p id="sessionTerms"></p>
+      </details>
+      <label>What would you like done?
+        <textarea id="sessionTask" rows="5" autocomplete="off" aria-describedby="wizardLimit"></textarea>
+      </label>
+      <p id="wizardLimit"></p>
+      <button type="button" id="sessionRun">Do a Taskwell</button>
+    </div>
+    <a href="#myCredits" id="fundWizard">Add or connect credits</a>
+  </section>
+  <!--session-end-->
   <!--work-start-->
   <section id="newWork" hidden>
     <small>Clear402</small>
@@ -43,6 +141,7 @@
     <button id="run" disabled>Do a Taskwell</button>
     <nav><a href="#funds">Manage credits</a><a href="#rates">Refresh rates</a></nav>
   </section>
+  <!--history-start-->
   <section id="work" hidden>
     <div class="work-head">
       <h2>Taskwell History</h2>
@@ -65,14 +164,9 @@
   </section>
   <!--account-history-end-->
   <!--work-end-->
+  <!--wallet-start-->
   <section id="funds">
     <h2>Available Credits</h2>
-    <div id="sessionBalances" hidden>
-      <h3>Inference Session balances</h3>
-      <ul id="sessionBalanceRows"></ul>
-      <a href="#managedList">Manage Inference Sessions</a>
-      <h3>Taskwell working balances</h3>
-    </div>
     <p id="notice" role="status">Loading balances…</p>
     <div id="wallet" hidden>
       <label>Credit balance<select id="credit"></select></label>
@@ -156,80 +250,7 @@
       </div>
     </div>
   </section>
-  <!--session-start-->
-  <section id="clearSession">
-    <small>Clear402</small>
-    <h2>Inference Sessions</h2>
-    <p>Your <strong>User Session</strong> signs you in to Taskwell. You can use several
-      <strong>Inference Sessions</strong> from this workspace. Each has its own Session API Key,
-      prepaid balance and compatible models. Signing out leaves those balances at Clear402.</p>
-    <h3>Do a Taskwell with a Wizard</h3>
-    <p>Choose a Wizard first. If several balances can pay, choose which to use.
-      You’ll review the charge before any credits are spent.</p>
-    <p id="sessionDiscovery" role="status"></p>
-    <p id="sessionProgress" role="status"></p>
-    <button type="button" id="sessionResume" hidden>Resume saved inference request</button>
-    <div id="sessionForm" hidden>
-      <label>Choose a Wizard<select id="sessionWizard"></select></label>
-      <label id="sessionPayLabel" hidden>Pay with<select id="sessionPay"></select></label>
-      <ul id="sessionChoices" hidden></ul>
-      <p id="sessionTerms" aria-live="polite"></p>
-      <label>What would you like done?
-        <textarea id="sessionTask" rows="5" autocomplete="off"></textarea>
-      </label>
-      <button type="button" id="sessionRun">Do a Taskwell with this Inference Session</button>
-    </div>
-    <button id="sessionDiscover" type="button" class="secondary">Refresh Wizards and balances</button>
-    <h3>Managed by Taskwell</h3>
-    <p>View a balance or paste a Credit Key. Taskwell matches it to an existing
-      balance for that credit or offers to open a new Inference Session.
-      Some credits can fund a session before a compatible Wizard is available.
-      Taskwell stores the Session API Key and Recovery Key encrypted for your account.</p>
-    <div id="managedList"></div>
-    <fieldset id="managedPanel">
-      <label>Credit Key<textarea id="managedToken" rows="3" maxlength="16384" placeholder="cashub1… or cashuB…"
-        autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false"></textarea></label>
-      <button id="managedReview" type="button">Review Credit Key</button>
-      <div id="managedConfirm" tabindex="-1" hidden>
-        <p id="managedSummary"></p>
-        <button id="managedApprove" type="button">Confirm</button>
-        <button id="managedCancel" type="button" class="secondary">Cancel</button>
-      </div>
-    </fieldset>
-    <p role="status" id="managedStatus"></p>
-    <div id="managedRefund" hidden>
-      <label>Returned Credit Key<input id="managedChange" readonly autocomplete="off" spellcheck="false"></label>
-      <p>Import this key once. Keep it private. You can retrieve the same key again until you confirm collection.</p>
-      <button id="managedCopy" type="button">Copy Credit Key</button>
-      <button id="managedAck" type="button" class="secondary">I have collected my change</button>
-    </div>
-    <div id="sessionEntry">
-      <h3>Connect an external Inference Session</h3>
-      <p>Already using a Session API Key in Goose? Connect it here to share its balance.
-        Manage top-ups and withdrawals outside Taskwell.</p>
-      <label>Session API Key
-        <input id="sessionKey" type="password" autocomplete="off" autocapitalize="none" spellcheck="false"
-               placeholder="sk-…" aria-describedby="sessionHint">
-      </label>
-      <p class="note" id="sessionHint">This key can spend credits. Taskwell sends it to compute.safebox.dev to check the balance and run approved work. Disconnecting or reloading clears an external key from this tab. Submitted work can finish in the background. Keep your Recovery Key private.</p>
-      <button type="button" id="sessionConnect">Connect Inference Session</button>
-    </div>
-    <p id="sessionStatus" role="status"></p>
-    <div id="sessionDetails" hidden>
-      <h3>Inference Session details</h3>
-      <strong id="sessionCredit"></strong>
-      <p id="sessionAmounts"></p>
-      <details><summary>Credit identity</summary><p id="sessionIdentity"></p></details>
-      <h3>Compatible models</h3>
-      <ul id="sessionModels"></ul>
-    </div>
-    <div id="sessionActions" hidden>
-      <button type="button" id="sessionRefresh">Refresh Inference Session</button>
-      <button type="button" id="sessionForget">Disconnect</button>
-      <p class="note">Disconnecting clears these details and any external key in this tab. Managed balances remain available to Wizards. Your Inference Session stays open at Clear402. New Taskwell above uses your separate Taskwell working balance.</p>
-    </div>
-  </section>
-  <!--session-end-->
+
   <section id="rates">
     <small>Clear402</small>
     <div id="rateDetails">
@@ -249,6 +270,7 @@
     <p id="snapshot" role="status"></p>
     <button id="refresh" class="secondary">Refresh rates</button>
   </section>
+  <!--wallet-end-->
 </main>
 </body>
 </html>

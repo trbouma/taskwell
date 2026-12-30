@@ -23,7 +23,7 @@ function redemptionLock(active) {
   const pending = balances.find(row => row.deposit && !row.deposit.expired);
   const locked = active || !!pending;
   for (const panel of document.querySelectorAll(
-    ".funds > section:not(#funds), #wallet > :not(#deposit), #deposit-entry, #deposit-review"
+    ".funds > section:not(#funds, #myCredits), #myCredits > :not(#workingTools), #wallet > :not(#deposit), #deposit-entry, #deposit-review"
   )) panel.inert = locked;
   el("redeeming").hidden = !active;
   el("deposit-recovery").inert = active;
@@ -170,6 +170,8 @@ function render(id = el("credit").value, polling = false) {
   }
   const recovering = balances.find(row => row.deposit && !row.deposit.expired);
   if (recovering) id = recovering.id;
+  if (el("workingTools") && balances.some(c => c.deposit || c.pending || c.funding))
+    el("workingTools").open = true;
   if (!polling) clearFields();
   else if (deposit && balances.find(row => row.id === deposit.credit)?.version !== deposit.version) {
     resetDeposit("Balance changed. Paste the token again to review the new balance.");
@@ -188,7 +190,7 @@ function render(id = el("credit").value, polling = false) {
   el("reserved").hidden = !b.assignment && !b.funding;
   if (b.funding) el("reserved").textContent = b.funding + " reserved while Clear402 combines your top-up.";
   if (b.assignment) el("reserved").textContent = b.assignment.reserved + " reserved for a Taskwell. " +
-    (window.assignments ? "See Taskwell History above." : "Contact the operator to restore access to your Taskwells.");
+    (window.assignments ? "See My Taskwells." : "Contact the operator to restore access to your Taskwells.");
   el("deposit-recovery").hidden = !b.deposit;
   if (!deposit) el("deposit-entry").hidden = !!recovering;
   redemptionLock(false);
@@ -342,6 +344,7 @@ async function act(op) {
         status === 409 ? "Duplicate proof, changed balance or token count limit reached. Reload to check." :
         exchanging ? "Deposit unconfirmed. Reload and check the destination balance before trying again." :
         "Could not confirm the balance. Reload and check for pending cash-out before retrying.";
+      if (el("workingTools")) el("workingTools").open = true;
       el("notice").scrollIntoView({block:"center"});
     }
   } finally {

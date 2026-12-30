@@ -28,6 +28,31 @@ def unique(pairs):
     return result
 
 
+def wizard_workspace(template):
+    """Reuse the wallet and history controls only in the signed-in metered layout."""
+    head, tools = template.split("<!--wallet-start-->")
+    wallet, end = tools.split("<!--wallet-end-->")
+    head, spending = head.split("<!--account-history-->")
+    charges, tail = spending.split("<!--account-history-end-->")
+    head, work = head.split("<!--work-start-->")
+    _, history = work.split("<!--history-start-->")
+    page = head.replace("<!--wallet-tools-->", wallet + charges) + history + tail + end
+    if 'id="topup"' not in page:
+        page = page.replace("Use OakGate QR or a Credit Key here", "Use a Credit Key here")
+    return (page.replace("<!--workspace-links-->", """
+        <nav class="workspace-links" aria-label="Workspace">
+          <a href="#myCredits">My Credits</a>
+          <a href="#clearSession">My Wizards</a>
+          <a href="#work">My Taskwells</a>
+        </nav>""")
+        .replace("User Session · Signed in as", "Signed in as")
+        .replace("<small>Hosted pilot</small>", "")
+        .replace("<h1>My Taskwells</h1>", "<h1>Do a Taskwell</h1>")
+        .replace("<h2>Taskwell History</h2>", "<h2>My Taskwells</h2>")
+        .replace('href="#newWork"', 'href="#clearSession"')
+        .replace("<h2>Available Credits</h2>", "<h3>Working balances</h3>"))
+
+
 async def command(request, site, user, paid=False, funding=False, metered=False):
     if (request.headers.get("origin") != site or request.headers.get("content-type") != "application/json"
             or not secrets.compare_digest(request.headers.get("x-taskwell-csrf","").encode(),
@@ -160,7 +185,6 @@ def install(app, site, session):
             return FileResponse(ROOT / "session_link.js", media_type="text/javascript")
 
         notice = '<p>New Taskwells use Clear Brazil Inference Credits. Review the maximum charge and pay for actual usage.</p>'
-        template = template.replace('<h2>New Taskwell</h2>', '<h2>New Taskwell</h2>' + notice)
         guest_template = guest_template.replace('<h2>New Taskwell</h2>', '<h2>New Taskwell</h2>' + notice)
     template = template.replace("{{metered}}", "yes" if metered else "no")
     if os.getenv("TASKWELL_TESTDRIVE", "false").lower() == "true":
@@ -215,14 +239,14 @@ def install(app, site, session):
         template = template.split("<!--work-start-->")[0] + template.split("<!--work-end-->")[1]
     if paid:
         from assignments import approved, recoverable, submit
-        template = template.replace("<!--workspace-links-->", """
+        if metered:
+            template = wizard_workspace(template)
+        else:
+            template = template.replace("<!--workspace-links-->", """
           <nav aria-label="My Taskwells" class="workspace-links">
             <a href="#newWork">New Taskwell</a><a href="#work">Taskwell History</a>
             <a href="#spending">Credit Key History</a><a href="#funds">Available Credits</a>
-            <!--session-nav-->
           </nav>""")
-        if metered:
-            template = template.replace("<!--session-nav-->", '<a href="#clearSession">Inference Sessions</a>')
         template = template.replace('id="rateDetails"', 'id="rateDetails" hidden')
         template = template.replace("<!--paid-script-->", '<script defer src="/assignments.js"></script>')
         template = template.replace("Keep credits here for future Taskwells. The hosted demo still uses simulated funds. No paid requests run from this page.",

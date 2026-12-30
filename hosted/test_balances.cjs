@@ -855,7 +855,7 @@ test("session-only Web App runs once after approval, refreshes shared balance an
   const context=vm.createContext({window:{addEventListener(){}},clearTimeout,AbortController,
     Option:function(name,value){this.value=value}, balances:[], el,node,csrf:"csrf",busy:false,
     document:{body:{dataset:{}},getElementById:el,createElement:node},
-    confirm:text=>approved && text.includes("Inference Session") && !text.includes(key),
+    confirm:text=>approved && text.includes("Spend from this balance?") && !text.includes(key),
     async fetch(url,options){
       if(url==="/balances/session")return {ok:true,json:()=>({
         available:work.version ? 22 : 30,reserved:0,state:"active",
@@ -958,7 +958,7 @@ for (const hold of [false, true]) test(hold ?
   assert.equal(calls[0].token,"cashuBsynthetic");
   assert.equal(el("managedToken").value,"");
   assert.equal(calls.length,1);
-  assert.ok(el("managedSummary").textContent.includes("Create an Inference Session with 50 "+name));
+  assert.ok(el("managedSummary").textContent.includes("Create a managed balance with 50 "+name));
   if(hold)assert.match(el("managedSummary").textContent,/even if no model accepts/);
   await Promise.all([el("managedApprove").onclick(),el("managedApprove").onclick()]);
   assert.deepEqual(calls.map(c=>c.op),["review","fund","connect"]);
@@ -970,7 +970,7 @@ for (const hold of [false, true]) test(hold ?
     assert.equal(el("sessionBalances").hidden,false);
     assert.equal(el("sessionBalanceRows").children[0].text,"ClearCare · 50 available · no compatible models yet");
     assert.equal(el("sessionForm").hidden,true);
-    assert.ok(el("managedList").children.some(n=>n.text==="Close Inference Session and collect change"));
+    assert.ok(el("managedList").children.some(n=>n.text==="Close balance and collect change"));
     return;
   }
   assert.equal(el("sessionWizard").value,"local");
@@ -1124,4 +1124,61 @@ test("Image Wizard confirms one " + (metered ? "metered" : "fixed") + " purchase
   assert.equal(report.children.find(e=>e.tag==="img").src,"/balances/session/images/done");
   assert.equal(report.children.find(e=>e.tag==="a").download,"taskwell-done.png");
   assert.equal(el("sessionForm").hidden,true);
+});
+
+test("My Wizards separates working and managed payments for the same Wizard and shows recovery", async()=>{
+  const elements={}, payments=[], requests=[];
+  const node=(tag,text)=>({tag,text,value:"",dataset:{},children:[],focus(){},scrollIntoView(){},
+    append(...items){this.children.push(...items)},replaceChildren(...items){this.children=items}});
+  const el=id=>elements[id]??=node("div","");
+  el("funding").dataset={metered:"yes",unified:"yes"};
+  const handle="managed:"+"d".repeat(32), name="Inference Credits";
+  const offer={credit:"a",model:"openrouter://qwen/qwen3-coder",route:"metered-openrouter-qwen3-coder",
+    provider:"openrouter",rate_version:"working-rate",enabled:true,metered:true,max_charge:10000,max_tender:100000,
+    pricing:"metered-v2",input_per_million:0,output_per_million:1000000,output_limit:16384};
+  const b={id:"a",name,version:4,available:700,largest:700,reports:[]};
+  const work={version:9,managed:[{handle,name},{name:"Other",action:"topup",handle:"pending"}],reports:[]};
+  const context=vm.createContext({el,node,clearTimeout,AbortController,window:{addEventListener(){}},
+    document:{getElementById:el,querySelectorAll:()=>[]},csrf:"test",busy:false,balances:[b],
+    render(){},compare(){},Option:function(label,value){this.label=label;this.value=value},
+    confirm:()=>true,async request(data){if(data) payments.push(data);return [b]},
+    async fetch(path,options){
+      if(path==="/balances/session/work"){
+        if(!options.body)return {ok:true,json:()=>work};
+        requests.push(JSON.parse(options.body));return {status:202};
+      }
+      if(path==="/balances/session/managed")return {ok:true,json:()=>({
+        state:"active",name,available:300,reserved:0,models:[offer],
+        profiles:[{...offer,name,rate_version:"managed-rate",ceiling:300,tender:100000}]})};
+      return {ok:path==="/balances/qwen",json:()=>offer};
+    }});
+  for(const file of ["assignments.js","session_link.js"])
+    vm.runInContext(require("node:fs").readFileSync(__dirname+"/"+file,"utf8"),context);
+  await tick();
+  await context.window.assignments.loadMetered();
+  assert.equal(el("manageCredits").open,true);
+  assert.ok(el("managedList").children.some(c=>c.text==="Resume top-up"));
+  assert.deepEqual(el("sessionWizard").children.map(o=>o.label),["Web App Wizard","Game Wizard"]);
+  const pay=el("sessionPay");
+  assert.equal(pay.value,"");
+  assert.equal(el("sessionRun").disabled,true);
+  assert.match(el("workingRows").children[0].text,/700 available/);
+  pay.value=pay.children.find(o=>o.label.includes("Working balance")).value;
+  pay.onchange();
+  el("sessionTask").value="Create a calculator";
+  await el("sessionRun").onclick();
+  assert.equal(requests.length,0);
+  assert.equal(payments.length,1);
+  assert.equal(payments[0].op,"meter");
+  assert.equal(payments[0].cap,700);
+  assert.equal(payments[0].rate_version,"working-rate");
+  assert.equal(payments[0].key,undefined);
+  pay.value=pay.children.find(o=>o.label.includes("Managed by Taskwell")).value;
+  pay.onchange();
+  el("sessionTask").value="Make a clock";
+  await el("sessionRun").onclick();
+  assert.equal(payments.length,1);
+  assert.equal(requests.length,1);
+  assert.equal(requests[0].key,handle);
+  assert.equal(requests[0].rate_version,"managed-rate");
 });
