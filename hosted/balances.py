@@ -65,6 +65,11 @@ async def command(request, site, user, paid=False, funding=False, metered=False)
             fields.update(("title", "cap", "route", "mode", "rate_version"))
             if "parent" in data:
                 fields.add("parent")
+                if "parent_store" in data:
+                    fields.update(("parent_store", "wizard", "instruction"))
+                    if not isinstance(data["parent_store"], str):
+                        raise ValueError
+                    qwen.validate_wizard(data)
             qwen.validate(data)
             allowed.add(op)
         elif paid and not metered and op == "assign":
@@ -330,6 +335,8 @@ def install(app, site, session):
         action = await command(request, site, user, paid, qr_enabled and not guest, metered) if request.method == "POST" else None
         if await run_in_threadpool(access, request) != user:
             raise HTTPException(401)
+        if guest and action and "parent_store" in action and action["parent_store"] != action["credit"]:
+            raise HTTPException(403)
         if guest and action and action["op"] == "delete-report":
             # Test Drive uses its report to protect the outstanding change handoff.
             raise HTTPException(403)

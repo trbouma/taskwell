@@ -219,6 +219,20 @@ class Guest(unittest.TestCase):
         return q, b, dict(title="Make it simpler", mode="standard", cap=800,
                           parent=b["reports"][0]["id"], rate_version=offer["rate_version"], route=offer["route"])
 
+    def test_guest_can_switch_wizards_only_with_visit_funds(self):
+        q, before, revision = self.start_meter("qwen", 160)
+        q.recipe()
+        revision.update(wizard="Planning Wizard", instruction="Make a plan.",
+                        route=q.rate["route_id"], rate_version=q.rate["rate_version"])
+        self.assertEqual(self.do("meter", parent_store="session", **revision).status_code, 403)
+        self.assertEqual(self.row(), before)
+        self.assertEqual(self.do("meter", parent_store=A.id, **revision).status_code, 200)
+        child, parent = self.wait()["reports"]
+        self.assertEqual(parent, before["reports"][0])
+        self.assertEqual(child["wizard"], "Planning Wizard")
+        self.assertNotEqual(child["model"], parent["model"])
+        self.assertIn("Make a plan.", q.paid[-1][0]["messages"][-1]["content"])
+
     def check_guest_meter(self, model, charge):
         q,b,revision=self.start_meter(model,charge)
         self.assertEqual(self.finish().status_code,409)

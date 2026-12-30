@@ -90,6 +90,47 @@ class SessionWork(unittest.TestCase):
         self.assertEqual(self.client.get(path).status_code,404)
         self.assertEqual(len(self.calls),2)
 
+    def test_session_revises_legacy_multistep_result_without_source_funds(self):
+        import server
+        from vault import Vault
+        vault = Vault()
+        owner = (server.ISSUER, "private-test-user")
+        parent = dict(id="a"*32, title="Original", model="retired", provider="old", charged=3, cap=3,
+                      status="complete", answers=[dict(step="Draft", answer="Private draft"),
+                                                  dict(step="Final", answer="Published result")])
+        with vault.connect() as db, db:
+            key, state = vault.read(db, owner, qwen.CREDIT)
+            state["reports"] = [parent]
+            vault.write(db, key, state)
+        before = self.client.get("/balances/data").json()
+        terms, = self.f.check().json()["profiles"]
+        target = {k: terms[k] for k in ("model", "provider", "route", "credit")}
+        target.update(wizard="Web App Wizard", instruction="Make a page.")
+        data = dict(parent=parent["id"], target=target, parent_store=qwen.CREDIT.id)
+        other = self.f.login("other")
+        self.assertEqual(other.post(PATH, headers=self.headers, json={**self.data, **data}).status_code, 409)
+        self.assertEqual(self.post(**dict(data, parent_store="unknown")).status_code, 409)
+        self.assertEqual(self.post(**dict(data, parent_store=[])).status_code, 400)
+        self.assertEqual(self.post(**data).status_code, 202)
+        first = self.read()
+        child, = first["reports"]
+        self.assertEqual((child["parent_store"], child["root_store"]), (qwen.CREDIT.id, qwen.CREDIT.id))
+        self.assertEqual(self.client.get("/balances/data").json(), before)
+        self.assertEqual(len(self.calls), 1)
+        self.assertNotIn("Private draft", str(self.calls))
+        self.assertEqual(self.calls[0][1]["messages"][1]["content"], "Published result")
+        self.assertEqual(self.post(version=first["version"], parent=child["id"], target=target,
+                                   parent_store="session", title="Add colour").status_code, 202)
+        second = self.read()
+        self.assertEqual(second["reports"][0]["root"], parent["id"])
+        self.assertEqual(self.calls[-1][1]["messages"][0]["content"], "Original")
+        with vault.connect() as db, db:
+            key, state = vault.read(db, owner, qwen.CREDIT)
+            state["reports"].clear()
+            vault.write(db, key, state)
+        self.assertEqual(self.post(**data, version=second["version"]).status_code, 409)
+        self.assertEqual(len(self.calls), 2)
+
     def test_explicit_revision_changes_model_and_credit_without_rewriting_history(self):
         self.assertEqual(self.post().status_code, 202)
         first = self.read()

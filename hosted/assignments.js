@@ -251,6 +251,62 @@ window.assignments = (() => {
     return part;
   }
 
+  // Keep the new-task picker independent. Saved DOM controls contain only local
+  // option numbers and display labels, never API keys or managed handles.
+  function revisionPicker(container, saved, store, sessions = []) {
+    const working = presets(meteredOffers.filter(row => capacity(balanceFor(row), row) && !balanceFor(row).deposit))
+      .map(({wizard, row}) => {
+        const b = balanceFor(row);
+        return {...wizard, terms:row, working:true, original:store === b.id,
+          funding:b.name + " · " + b.available.toLocaleString() + (api === "/testdrive" ? " · Test Drive" : " · Working balance"),
+          details:pricing(row) + ". Up to " + wizardTerms(b, row).cap.toLocaleString() + " " + b.name + ".",
+          current:() => meteredOffers.some(o => o.credit === row.credit && o.route === row.route &&
+            o.model === row.model && o.rate_version === row.rate_version && o.enabled)};
+      });
+    // Local indices only. Session choices never carry the API key into report controls.
+    const profiles = [...sessions, ...working].map((w, i) => ({...w, slot:String(i)}));
+    const wizard = node("select", ""), balance = node("select", ""), details = node("p", "");
+    const wizardLabel = node("label", "Wizard and model");
+    const balanceLabel = node("label", "Pay with");
+    wizardLabel.append(wizard);
+    balanceLabel.append(balance);
+    container.replaceChildren(wizardLabel, balanceLabel, details);
+    const group = w => JSON.stringify([w.id, w.model, w.terms.provider]);
+    const groups = [...new Set(profiles.map(group))];
+    const options = groups.map((key, index) => {
+      const w = profiles.find(p => group(p) === key);
+      return new Option(w.name + " · " + w.model + " · " + w.terms.provider, String(index));
+    });
+    wizard.replaceChildren(new Option("Choose a Wizard and model", ""), ...options);
+    const prior = profiles.filter(w => w.original && w.model === saved.model &&
+      (!saved.provider || saved.provider === w.terms.provider));
+    const original = prior.find(w => saved.wizard ? saved.wizard === w.name :
+      saved.title.endsWith(" " + w.instruction)) || (prior.length === 1 ? prior[0] : null);
+    wizard.value = original ? String(groups.indexOf(group(original))) : "";
+    const choices = () => profiles.filter(w => group(w) === groups[wizard.value]);
+    const selection = () => choices().find(w => w.slot === balance.value && w.current());
+    balance.onchange = () => {
+      const w = selection();
+      details.textContent = w ? w.details + " " + w.instruction :
+        !groups.length ? "No funded Wizards available. Check your balance and refresh rates." :
+        "Choose a Wizard and a funded balance.";
+    };
+    wizard.onchange = () => {
+      const eligible = choices().filter(w => w.current());
+      balance.replaceChildren(new Option("Choose a balance", ""),
+        ...eligible.map(w => new Option(w.funding, w.slot)));
+      balance.value = eligible.length === 1 ? eligible[0].slot : "";
+      balance.disabled = !eligible.length;
+      balance.onchange();
+    };
+    wizard.onchange();
+    if (original) {
+      balance.value = original.slot;
+      balance.onchange();
+    }
+    return selection;
+  }
+
   function revisionAction(report, credit, saved) {
     const box = node("div", "");
     box.className = "revision";
@@ -259,9 +315,9 @@ window.assignments = (() => {
     const label = node("label", "What would you like to change?");
     const input = node("textarea", "");
     input.rows = 3;
-    const sessionOptions = credit === "session" ? node("div", "") : null;
+    const options = node("div", "");
     let revisionChoice;
-    const limit = sessionOptions ? 2000 : instructionLimit(saved.model);
+    let limit = 2000;
     input.placeholder = "Describe your changes.";
     const count = node("small", "");
     input.oninput = () => countText(input, count, limit);
@@ -273,16 +329,23 @@ window.assignments = (() => {
     const feedback = node("p", "");
     feedback.role = "status";
     panel.hidden = true;
-    if (sessionOptions) panel.append(sessionOptions);
+    panel.append(options);
     panel.append(label, node("p", "The model will receive this version and the original instructions if still saved. The new version will be saved separately."), send, cancel);
     box.append(start, panel, feedback);
     report.append(box);
     start.onclick = () => {
       if (busy || stopped) return;
-      if (sessionOptions) revisionChoice = window.sessionWork.revisionPicker(sessionOptions, saved);
+      const picker = window.sessionWork?.revisionPicker || revisionPicker;
+      revisionChoice = picker(options, saved, credit);
+      options.onchange = () => {
+        const option = revisionChoice();
+        limit = option?.working ? instructionLimit(option.model) : 2000;
+        input.oninput();
+      };
+      options.onchange();
       start.hidden = true;
       panel.hidden = false;
-      input.focus();
+      options.querySelector?.("select")?.focus();
     };
     cancel.onclick = () => {
       panel.hidden = true;
@@ -293,32 +356,35 @@ window.assignments = (() => {
     };
     send.onclick = async () => {
       if (busy || stopped) return;
-      const b = balances.find(item => item.id === credit);
-      const row = meteredOffers.find(o => o.credit === credit && o.model === saved.model);
+      const option = revisionChoice();
+      if (!option) {
+        feedback.textContent = "Choose a funded Wizard and balance. If rates changed, reopen Continue Taskwell.";
+        return;
+      }
       const title = input.value.trim().replace(/\s+/g, " ");
-      if (!title || [...title].length > limit || /cashu[ab]/i.test(title)) {
+      if (!title || [...title].length > limit || /cashu[ab]|(?:sk|rk)-[a-f0-9]{64}/i.test(title)) {
         feedback.textContent = "Describe your change without including a Credit Key.";
         return;
       }
-      if (credit === "session") {
-        if (await window.sessionWork.start(title, saved.id, feedback, revisionChoice)) {
+      if (!option.working) {
+        if (await window.sessionWork.start(title, saved.id, feedback, revisionChoice, credit)) {
           panel.hidden = true;
           start.hidden = false;
           input.value = "";
         }
         return;
       }
-      if (!b?.reports.some(r => r.id === saved.id) || !row) {
-        feedback.textContent = "Check that this version and its model are available. Refresh rates and retry.";
-        return;
-      }
-      if (b.deposit || !capacity(b, row)) {
+      const row = option.terms, b = balanceFor(row);
+      if (!b || b.deposit || !capacity(b, row)) {
         feedback.textContent = "Finish pending activity or add credits before continuing.";
         return;
       }
-      const data = {op:"meter", credit, version:b.version, route:row.route, parent:saved.id,
+      const data = {op:"meter", credit:b.id, version:b.version, route:row.route, parent:saved.id,
+        parent_store:credit, wizard:option.name, instruction:option.instruction,
         title, rate_version:row.rate_version, ...wizardTerms(b, row)};
-      const terms = modelName(row) + " · " + pricing(row) + "\nClear402 receives your " +
+      const terms = "Send this version and the original instructions (if saved) to " + option.name +
+        " using " + modelName(row) + " via " + providerName(row) + "?\n" + pricing(row) +
+        "\nClear402 receives your " +
         b.largest.toLocaleString("en-US") + "-credit token and returns change.";
       if (!confirm("Continue “" + shortTitle(saved) + "”\n" + title + "\n\n" + terms +
           "\nSpend up to " + data.cap.toLocaleString("en-US") + " " + b.name + " on this revision?")) return;
@@ -652,6 +718,7 @@ window.assignments = (() => {
     const guest = api === "/testdrive";
     const canRevise = b => !guest || (b.available > 0 && !b.assignment && !b.pending && !b.returned &&
       Date.now()/1000 < Number(document.body.dataset.drive) - 600);
+    const versions = new Map(reports.map(([b,r]) => [b.id + "/" + r.id, r]));
     const key = JSON.stringify(reports.map(([b,r]) => [b.id,r.id,canRevise(b)]));
     if (key === previousReports) return;
     previousReports = key;
@@ -662,7 +729,9 @@ window.assignments = (() => {
     if (!reports.length) list.append(node("p","Completed Taskwells will appear here."));
     for (const [b, r] of reports) {
       const id = b.id + "/" + r.id;
-      if (!guest && existing.has(id) && (!r.parent || b.reports.some(item => item.id === r.parent))) {
+      const parentId = (r.parent_store || b.id) + "/" + r.parent;
+      const prior = versions.get(parentId);
+      if (!guest && existing.has(id) && (!r.parent || existing.has(parentId) === !!prior)) {
         list.append(existing.get(id));
         continue;
       }
@@ -675,12 +744,11 @@ window.assignments = (() => {
       title.append(badge, describe(r,b));
       report.append(title, node("p", (r.wizard ? r.wizard + " · " : "") + "Model ID · " + r.model));
       if (r.parent) {
-        const prior = b.reports.find(item => item.id === r.parent);
         if (prior) {
           const earlier = node("button", "View previous version · " + shortTitle(prior));
           earlier.className = "secondary";
           earlier.onclick = () => {
-            const target = Array.from(list.children).find(d => d.dataset.id === b.id + "/" + prior.id);
+            const target = Array.from(list.children).find(d => d.dataset.id === parentId);
             if (!target) return;
             target.open = true;
             target.children[0].focus();
@@ -716,7 +784,7 @@ window.assignments = (() => {
         report.append(details);
       }
       if (r.status === "complete") {
-        if (r.mode && meteredOnly() && canRevise(b)) revisionAction(report, b.id, r);
+        if (meteredOnly() && canRevise(b) && r.answers.some(a => a.step === "Final")) revisionAction(report, b.id, r);
         if (!guest) deleteAction(report, b.id, r.id);
       }
       list.append(report);
@@ -833,6 +901,6 @@ window.assignments = (() => {
   document.getElementById("funding").onchange = () => budget(true);
   document.getElementById("run").onclick = () => submitPaid("assign");
   return {render:show, choices, stop, loadMetered,
-    pricing, sessionWizards,
+    pricing, sessionWizards, revisionPicker,
     matchingWizards: rows => sessionWizards(rows).map(w => w.name)};
 })();

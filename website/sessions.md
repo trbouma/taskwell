@@ -36,8 +36,9 @@ Use **View Inference Session** for details and closure.
 ## Revise with another Wizard
 
 Open the version you want in **Taskwell History** and choose **Continue
-Taskwell**. For work funded through an Inference Session, choose **Wizard
-and model**, then **Pay with**. Taskwell starts with the previous choice
+Taskwell**. Choose **Wizard and model**, then **Pay with**. You can switch
+between a working balance and an Inference Session, even for an older
+fixed-price result or a balance that has since run out. Taskwell starts with the previous choice
 when it can identify an eligible match. You can select a different model,
 provider or funded session for each revision.
 
@@ -45,15 +46,16 @@ For example, draft a poem with Local Wizard using ImagineIF Credits. Then
 choose Gemini Wizard and an Inference Credit balance to revise it. Check
 the provider, rate and maximum charge before you approve. The selected
 provider receives the original instructions if saved, the version you
-opened and your requested changes. Only the selected session pays for
-the new answer. Each version keeps its own model, credit and usage details.
+opened and your requested changes. For a multi-step Taskwell, only its final
+answer is shared along with the instructions. Only the selected balance pays
+for the new answer. Each version keeps its own model, credit and usage details.
 
-If a purchase is interrupted, resume it with the session that started
+If a purchase is interrupted, resume it with the funding source that started
 that revision. Reconnect the same external key if needed. A pending
 purchase cannot switch sessions.
 
 **New Taskwell** uses your separate Taskwell working balance. **Test Drive**
-has its own guest workspace.
+has its own guest workspace. Its Wizard choices use only the credits left in that visit.
 
 Already using a Session API Key in Goose? Choose **Connect an external Inference
 Session** to use that same balance. Spending in either app reduces what the

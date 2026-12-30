@@ -87,7 +87,8 @@ def purchase(key, job):
 class History:
     def __init__(self, vault, user):
         self.vault = vault
-        self.index = vault.tag("session-work-v1", user["iss"], user["sub"])
+        self.owner = (user["iss"], user["sub"])
+        self.index = vault.tag("session-work-v1", *self.owner)
         self.path = vault.path.with_name(self.index.hex() + ".lock")
 
     def lock(self):
@@ -143,7 +144,7 @@ class History:
             job = state["job"]
             result, failure = purchase(key, job)
             if result:
-                report = {k: job[k] for k in ("id", "title", "parent", "root", "source", "wizard") if k in job}
+                report = {k: job[k] for k in ("id", "title", "parent", "root", "parent_store", "root_store", "source", "wizard") if k in job}
                 save_report(state, dict(report, status="complete", mode="session",
                     model=job["payload"]["model"], provider=job["terms"].get("provider", "openrouter"),
                     credit=job["terms"].get("credit", qwen.CREDIT.id),
@@ -196,9 +197,15 @@ class History:
                 messages = [{"role": "user", "content": title}]
                 if "parent" in data:
                     target = data.get("target")
-                    link, messages = qwen.revision(state, data, terms["model"], provider=terms["provider"],
-                                                   session_revision=target is not None)
-                    parent = next(r for r in state["reports"] if r["id"] == data["parent"])
+                    history = state
+                    if target:
+                        with closing(self.vault.connect()) as db:
+                            db.execute("BEGIN")
+                            history = self.vault.revision_history(
+                                db, self.owner, data.get("parent_store", "session"), data["parent"])
+                    link, messages = qwen.revision(history, data, terms["model"], provider=terms["provider"],
+                                                   explicit_target=target is not None)
+                    parent = next(r for r in history["reports"] if r["id"] == data["parent"])
                     if target:
                         # Wizard guidance is user text. The verified offer alone determines
                         # model, provider, credit identity, rates and spending limits.
@@ -256,10 +263,10 @@ def install(app, site, session, vault):
                             "model", "provider", "route", "credit", "wizard", "instruction"
                         }:
                             raise ValueError
-                        for field, limit in (("wizard", 200), ("instruction", 256)):
-                            text = target[field]
-                            if (not isinstance(text, str) or not text.strip() or len(text) > limit
-                                    or not text.isprintable() or SECRET.search(text)):
+                        qwen.validate_wizard(target)
+                        if "parent_store" in data:
+                            fields.add("parent_store")
+                            if not isinstance(data["parent_store"], str):
                                 raise ValueError
             elif op in ("resume", "delete"):
                 fields.add("id")

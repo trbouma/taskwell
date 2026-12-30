@@ -48,14 +48,14 @@ can pay, compare the rates and select one. [See how to switch sessions and compa
 
 ### Continue Taskwell
 
-Open a completed metered result in **Taskwell History** and select **Continue Taskwell**.
+Open any completed result in **Taskwell History** and select **Continue Taskwell**.
 For example, open a recipe and ask “Make this vegetarian and scale it to six servings.”
 Choose **Review changes** to see the current price and maximum charge. Only approving
 the revision starts a new purchase.
 
-For [Inference Session work](sessions.md#revise-with-another-wizard), you can
-change the Wizard, model and funded session for each revision. Working balance
-and Test Drive revisions keep the original model and credit.
+[Choose a Wizard and model](sessions.md#revise-with-another-wizard) and select
+**Pay with** to use a compatible working balance or Inference Session.
+Even an older fixed-price result can become the starting point for a new version.
 
 The chosen model receives the answer you opened, your original instructions if still
 available and your new request. You get a separate result with its own receipt.
@@ -101,7 +101,7 @@ funded wizard and approve the cost. You can also return the credits before
 starting.
 
 After a metered answer, choose **Continue Taskwell** on the version you want
-to refine. Describe your changes and review the maximum charge. Each approved
+to refine. Pick a compatible Wizard, describe your changes and review the maximum charge. Each approved
 revision uses the remaining credits from the same Credit Key. Earlier versions
 stay available during this visit.
 

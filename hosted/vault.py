@@ -103,6 +103,27 @@ class Vault:
         key = self.tag("balance", *owner, credit.id)
         return key, self.read_key(db, key)
 
+    def revision_history(self, db, owner, store, parent_id):
+        # Only resolve saved reports in the authenticated workspace. Never copy
+        # a source balance, payment job or session credential into the destination.
+        def reports(source):
+            if source == "session":
+                state = self.read_key(db, self.tag("session-work-v1", *owner))
+            elif source in CREDITS:
+                state = self.read(db, owner, CREDITS[source])[1]
+            else:
+                raise Conflict
+            return state.get("reports", [])
+
+        rows = reports(store)
+        parent = next((r for r in rows if r["id"] == parent_id), None)
+        if not parent or parent["status"] != "complete":
+            raise Conflict
+        root_store = parent.get("root_store", store)
+        if root_store != store:
+            rows = [parent, *(r for r in reports(root_store) if r["id"] == parent["root"])]
+        return {"reports": rows}
+
     def read_key(self, db, key):
         row = db.execute("SELECT sealed FROM balances WHERE id=?", (key,)).fetchone()
         if row is None:

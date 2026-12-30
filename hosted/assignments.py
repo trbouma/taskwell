@@ -184,14 +184,19 @@ class Journal:
             live["sdk"] = sdk
 
     def start(self, data):
-        with self.edit() as (_, state):
+        with self.edit() as (db, state):
             if state["version"] != data["version"] or state["pending"] or state.get("funding"):
                 raise Conflict
             job = state.get("assignment")
             if data["op"] == "meter":
                 if job:
                     raise Conflict
-                job = state["assignment"] = qwen.reserve(state, data)
+                history = None
+                if "parent_store" in data:
+                    if state.get("deposit"):
+                        raise Conflict
+                    history = self.vault.revision_history(db, self.owner, data["parent_store"], data["parent"])
+                job = state["assignment"] = qwen.reserve(state, data, history)
             elif data["op"] == "assign":
                 if job:
                     raise Conflict

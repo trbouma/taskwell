@@ -130,6 +130,14 @@ def discover(route=ROUTE):
     }
 
 
+def validate_wizard(data):
+    for field, limit in (("wizard", 200), ("instruction", 256)):
+        text = data[field]
+        if (not isinstance(text, str) or not text.strip() or len(text) > limit
+                or not text.isprintable() or re.search(r"cashu[ab]|(?:sk|rk)-[a-f0-9]{64}", text, re.I)):
+            raise ValueError
+
+
 def validate(data):
     title = data["title"]
     # New tasks include the wizard guidance. Revisions carry just the user text.
@@ -155,21 +163,25 @@ def validate(data):
         raise ValueError
 
 
-def revision(state, data, model, *, provider=None, session_revision=False):
-    # Resolve only inside this owner's locked credit balance. Never accept
+def revision(state, data, model, *, provider=None, explicit_target=False):
+    # Resolve only inside this owner's saved history. Never accept
     # client-supplied history, prices from the old purchase or recovery data.
     reports = {r["id"]: r for r in state.get("reports", [])}
     provider = provider or ("ollama" if model == LOCAL_MODEL else "openrouter")
     parent = reports.get(data["parent"])
-    if (state.get("deposit") or not parent or parent["status"] != "complete" or not parent.get("mode")
-            or (session_revision and parent["mode"] != "session")
-            or (not session_revision and (parent["model"] != model or parent["provider"] != provider))
-            or len(parent["answers"]) != 1 or parent["answers"][0]["step"] != "Final"):
+    if state.get("deposit") or not parent or parent["status"] != "complete":
+        raise Conflict
+    if not explicit_target and (not parent.get("mode") or parent["model"] != model
+                                or parent["provider"] != provider or len(parent["answers"]) != 1):
+        raise Conflict
+    # Legacy fixed-price results can also include drafts and a plan.
+    finals = [a["answer"] for a in parent["answers"] if a["step"] == "Final"]
+    if len(finals) != 1:
         raise Conflict
     root = parent.get("root", parent["id"])
     original = reports.get(root, parent)
     question = original["title"]
-    answer = parent["answers"][0]["answer"]
+    answer = finals[0]
     if not answer.strip() or (model in CHAT_LIMITS and len(question) + len(answer) > 6000):
         raise RevisionTooLong
     messages = [
@@ -178,10 +190,15 @@ def revision(state, data, model, *, provider=None, session_revision=False):
         {"role": "user", "content": "Revise the previous result. Return the complete updated result in the same format. "
          "No external actions. Requested change: " + data["title"].strip()},
     ]
-    return {"parent": parent["id"], "root": root}, messages
+    link = {"parent": parent["id"], "root": root}
+    if "parent_store" in data:
+        link.update(parent_store=data["parent_store"], root_store=parent.get("root_store", data["parent_store"]))
+    elif "root_store" in parent:
+        link["root_store"] = parent["root_store"]
+    return link, messages
 
 
-def reserve(state, data):
+def reserve(state, data, history=None):
     validate(data)
     if not state["tokens"]:
         raise Conflict
@@ -195,7 +212,13 @@ def reserve(state, data):
         raise Conflict
     link = {}
     if "parent" in data:
-        link, messages = revision(state, data, model)
+        if history is None:
+            link, messages = revision(state, data, model)
+        else:
+            link, messages = revision(history, data, model, explicit_target=True)
+            link["wizard"] = data["wizard"]
+            messages[-1]["content"] += (
+                " Use this Wizard guidance in place of any earlier Wizard defaults. " + data["instruction"])
     else:
         messages = [{"role": "user", "content": data["title"] + "\nGive one concise answer. No external actions."}]
     if model == LOCAL_MODEL:
@@ -420,7 +443,7 @@ def finish(state, job, status):
         )
     }
     if "parent" in job:
-        report.update(parent=job["parent"], root=job["root"])
+        report.update({k: job[k] for k in ("parent", "root", "parent_store", "root_store", "wizard") if k in job})
     report["status"] = status
     save_report(state, report)
     state.pop("assignment")

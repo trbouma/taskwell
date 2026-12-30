@@ -666,7 +666,10 @@ test("Continue Taskwell confirms fresh terms and sends only the selected version
   const [start,form,status]=panel.children;
   assert.equal(start.text,"Continue Taskwell");
   start.onclick();
-  const input=form.children[0].children[0], review=form.children[2];
+  const picker=form.children[0].children[0].children[0];
+  picker.value="1";
+  picker.onchange();
+  const input=form.children[1].children[0], review=form.children[3];
   input.value="Add dark mode";
   b.pending=700;
   await review.onclick();
@@ -680,7 +683,9 @@ test("Continue Taskwell confirms fresh terms and sends only the selected version
   await review.onclick();
   assert.match(confirmations[1],/400 Inference Credits/);
   assert.deepEqual(actions,[{op:"meter",credit:"a",version:2,route:offer.route,parent:"original",
+    parent_store:"a",wizard:"Game Wizard",instruction:actions[0].instruction,
     title:"Add dark mode",rate_version:"fresh",cap:400,mode:"standard"}]);
+  assert.match(actions[0].instruction,/game/i);
 });
 
 test("Test Drive reset warns about uncollected change and binds confirmation to the reviewed visit", async () => {
@@ -780,8 +785,12 @@ test("guest can revise a completed version until collecting change or running ou
   assert.equal(latest().children.some(n=>n.className==="delete-taskwell"),false);
   const [start,panel]=revision().children;
   start.onclick();
-  panel.children[0].children[0].value="Add colour";
-  await panel.children[2].onclick();
+  const wizard=panel.children[0].children[0].children[0];
+  wizard.value="0";
+  wizard.onchange();
+  panel.children[1].children[0].value="Add colour";
+  await panel.children[3].onclick();
+  assert.equal(calls[0].wizard,"Web App Wizard");
   assert.equal(calls[0].parent,"first");
   assert.equal(calls[0].cap,700);
   assert.equal(get("reports").children.length,2);

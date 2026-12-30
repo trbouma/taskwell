@@ -116,13 +116,14 @@ token with free input, a 350-token recipe costs 350 credits.
 The budget is the maximum charge. Fixed-price wizards are hidden in this
 mode. Saved work, recovery and withdrawals remain available.
 
-In the signed-in **Taskwell History**, open a completed metered result and
-choose **Continue Taskwell**. Describe your change, choose **Review changes**
-and approve one new answer at the current rate. Each version has its own
-receipt. **View previous version** opens the result you worked from.
-Test Drive also supports revisions of the same metered Taskwell until
-you select **Collect change** or enter the last ten minutes of the visit.
-Legacy fixed-price reports remain read-only.
+In **Taskwell History**, open any completed result, including an older
+fixed-price report, and choose **Continue Taskwell**. Select **Wizard and
+model** and **Pay with**, then describe your change. **Review changes**
+shows the destination and current price before you approve one new answer.
+A working balance or funded Inference Session can pay even if the original
+funds are gone. **View previous version** opens the result you worked from.
+In Test Drive you can switch compatible Wizards using the visit's remaining
+credits until you collect change or enter the last ten minutes of the visit.
 
 Hosted Taskwell sets no credit ceiling on the sum of your tokens. Each
 credit identity can hold up to 100 tokens. A single QR request or pasted

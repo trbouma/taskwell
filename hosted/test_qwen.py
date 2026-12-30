@@ -242,6 +242,34 @@ class Qwen(unittest.TestCase):
             self.client = self.f.login()
         self.assertEqual(self.client.get("/balances/qwen").status_code, 404)
 
+    def test_working_balance_can_revise_session_result_and_recover(self):
+        import server
+        vault = self.f.vault
+        parent = dict(id="a"*32, title="Original", model="other", provider="gemini", mode="session",
+                      status="complete", answers=[dict(step="Final", answer="First version")])
+        key = vault.tag("session-work-v1", server.ISSUER, "private-test-user")
+        with vault.connect() as db, db:
+            state = vault.read_key(db, key)
+            state["reports"] = [parent]
+            vault.write(db, key, state)
+        data = dict(parent=parent["id"], parent_store="session", wizard="Game Wizard", instruction="Build a game.")
+        self.assertEqual(self.start(**dict(data, parent_store="missing")).status_code, 409)
+        self.assertEqual(self.start(**dict(data, instruction="cashuBsecret")).status_code, 400)
+        self.assertEqual(self.start(**dict(data, rate_version="0"*64)).status_code, 409)
+        self.assertEqual(self.paid, [])
+        self.fault = "refresh"
+        self.assertEqual(self.start(**data).status_code, 200)
+        self.assertEqual(self.wait("pending")["assignment"]["phase"], "refresh")
+        self.fault = None
+        self.assertEqual(self.retry().status_code, 200)
+        child, = self.wait()["reports"]
+        self.assertEqual((child["parent_store"], child["root_store"], child["wizard"]),
+                         ("session", "session", "Game Wizard"))
+        self.assertEqual(len(self.paid), 1)
+        self.assertEqual(self.paid[0][0]["messages"][1]["content"], "First version")
+        with vault.connect() as db:
+            self.assertEqual(vault.read_key(db, key)["reports"], [parent])
+
     def test_revise_recipe_preserves_versions_and_recovers_refresh(self):
         self.recipe()
         self.assertEqual(self.start(route=q.MISTRAL_ROUTE, title="Make soup for two").status_code, 200)

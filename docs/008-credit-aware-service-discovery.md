@@ -78,17 +78,21 @@ model listing or silently substitute a different balance, provider or model.
 
 ## Continue Taskwell across Inference Sessions
 
-A completed session result belongs to the signed-in user. For a new revision,
-the user can select a verified Wizard, model and funded Inference Session.
-The selection applies to this revision alone. The server rechecks the
-destination credit, provider, model, route and rate against the chosen
-session. Wizard guidance is part of the request and grants no spending rights.
+Any completed result in the signed-in workspace can start a revision,
+including fixed-price work and results funded from a depleted balance.
+The user selects a Wizard, model and compatible working balance or funded
+Inference Session. The server rechecks the destination offer and current
+rate. Wizard guidance is user text and grants no spending rights.
 
 The server looks up the parent and original instructions in the owner's
 encrypted history. It records the new version under the same root with
 its own funding source, usage and estimate. A retry remains bound to the
 saved request, original retry identifier and key used for that purchase.
-Older clients, working balances and Test Drive keep their existing checks.
+The parent and root references identify the history containing each saved
+version. Only the final answer and saved instructions enter the new request.
+A working-balance purchase still uses the existing payment journal. Test
+Drive can change Wizards within the visit's funds and cannot access account
+history. Older requests without an explicit destination retain their checks.
 
 ## General Wizard compatibility
 
