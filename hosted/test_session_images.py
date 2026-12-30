@@ -129,12 +129,20 @@ class ImageWizard(unittest.TestCase):
         self.assertEqual(report["image"]["charged"], 5000)
         self.assertEqual(history.read()["managed"], state["managed"])
 
+    def test_large_session_balance_and_image_receipt(self):
+        self.f.balance["available"] = 145611
+        self.assertEqual(self.f.check().json()["image"], self.offer)
+        self.assertEqual(self.post().status_code, 202)
+        report, = self.read()["reports"]
+        self.assertEqual(report["image"]["charged"], 5000)
+        self.assertEqual(self.f.balance["available"], 140611)
+
     def test_eligibility_and_price(self):
         self.assertEqual(self.f.check().json()["image"], self.offer)
         self.assertEqual(self.post(rate_version="0"*64).status_code, 409)
         self.assertEqual(self.post(title="x"*1501).status_code, 400)
         self.assertEqual(self.post(op="start").status_code, 409)
-        for amount in (4999, 100001):
+        for amount in (4999, 2**31):
             self.f.balance["available"] = amount
             self.assertEqual(self.post().status_code, 409)
         self.f.balance["available"] = 12000

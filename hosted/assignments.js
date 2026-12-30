@@ -6,6 +6,7 @@ window.assignments = (() => {
   const sonar = "openrouter://perplexity/sonar-pro";
   const research = row => row.route === "inference-sonar-pro" && row.model === sonar;
   const modelNames = new Map([
+    ["openrouter://anthropic/claude-sonnet-4.6", "Claude Sonnet 4.6"],
     ["openrouter://google/gemini-2.5-flash-lite", "Gemini 2.5 Flash-Lite"],
     ["openrouter://openai/gpt-4.1-nano", "GPT-4.1 Nano"],
     ["openrouter://qwen/qwen3-coder", "Qwen3 Coder"],
@@ -114,6 +115,11 @@ window.assignments = (() => {
       if (row.model === "qwen3:8b" && ["metered-boumster-qwen3-8b-coding",
           "metered-boumster-qwen3-8b-secondary"].includes(row.route))
         options.push({...wizards.find(w => w.id === "local"), model:row.model});
+      if (row.model === "openrouter://anthropic/claude-sonnet-4.6" &&
+          row.route === "metered-openrouter-claude-sonnet-4-6")
+        options.push({id:"strategy", name:"Strategy Wizard", model:row.model,
+          instruction:"Give a clear assessment, explain the trade-offs and recommend practical next steps.",
+          example:"Review my pilot proposal and identify the most important risks."});
       if (row.model === "gemini://gemini-3.1-flash-lite" && row.route === "metered-gemini-3-1-flash-lite")
         options.push({id:"gemini", name:"Gemini Wizard", model:row.model,
           instruction:"Give a complete, practical answer. For a web page, return one self-contained HTML file."});
@@ -276,6 +282,18 @@ window.assignments = (() => {
     return part;
   }
 
+  // Never compare numeric balances across different credit identities.
+  // The order of asynchronous discovery must not determine who pays.
+  function preferred(options) {
+    return options.find(w => w.original) || options.find(w => w.preferred) ||
+      options.find(w => w.managed) || options.find(w => w.working) || options[0];
+  }
+
+  const wizardGroup = w => JSON.stringify([w.id, w.model, w.terms.provider]);
+  function wizardLabelFor(w) {
+    return w.name + (w.name.includes(w.model) ? "" : " · " + modelName(w));
+  }
+
   // Keep the new-task picker independent. Saved DOM controls contain only local
   // option numbers and display labels, never API keys or managed handles.
   function revisionPicker(container, saved, store, sessions = []) {
@@ -292,15 +310,17 @@ window.assignments = (() => {
     const profiles = [...sessions, ...working].map((w, i) => ({...w, slot:String(i)}));
     const wizard = node("select", ""), balance = node("select", ""), details = node("p", "");
     const wizardLabel = node("label", "Wizard and model");
-    const balanceLabel = node("label", "Pay with");
+    const balanceLabel = node("details", "");
+    const pay = node("label", "Pay with");
+    pay.append(balance);
     wizardLabel.append(wizard);
-    balanceLabel.append(balance);
+    balanceLabel.append(node("summary", "Change credits"), pay);
     container.replaceChildren(wizardLabel, balanceLabel, details);
-    const group = w => JSON.stringify([w.id, w.model, w.terms.provider]);
+    const group = wizardGroup;
     const groups = [...new Set(profiles.map(group))];
     const options = groups.map((key, index) => {
       const w = profiles.find(p => group(p) === key);
-      return new Option(w.name + " · " + w.model + " · " + w.terms.provider, String(index));
+      return new Option(wizardLabelFor(w) + " · " + w.terms.provider, String(index));
     });
     wizard.replaceChildren(new Option("Choose a Wizard and model", ""), ...options);
     const prior = profiles.filter(w => w.original && w.model === saved.model &&
@@ -312,15 +332,16 @@ window.assignments = (() => {
     const selection = () => choices().find(w => w.slot === balance.value && w.current());
     balance.onchange = () => {
       const w = selection();
-      details.textContent = w ? w.details + " " + w.instruction :
+      details.textContent = w ? w.funding + " · " + w.details + " " + w.instruction :
         !groups.length ? "No funded Wizards available. Check your balance and refresh rates." :
-        "Choose a Wizard and a funded balance.";
+        "Choose a funded Wizard and model.";
     };
     wizard.onchange = () => {
       const eligible = choices().filter(w => w.current());
-      balance.replaceChildren(new Option("Choose a balance", ""),
-        ...eligible.map(w => new Option(w.funding, w.slot)));
-      balance.value = eligible.length === 1 ? eligible[0].slot : "";
+      balanceLabel.hidden = eligible.length < 2;
+      balanceLabel.open = false;
+      balance.replaceChildren(...eligible.map(w => new Option(w.funding, w.slot)));
+      balance.value = preferred(eligible)?.slot ?? "";
       balance.disabled = !eligible.length;
       balance.onchange();
     };
@@ -386,7 +407,7 @@ window.assignments = (() => {
       if (busy || stopped) return;
       const option = revisionChoice();
       if (!option) {
-        feedback.textContent = "Choose a funded Wizard and balance. If rates changed, reopen Continue Taskwell.";
+        feedback.textContent = "Choose a funded Wizard. If rates changed, reopen Continue Taskwell.";
         return;
       }
       const title = input.value.trim().replace(/\s+/g, " ");
@@ -979,7 +1000,7 @@ window.assignments = (() => {
     document.getElementById("run").onclick = () => submitPaid("assign");
   }
   return {render:show, choices, stop, loadMetered,
-    pricing, sessionWizards, revisionPicker, workingOptions, countText,
+    pricing, sessionWizards, revisionPicker, workingOptions, countText, preferred, wizardGroup, wizardLabelFor,
     runWorking: option => submitPaid("assign", null, option),
     matchingWizards: rows => sessionWizards(rows).map(w => w.name)};
 })();

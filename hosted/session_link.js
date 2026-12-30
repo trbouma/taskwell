@@ -34,7 +34,7 @@
       (option.working ? "Working balance" : managedKey(option.key) ? "Managed by Taskwell" : "Shared balance");
   }
   function chosen() {
-    return profiles.find(w => w.id === picker.value && w.slot === payment.value);
+    return profiles.find(w => w.group === picker.value && w.slot === payment.value);
   }
   payment.onchange = () => {
     selected = chosen();
@@ -60,15 +60,15 @@
     controls();
   };
   picker.onchange = () => {
-    const choices = profiles.filter(w => w.id === picker.value);
+    const choices = profiles.filter(w => w.group === picker.value);
     const options = choices.map(w => new Option(label(w), w.slot));
     const comparison = el("sessionChoices");
     comparison.hidden = choices.length < 2;
     comparison.replaceChildren(...choices.map(w =>
       node("li", label(w) + " · " + window.assignments.pricing(w.terms))));
-    if (choices.length > 1) options.unshift(new Option("Choose a balance", ""));
+    el("sessionPayLabel").open = false;
     payment.replaceChildren(...options);
-    payment.value = choices.length === 1 ? choices[0].slot : "";
+    payment.value = window.assignments.preferred(choices)?.slot ?? "";
     el("sessionPayLabel").hidden = choices.length < 2;
     payment.onchange();
   };
@@ -78,32 +78,41 @@
     catalogueVersion++;
     profiles = [];
     const names = new Map();
-    let hasImages = false;
+
     for (const [key, result] of sources) {
       if (result.state !== "active" || !result.available || result.reserved) continue;
       const image = result.image;
-      if (image && result.available >= (image.price ?? image.max_charge) && result.available <= image.max_tender) {
-        hasImages = true;
+      if (image && result.available >= (image.price ?? image.max_charge)) {
         profiles.push({id:"image", name:"Image Wizard", model:image.model, instruction:"",
           key, available:result.available, slot:String(profiles.length),
           terms:{...image, image:true, name:result.name}});
       }
       for (const terms of result.profiles || []) {
-        if (result.available > terms.tender) continue;
+        if (result.available > (terms.balance_limit ?? terms.tender)) continue;
         const matches = result.models.filter(r => r.route === terms.route && r.model === terms.model);
         for (const wizard of window.assignments.sessionWizards(matches, true)) {
-          names.set(wizard.id, wizard.name);
           // Use local option numbers. Neither credentials nor handles belong in the DOM.
           profiles.push({...wizard, terms, key, available:result.available, slot:String(profiles.length)});
         }
       }
     }
     for (const option of working) {
-      names.set(option.id, option.name);
       profiles.push({...option, terms:{...option.terms, working:true}, slot:String(profiles.length)});
     }
-    // Preserve the default chat selection when an image offer becomes available.
-    if (hasImages) names.set("image", "Image Wizard");
+    // Use the account's managed order even after inspecting a different balance.
+    // A successful choice is remembered from history, never from a raw API key.
+    const order = new Map((view?.managed || []).map((item,i) => [item.handle,i]));
+    for (const w of profiles) {
+      w.managed = !w.working && managedKey(w.key);
+      w.group = window.assignments.wizardGroup(w);
+      const last = history.reports.find(r => r.source?.startsWith("managed:") && r.model === w.model &&
+        r.provider === w.terms.provider && (r.wizard ? r.wizard === w.name :
+          w.terms.image || r.title?.endsWith(" " + w.instruction)));
+      w.preferred = w.managed && last?.source === w.key;
+    }
+    profiles.sort((a,b) => Number(!!a.terms.image) - Number(!!b.terms.image) ||
+      (order.get(a.key) ?? order.size) - (order.get(b.key) ?? order.size));
+    for (const w of profiles) names.set(w.group, window.assignments.wizardLabelFor(w));
     const prior = picker.value;
     picker.replaceChildren(...Array.from(names, ([id,name]) => new Option(name,id)));
     picker.value = names.has(prior) ? prior : names.keys().next().value || "";
@@ -204,6 +213,8 @@
       } else if (state.failure) {
         progress.textContent = state.failure === "image_invalid_usage"
           ? "Image usage could not be verified. No credits were charged."
+          : state.failure === "call_limit_exceeded"
+          ? "The request exceeds the model’s spending limit. Shorten the task or start a fresh Taskwell."
           : state.failure === "coding_output_limit"
           ? "The last answer reached its output limit. Try a smaller task."
           : "The last inference request stopped (" + state.failure.replaceAll("_"," ") + "). Check your balance.";
@@ -252,7 +263,7 @@
     const eligible = profiles.filter(w => !w.working && !!w.terms.image === !!saved.image);
     const options = eligible.map(w => ({
       id:w.id, name:w.name, instruction:w.instruction, model:w.model, terms:w.terms,
-      funding:label(w), details:describe(w.terms),
+      funding:label(w), details:describe(w.terms), managed:w.managed, preferred:w.preferred,
       original:store === "session" &&
         (saved.image || (saved.credit ? saved.credit === w.terms.credit : w.terms.name === (saved.name || "Inference Credits"))) &&
         (!saved.source || saved.source === (managedKey(w.key) ? w.key : "external")),
@@ -262,7 +273,7 @@
     return () => {
       const choice = selectedRevision();
       if (!choice || choice.working) return choice;
-      return eligible.find(w => w.terms === choice.terms);
+      return eligible.find(w => w.id === choice.id && w.terms === choice.terms);
     };
   }
 
@@ -277,7 +288,7 @@
     }
     const option = parent ? revisionChoice?.() : chosen();
     if (!option) {
-      feedback.textContent = "Select a funded Wizard and balance. If offers changed, reopen Continue Taskwell.";
+      feedback.textContent = "Select a funded Wizard. If offers changed, reopen Continue Taskwell.";
       return false;
     }
     if (option.working) {
@@ -417,7 +428,6 @@
     pending = undefined;
     field.disabled = false;
     populate();
-
   }
 
   function connect() {

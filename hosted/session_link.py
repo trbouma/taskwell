@@ -9,7 +9,7 @@ import qwen
 import metered
 import service_directory
 import session_images
-from credits import CREDITS, Credit, identity, token_limit
+from credits import CREDITS, Credit, identity, token_limit, session_capacity, INFERENCE_LIMIT
 from fastapi import HTTPException, Request
 from starlette.concurrency import run_in_threadpool
 
@@ -37,7 +37,10 @@ async def read(client, path):
 PINNED = {identity(c): c for c in CREDITS.values()}
 LOCAL = "qwen3:8b"
 GEMINI = "gemini://gemini-3.1-flash-lite"
+CLAUDE = "openrouter://anthropic/claude-sonnet-4.6"
+CLAUDE_ROUTE = "metered-openrouter-claude-sonnet-4-6"
 PROFILES = {
+    CLAUDE_ROUTE: (CLAUDE, "openrouter", 16384),
     "metered-boumster-qwen3-8b-coding": (LOCAL, "ollama", 4096),
     "metered-boumster-qwen3-8b-secondary": (LOCAL, "ollama", 4096),
     "metered-gemini-3-1-flash-lite": (GEMINI, "gemini", 8192),
@@ -125,16 +128,22 @@ def profile(offer, credit):
         elif route in PROFILES:
             model, provider, limit = PROFILES[route]
             row = metered.describe("Coding", offer, {identity(credit): credit.name}, session=True)
+            limit_per_call = qwen.CALL_LIMIT
+            if route == CLAUDE_ROUTE:
+                if (credit != qwen.CREDIT or offer["pricing"] != "metered-v2"
+                        or not 1 <= metered.positive(offer["max_charge_limit"]) <= offer["max_tender"]):
+                    return None
+                limit_per_call = INFERENCE_LIMIT
             if (row["model"] != model or row["provider"] != provider
                     or not 1 <= row["output_limit"] <= limit
-                    or row["max_charge_limit"] > qwen.CALL_LIMIT
+                    or row["max_charge_limit"] > limit_per_call
                     or metered.positive(offer["prompt_overhead"]) != 256):
                 return None
             version, cap = row["rate_version"], row["max_charge_limit"]
         else:
             # New session offers may use our plain-text completion path. Never
             # downgrade a known model with a mismatched route to generic terms.
-            if (offer["model"] in (qwen.MODEL, LOCAL, GEMINI)
+            if (offer["model"] in (qwen.MODEL, LOCAL, GEMINI, CLAUDE)
                     or offer["pricing"] != "metered-v2"
                     or not re.fullmatch(r"[a-zA-Z0-9_.-]{1,64}", offer["provider"])):
                 return None
@@ -145,6 +154,7 @@ def profile(offer, credit):
                 return None
             version, cap = row["rate_version"], row["max_charge_limit"]
         return dict(rate_version=version, ceiling=cap, tender=offer["max_tender"],
+                    balance_limit=session_capacity(credit, offer["max_tender"]),
                     model=offer["model"], provider=offer["provider"], route=route,
                     credit=credit.id, name=credit.name, output=offer["output_limit"],
                     **qwen.rate_fields(offer))
@@ -180,7 +190,7 @@ async def inspect(key, expected=None, *, balance_only=False, images=True):
         # Older open tabs understand only the original Qwen3 Coder terms.
         terms = next((p for p in profiles if p["route"] == qwen.ROUTE), None)
         image = None
-        if images and credit == qwen.CREDIT and session_images.PRICE <= available <= 100000 and not reserved:
+        if images and credit == qwen.CREDIT and session_images.PRICE <= available and not reserved:
             image = await session_images.discover(client, read, available)
         return dict(state=balance["state"], available=available, reserved=reserved, image=image,
                     mint=credit.mint, unit=credit.unit, name=credit.name,

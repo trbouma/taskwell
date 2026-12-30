@@ -224,6 +224,18 @@ class Managed(unittest.TestCase):
                 self.assertNotIn(auth[7:].encode(),self.f.vault.path.read_bytes())
         self.assertNotIn(token,public)
 
+    def test_large_session_refund_is_recoverable_but_not_one_deposit(self):
+        self.fund(fixture.token("first", amount=65536))
+        self.fund(fixture.token("second", amount=65536), "topup")
+        handle = self.state()["managed"][0]["handle"]
+        self.lose = "close"
+        self.assertEqual(self.post("close", amount=131072, handle=handle).status_code, 503)
+        self.assertEqual(self.post("resume", handle=handle).json()["refund"], 131072)
+        result = self.post("collect", handle=handle).json()
+        self.assertEqual(result, self.post("collect", handle=handle).json())
+        self.assertEqual(result["amount"], 131072)
+        self.assertEqual(self.post("review", token=result["token"]).status_code, 400)
+
     def test_recovery_and_collection(self):
         self.lose = "create"
         self.fund(fixture.token("initial"),status=503)

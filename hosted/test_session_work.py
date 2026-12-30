@@ -257,6 +257,36 @@ class SessionWork(unittest.TestCase):
         self.assertEqual(self.client.get("/balances/data").json(), self.before)
         self.f.exchange.assert_not_called()
 
+    def test_claude_session_uses_verified_ceiling_and_large_balance(self):
+        row = self.f.models["data"][0]
+        row["id"] = session_link.CLAUDE
+        offer = row["clear402"][0]
+        offer.update(model=row["id"], route_id=session_link.CLAUDE_ROUTE,
+                     input_per_million=300000, cached_input_per_million=30000,
+                     output_per_million=1500000, max_charge_limit=30000)
+        offer["coding"]["timeout_seconds"] = 600
+        del offer["rate_version"]
+        offer["rate_version"] = qwen.digest(offer)
+        self.f.balance["available"] = 145611
+        profile, = self.f.check().json()["profiles"]
+        self.assertEqual(profile["ceiling"], 30000)
+        for change in (dict(provider="other"), dict(route_id="generic", max_charge_limit=5000),
+                       dict(max_charge_limit=100001), dict(max_charge_limit=True)):
+            invalid = dict(offer, **change)
+            del invalid["rate_version"]
+            invalid["rate_version"] = qwen.digest(invalid)
+            self.assertIsNone(session_link.profile(invalid, qwen.CREDIT))
+        self.assertEqual(profile["tender"], 100000)
+        self.f.balance.update(available=0, reserved=145611)
+        self.assertEqual(self.post(rate_version=offer["rate_version"]).status_code, 409)
+        self.assertFalse(self.calls)
+        self.f.balance.update(available=145611, reserved=0)
+        self.assertEqual(self.post(rate_version=offer["rate_version"]).status_code, 202)
+        report, = self.read()["reports"]
+        self.assertEqual(report["model"], session_link.CLAUDE)
+        self.assertEqual(self.calls[0][1]["max_tokens"], 16384)
+        self.assertEqual(len(self.calls), 1)
+
     def test_large_tender_and_changed_rate(self):
         offer = self.local_offer(tender=100000)
         self.f.balance["available"] = 90000

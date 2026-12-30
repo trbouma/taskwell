@@ -11,6 +11,7 @@ import httpx
 from fastapi import HTTPException
 
 import qwen
+from credits import session_capacity
 
 MODEL = "openrouter://openai/gpt-image-2"
 POST = "/v1/images/generations"
@@ -53,7 +54,7 @@ async def discover(client, read, available):
             return None
         entry, = data["data"]
         terms = verify(entry)
-        if PRICE <= available <= terms["max_tender"]:
+        if PRICE <= available <= session_capacity(qwen.CREDIT, terms["max_tender"]):
             return terms
     except (TimeoutError, httpx.HTTPError, HTTPException, ValueError, KeyError, TypeError, RecursionError):
         # Optional catalogue failures must not invalidate the chat catalogue.
@@ -110,7 +111,7 @@ def purchase(client, headers, job):
     if (set(receipt) != fields
             or canonical(receipt["terms"]) != canonical(offer)
             or not all(type(receipt[k]) is int for k in ("created", "expires_at", "charged", "remaining"))
-            or receipt["charged"] != charge or not 0 <= receipt["remaining"] <= offer["max_tender"] - charge
+            or receipt["charged"] != charge or not 0 <= receipt["remaining"] <= session_capacity(qwen.CREDIT, offer["max_tender"]) - charge
             or not 0 < receipt["created"] <= time.time() + 300
             or (status == 410 and receipt["expires_at"] > time.time() + 300)
             or receipt["expires_at"] != receipt["created"] + offer["download_seconds"]

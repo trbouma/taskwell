@@ -25,7 +25,7 @@ the other balance in its original credit.
    paste a Credit Key and choose **Review Credit Key**. Check the destination
    and amount, then choose **Create and fund balance** or **Confirm top-up**.
 2. **My Wizards** shows the work those credits can fund. Pick a Wizard.
-   If several balances qualify, compare the rates and choose **Pay with**.
+   Taskwell matches the balance for you. Use **Change credits** to switch.
    Describe what you want and select **Do a Taskwell**. Review the charge
    before you confirm.
 3. **My Taskwells** keeps your results, versions and pending work together.
@@ -39,7 +39,7 @@ to connect a compatible shared balance. Refreshing Wizards is free.
 ## Revise with another Wizard
 
 Open the version you want in **My Taskwells** and choose **Continue
-Taskwell**. Choose **Wizard and model**, then **Pay with**. You can switch
+Taskwell**. Choose **Wizard and model** and review the matched credit. You can switch
 between a working balance and an Inference Session, even for an older
 fixed-price result or a balance that has since run out. Taskwell starts with the previous choice
 when it can identify an eligible match. You can select a different model,

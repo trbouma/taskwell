@@ -17,7 +17,7 @@ import session_link
 import session_images
 import managed_sessions as managed
 from change_refresh import GATEWAY
-from credits import inspect_token
+from credits import inspect_token, session_capacity
 from vault import Conflict, save_report
 
 POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="session-work")
@@ -55,8 +55,10 @@ def answer(body, job):
 
 def purchase(key, job):
     headers = {"Authorization": "Bearer " + key, "Idempotency-Key": job["retry"]}
+    # Allow the Claude gateway timeout plus queueing and settlement.
+    timeout = 720 if job["terms"].get("route") == session_link.CLAUDE_ROUTE else 540
     with httpx.Client(base_url=GATEWAY, trust_env=False, follow_redirects=False,
-                      timeout=httpx.Timeout(540, connect=6)) as client:
+                      timeout=httpx.Timeout(timeout, connect=6)) as client:
         if "image" in job["terms"]:
             return session_images.purchase(client, headers, job)
         with client.stream("POST", "/v1/chat/completions", headers=headers, json=job["payload"]) as r:
@@ -77,7 +79,7 @@ def purchase(key, job):
                 return None, code
             # A rejection on replay does not necessarily resolve the first attempt.
             if not job.get("replaying") and (r.status_code, code) in {
-                (402, "insufficient_credits"), (400, "invalid_messages"),
+                (402, "insufficient_credits"), (400, "invalid_messages"), (400, "call_limit_exceeded"),
                 (409, "purchase_pending"), (409, "topup_pending"),
                 (409, "tender_limit_exceeded"), (503, "provider_unavailable"),
                 (401, "invalid_api_key"), (409, "purchase_busy"),
@@ -333,7 +335,8 @@ def install(app, site, session, vault):
                 if not offer or offer["rate_version"] != data["rate_version"]:
                     raise HTTPException(409, "Check image availability, price and balance")
                 matches = [dict(image=offer, model=offer["model"], provider=offer["provider"],
-                                credit=qwen.CREDIT.id, ceiling=offer.get("max_charge", offer.get("price")), tender=offer["max_tender"])]
+                                credit=qwen.CREDIT.id, ceiling=offer.get("max_charge", offer.get("price")),
+                                balance_limit=session_capacity(qwen.CREDIT, offer["max_tender"]), tender=offer["max_tender"])]
             else:
                 matches = [p for p in snapshot["profiles"] if p["rate_version"] == data["rate_version"]]
             if "target" in data:
@@ -341,7 +344,7 @@ def install(app, site, session, vault):
                            for k in ("model", "provider", "route", "credit"))]
             terms = matches[0] if len(matches) == 1 else None
             if (not terms
-                    or not 0 < snapshot["available"] <= terms["tender"] or snapshot["reserved"]):
+                    or not 0 < snapshot["available"] <= terms["balance_limit"] or snapshot["reserved"]):
                 raise HTTPException(409, "Check session availability and rates")
         if await run_in_threadpool(session, request) != user:
             raise HTTPException(401)

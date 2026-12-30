@@ -186,8 +186,8 @@ for confirmation before creating or topping up an Inference Session.
 
 [008 — Credit-Aware Service Discovery](docs/008-credit-aware-service-discovery.md)
 explains how Taskwell finds Wizards across funded Inference Sessions.
-Choose a Wizard and Taskwell matches the only eligible balance or asks
-which balance to spend from. Review the rates before approving.
+Choose a Wizard and model. Taskwell selects a compatible balance automatically.
+Review the credit and rate, or use **Change credits** before approving.
 [Compare the same answer across two credits](website/milestone-008.md)
 and see why one model can have two prices.
 

@@ -36,7 +36,7 @@ You never have to find or copy the matching Session API Key.
 
 Your **User Session** is your sign-in. Each **Inference Session** gives you
 a separate prepaid balance at Clear402. [Choose a Wizard](milestone-008.md)
-and check which balance will pay. If several qualify, choose under **Pay with**.
+and check which balance will pay. Use **Change credits** to override a match.
 You can switch models within that balance or switch balances without
 signing out.
 

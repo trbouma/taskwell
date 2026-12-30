@@ -124,7 +124,7 @@ async def finish(history, state, credit, item):
             raise ValueError
         if amount:
             token = standard(result["token"])
-            if inspect_token(token, credit)[0] != amount:
+            if inspect_token(token, credit, session_refund=True)[0] != amount:
                 raise ValueError
             item.clear()
             item.update(handle=pending["handle"], refund=amount, token=token)

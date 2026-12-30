@@ -26,11 +26,33 @@ no Wizard. Existing working balances keep their own acceptance rules.
 
 Taskwell checks managed Inference Sessions when My Taskwells opens and
 refreshes offers after funding and purchases. The Wizard picker groups offers
-across balances. A sole match is selected automatically. Multiple matches
-require an explicit choice, including when the same credit is available
-through both a managed and an external key. Every purchase needs approval.
+by Wizard, model and provider. Taskwell selects a compatible balance for you.
+For a revision, the original source takes priority when eligible. Otherwise
+Taskwell uses the most recent successful managed choice for that Wizard and
+model if still eligible, then the first eligible managed balance in account
+order, a working balance, or a connected shared balance. It never sorts
+different credits by their face amounts.
 
-The following snapshot comes from the [Clear402 session offers](https://compute.safebox.dev/sessions)
+Use **Change credits** to override the selection before approval. Every
+purchase needs approval. If the approved key becomes unavailable, Taskwell
+does not try a second key. A retry stays with the original purchase.
+
+### Balance and spending limits
+
+A Clear Brazil Inference Credit session can hold more than the 100,000
+credits accepted in one top-up. Taskwell checks the combined balance against
+the gateway’s technical limit (2,147,483,647) for eligible sessions, including
+image purchases and collection of remaining funds. Individual deposits and
+direct payments retain their separate limits.
+
+The Strategy Wizard checks the Claude Sonnet 4.6 offer from OpenRouter
+and uses its verified per-call limit (30,000 Inference Credits at review).
+A balance of 145,611 credits therefore permits up to 30,000 for that answer.
+Other models retain their own limits.
+
+## Example of output-only rates
+
+The following historical snapshot comes from the [Clear402 session offers](https://compute.safebox.dev/sessions)
 and a read-only check of Taskwell’s compatibility rules. All four offers
 priced both uncached and cached input at zero. Rates and availability can change.
 

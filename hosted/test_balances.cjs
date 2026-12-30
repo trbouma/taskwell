@@ -853,15 +853,15 @@ test("session-only Web App runs once after approval, refreshes shared balance an
   const model="openrouter://qwen/qwen3-coder", key="sk-"+"a".repeat(64);
   let approved=false, work={reports:[],version:0};
   const context=vm.createContext({window:{addEventListener(){}},clearTimeout,AbortController,
-    Option:function(name,value){this.value=value}, balances:[], el,node,csrf:"csrf",busy:false,
+    Option:function(label,value){this.label=label;this.value=value}, balances:[], el,node,csrf:"csrf",busy:false,
     document:{body:{dataset:{}},getElementById:el,createElement:node},
     confirm:text=>approved && text.includes("Spend from this balance?") && !text.includes(key),
     async fetch(url,options){
       if(url==="/balances/session")return {ok:true,json:()=>({
-        available:work.version ? 22 : 30,reserved:0,state:"active",
+        available:work.version ? 22 : 145611,reserved:0,state:"active",
         models:[{model,route:"metered-openrouter-qwen3-coder"}],
         profiles:[{model,route:"metered-openrouter-qwen3-coder",name:"Inference Credits",rate_version:"rate",pricing:"metered-v2",input_per_million:0,output_per_million:1000000,
-               ceiling:10000,tender:100000}]})};
+               ceiling:10000,tender:100000,balance_limit:2147483647}]})};
       assert.equal(url,"/balances/session/work");
       if(!options.body)return {ok:true,json:()=>work};
       const data=JSON.parse(options.body);
@@ -876,7 +876,7 @@ test("session-only Web App runs once after approval, refreshes shared balance an
   el("sessionKey").value=key;
   await el("sessionConnect").onclick();
   assert.equal(el("sessionRun").disabled,false);
-  el("sessionWizard").value="web";
+  el("sessionWizard").value=el("sessionWizard").children.find(o=>o.label.includes("Web App Wizard")).value;
   el("sessionTask").value="Clock";
   await el("sessionRun").onclick();
   assert.equal(calls.length,0);
@@ -909,7 +909,7 @@ test("ImagineIF session offers only Local Wizard and shows its own rate", async 
   el("sessionKey").value = "sk-"+"c".repeat(64);
   await el("sessionConnect").onclick();
   assert.equal(el("sessionCredit").textContent,name + " · External key");
-  assert.deepEqual(el("sessionWizard").children.map(w=>w.label),["Local Wizard"]);
+  assert.deepEqual(el("sessionWizard").children.map(w=>w.label),["Local Wizard · Qwen3 8B · Boumster"]);
   assert.match(el("sessionTerms").textContent,/1 credit per 200 output tokens/);
   assert.match(el("sessionTerms").textContent,/21 ImagineIF Credits/);
 });
@@ -973,7 +973,7 @@ for (const hold of [false, true]) test(hold ?
     assert.ok(el("managedList").children.some(n=>n.text==="Close balance and collect change"));
     return;
   }
-  assert.equal(el("sessionWizard").value,"local");
+  assert.equal(JSON.parse(el("sessionWizard").value)[0],"local");
   el("sessionTask").value="Write a poem";
   await el("sessionRun").onclick();
   assert.equal(calls[3].op,"start");
@@ -981,7 +981,7 @@ for (const hold of [false, true]) test(hold ?
   assert.doesNotMatch(JSON.stringify(calls.slice(2)),/cashuBsynthetic/);
 });
 
-test("Wizard-first discovery separates balances, asks on ties and sends only the approved handle and rate",async()=>{
+test("Wizard-first discovery selects the last successful managed balance on ties and sends only the approved handle and rate",async()=>{
   const elements={}, calls=[], approvals=[];
   const node=(tag,text)=>({tag,text,value:"",dataset:{},children:[],focus(){},scrollIntoView(){},
     setAttribute(){},prepend(){},append(...items){this.children.push(...items)},replaceChildren(...items){this.children=items}});
@@ -989,7 +989,8 @@ test("Wizard-first discovery separates balances, asks on ties and sends only the
   const first="managed:"+"a".repeat(32), second="managed:"+"b".repeat(32);
   const managed=[{handle:first,name:"Inference Credits"},{handle:second,name:"ImagineIF Credits"},
     {handle:"pending",name:"A",action:"topup"},{handle:"closed",name:"B",refund:20}];
-  const work={version:7,reports:[],managed};
+  const work={version:7,managed,reports:[{id:"old",model:"qwen3:8b",provider:"ollama",
+    wizard:"Local Wizard",source:second,credit:"credit-b",title:"Previous poem",answers:[]}]};
   let offline=false, reserved=0;
   const context=vm.createContext({window:{addEventListener(){}},clearTimeout,AbortController,
     Option:function(label,value){this.label=label;this.value=value},balances:[],el,node,csrf:"csrf",busy:false,
@@ -1004,32 +1005,36 @@ test("Wizard-first discovery separates balances, asks on ties and sends only the
       const name=managed[a?0:1].name;
       const models=[{model:"qwen3:8b",route:"metered-boumster-qwen3-8b-"+(a?"coding":"secondary")}];
       if(a) models.push({model:"gemini://gemini-3.1-flash-lite",route:"metered-gemini-3-1-flash-lite"},
+        {model:"openrouter://anthropic/claude-sonnet-4.6",route:"metered-openrouter-claude-sonnet-4-6"},
         {model:"demo/new",route:"example"});
       return {ok:true,json:()=>({name,available:a?800:reserved?0:30,reserved:a?0:reserved,state:"active",models,
-        profiles:models.map(r=>({...r,name,credit:a?"credit-a":"credit-b",provider:r.model.startsWith("gemini")?"gemini":"ollama",rate_version:r.route,pricing:"metered-v2",input_per_million:0,
+        profiles:models.map(r=>({...r,name,credit:a?"credit-a":"credit-b",provider:r.model.startsWith("gemini")?"gemini":r.model.startsWith("openrouter")?"openrouter":"ollama",rate_version:r.route,pricing:"metered-v2",input_per_million:0,
           output_per_million:a?500000:5000,ceiling:21,tender:1000}))})};
     }});
   for(const file of ["assignments.js","session_link.js"])
     vm.runInContext(require("node:fs").readFileSync(__dirname+"/"+file,"utf8"),context);
   await tick();
   assert.deepEqual(calls.map(d=>[d.op,d.handle]),[["connect",first],["connect",second]]);
+  const {wizardGroup,preferred} = context.window.assignments;
+  const local = {id:"local",model:"qwen3:8b",terms:{provider:"ollama"},managed:true};
+  assert.notEqual(wizardGroup(local),wizardGroup({...local,model:"qwen2.5-coder:7b"}));
+  const shared = {managed:false}, working = {working:true};
+  assert.equal(preferred([shared,working,local]),local);
+  assert.equal(preferred([shared,working]),working);
   const wizard=el("sessionWizard"), pay=el("sessionPay");
-  assert.deepEqual(wizard.children.map(o=>o.label),["Local Wizard","Gemini Wizard","General Wizard · demo/new"]);
-  assert.equal(el("sessionRun").disabled,true);
-  assert.equal(pay.value,"");
-  assert.match(pay.children[1].label,/Inference Credits.*800/);
-  assert.match(pay.children[2].label,/ImagineIF Credits.*30/);
+  assert.deepEqual(wizard.children.map(o=>o.label),["Local Wizard · Qwen3 8B · Boumster",
+    "Gemini Wizard · Gemini 3.1 Flash-Lite","Strategy Wizard · Claude Sonnet 4.6","General Wizard · demo/new"]);
+  assert.equal(el("sessionRun").disabled,false);
+  assert.equal(pay.value,pay.children[1].value);
+  assert.match(pay.children[0].label,/Inference Credits.*800/);
+  assert.match(pay.children[1].label,/ImagineIF Credits.*30/);
   assert.doesNotMatch(JSON.stringify(pay.children),/managed:/);
   el("sessionTask").value="Write a poem";
-  await el("sessionRun").onclick();
-  assert.equal(approvals.length,0);
-  pay.value=pay.children[2].value;
-  pay.onchange();
   await el("sessionRun").onclick();
   assert.match(approvals[0],/ImagineIF Credits.*30 available/);
   assert.equal(calls[2].key,second);
   assert.equal(calls[2].rate_version,"metered-boumster-qwen3-8b-secondary");
-  wizard.value="gemini";
+  wizard.value=wizard.children.find(o=>o.label.includes("Gemini Wizard")).value;
   wizard.onchange();
   assert.equal(el("sessionPayLabel").hidden,true);
   el("sessionTask").value="Another poem";
@@ -1040,9 +1045,13 @@ test("Wizard-first discovery separates balances, asks on ties and sends only the
   assert.equal(starts[1].rate_version,"metered-gemini-3-1-flash-lite");
   const revision = node("div"), feedback = node("p");
   const previous = {title:"A poem",model:"qwen3:8b",credit:"credit-b",source:second};
+  const original = context.window.sessionWork.revisionPicker(node("div"),
+    {...previous,credit:"credit-a",source:first});
+  assert.equal(original().key,first);
   const choice = context.window.sessionWork.revisionPicker(revision,previous);
   const [modelLabel, balanceLabel, terms] = revision.children;
-  const model = modelLabel.children[0], destination = balanceLabel.children[0];
+  const model = modelLabel.children[0];
+  assert.equal(balanceLabel.open,false);
   assert.equal(choice().key,second);
   assert.match(terms.textContent,/ImagineIF Credits/);
   assert.doesNotMatch(JSON.stringify(revision),/managed:/);
@@ -1110,7 +1119,7 @@ test("Image Wizard confirms one " + (metered ? "metered" : "fixed") + " purchase
   await tick();
   el("sessionKey").value=key;
   await el("sessionConnect").onclick();
-  assert.equal(el("sessionWizard").value,"image");
+  assert.equal(JSON.parse(el("sessionWizard").value)[0],"image");
   if(metered) assert.match(el("sessionTerms").textContent,/25 Inference Credits per output token/);
   assert.match(el("sessionTerms").textContent,/24 hours/);
   el("sessionTask").value="A summer picnic";
@@ -1158,10 +1167,11 @@ test("My Wizards separates working and managed payments for the same Wizard and 
   await context.window.assignments.loadMetered();
   assert.equal(el("manageCredits").open,true);
   assert.ok(el("managedList").children.some(c=>c.text==="Resume top-up"));
-  assert.deepEqual(el("sessionWizard").children.map(o=>o.label),["Web App Wizard","Game Wizard"]);
+  assert.deepEqual(el("sessionWizard").children.map(o=>o.label),["Web App Wizard · Qwen3 Coder","Game Wizard · Qwen3 Coder"]);
   const pay=el("sessionPay");
-  assert.equal(pay.value,"");
-  assert.equal(el("sessionRun").disabled,true);
+  assert.equal(pay.value,pay.children.find(o=>o.label.includes("Managed by Taskwell")).value);
+  assert.equal(el("sessionRun").disabled,false);
+  assert.equal(el("sessionPayLabel").open,false);
   assert.match(el("workingRows").children[0].text,/700 available/);
   pay.value=pay.children.find(o=>o.label.includes("Working balance")).value;
   pay.onchange();

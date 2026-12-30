@@ -41,9 +41,20 @@ work each buys. Taskwell keeps the balances separate.
    your managed, shared and working balances.
 2. Choose **Gemini Wizard**. With the two balances above, only Inference Credits
    qualify. Taskwell shows that choice automatically.
-3. Switch to **Local Wizard**. Compare both rates and choose **Pay with**.
-   Taskwell leaves the choice to you because each credit has its own value.
+3. Switch to **Local Wizard**. Taskwell selects a balance automatically.
+   Open **Change credits** to compare rates or use the other credit.
 4. Describe the work and review the model, credit and charge limit before confirming.
+
+Taskwell remembers your last successful managed choice for that Wizard
+and model while it remains in your history. Otherwise it prefers the first
+eligible managed balance, then a working balance, then a shared balance.
+**Continue Taskwell** prefers the original balance when available.
+A failed payment never switches to another key.
+
+A top-up and an answer have separate limits. For example, two Inference
+Credit deposits can take your balance above 100,000. The Strategy Wizard
+using Claude Sonnet 4.6 can still spend only up to the limit shown for
+one answer. You can review that limit without handling an API key.
 
 **Refresh Wizards and balances** repeats the checks without spending credits.
 A reserved balance cannot pay for another request. If a session is unavailable,

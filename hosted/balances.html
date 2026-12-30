@@ -105,9 +105,12 @@
     <p id="sessionProgress" role="status"></p>
     <button type="button" id="sessionResume" hidden>Resume saved inference request</button>
     <div id="sessionForm" hidden>
-      <label>Choose a Wizard<select id="sessionWizard"></select></label>
-      <label id="sessionPayLabel" hidden>Pay with<select id="sessionPay"></select></label>
-      <ul id="sessionChoices" hidden></ul>
+      <label>Choose a Wizard and model<select id="sessionWizard"></select></label>
+      <details id="sessionPayLabel" hidden>
+        <summary>Change credits</summary>
+        <label>Pay with<select id="sessionPay"></select></label>
+        <ul id="sessionChoices"></ul>
+      </details>
       <p id="wizardCost" aria-live="polite"></p>
       <details id="wizardDetails">
         <summary>Model and pricing details</summary>

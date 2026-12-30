@@ -93,11 +93,20 @@ def detect_token(token):
     return dict(amount=amount, credit=credit.id)
 
 
-def inspect_token(token, credit):
+def session_capacity(credit, tender):
+    # Clear402 can consolidate full-sized Inference Credit deposits into one
+    # larger session token. A direct deposit still has its own envelope limit.
+    if tender == INFERENCE_LIMIT and identity(credit) == (MINT, UNIT, KEYSET):
+        return 2**31 - 1
+    return tender
+
+
+def inspect_token(token, credit, *, session_refund=False):
     mint, unit, keyset, proofs = _decode_token(token)
     if (credit.mint, credit.unit, credit.keyset) != (mint, unit, keyset):
         raise ValueError
-    return _inspect_proofs(proofs, token_limit(credit))
+    limit = token_limit(credit)
+    return _inspect_proofs(proofs, session_capacity(credit, limit) if session_refund else limit)
 
 
 def _inspect_proofs(proofs, limit):
