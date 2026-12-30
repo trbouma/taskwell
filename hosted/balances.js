@@ -240,7 +240,20 @@ async function act(op) {
       const token = raw.replace(/[\s\u200B\u00AD]/gu, "");
       if (token.length > (/^cashub1/i.test(token) ? 9838 : 8192)) throw 400;
       el("deposit-status").textContent = "Checking token…";
-      const review = await request({op:"detect", token});
+      let review;
+      try {
+        review = await request({op:"detect", token});
+      } catch (status) {
+        // A credit outside the working balance list may be session-only.
+        // Never retry a deposit or route an ambiguous payment failure.
+        if (status !== 400 || driveDeadline || !window.sessionWork?.reviewCredit ||
+            !/^(cashuB|cashub1)/i.test(token) || raw !== el("input").value) throw status;
+        el("deposit-status").textContent = "Checking Inference Session funding…";
+        const message = await window.sessionWork.reviewCredit(token);
+        if (message) el("deposit-status").textContent = message;
+        else resetDeposit();
+        return;
+      }
       if (raw !== el("input").value) return;
       b = balances.find(row => row.id === review.credit);
       if (!b) throw 400;

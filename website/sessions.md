@@ -48,8 +48,9 @@ funding and withdrawals through Clear402. Keep its Recovery Key private.
 ## Can I fund a session before a model accepts my credits?
 
 Yes. For example, paste a **ClearCare** Credit Key under **Managed by Taskwell**
-and review the name, amount and session limit before confirming. Taskwell
-checks Clear402’s funding catalogue and offers to create a session or top up
+or **Available Credits**. Available Credits checks for a working balance first.
+For ClearCare it opens the Inference Session review. Check the name,
+amount and session limit before confirming. Taskwell checks Clear402’s funding catalogue and offers to create a session or top up
 your existing ClearCare balance.
 
 If no model accepts ClearCare yet, you’ll see the balance without a Wizard

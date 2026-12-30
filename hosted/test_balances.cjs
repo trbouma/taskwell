@@ -51,14 +51,14 @@ test("compare by credit and model without adding remote offers to paid choices",
   assert.equal(vm.runInContext("snapshot.offers.length",context),1);
 });
 
-async function page(overrides = {}, paste = true, exchange = null) {
+async function page(overrides = {}, paste = true, exchange = null, sessionWork = null) {
   const elements = {}, calls = [], events = {}, workspace = {};
   const element = () => ({value:"", focus(){}, scrollIntoView(){}, append(){}, prepend(){}, replaceChildren(){}});
   const current = {id:"a", name:"Inference Credits", version:3, available:10, count:1};
   const target = {id:"b", name:"Clear Brazil", mint:"https://mint.example", unit:"cmu-test",
                   version:7, available:4, count:1, ...overrides};
   vm.runInNewContext(script, {
-    window:{funding:{}, addEventListener(name, fn){events[name]=fn}}, Option:function(){},
+    window:{sessionWork, funding:{}, addEventListener(name, fn){events[name]=fn}}, Option:function(){},
     document:{
       getElementById:id => elements[id] ??= element(), createElement:element,
       querySelector:() => ({content:"csrf"}), querySelectorAll:s => s.includes(".funds") ? [workspace] : []
@@ -69,6 +69,7 @@ async function page(overrides = {}, paste = true, exchange = null) {
       if (!options.body) return {ok:true, json:() => [current,target]};
       const data = JSON.parse(options.body);
       calls.push(data);
+      if (sessionWork && data.op === "detect") return {ok:false,status:sessionWork.status};
       if (exchange && data.op !== "detect") return {ok:true, json:() => exchange(data, target)};
       return {ok:true, json:() => data.op === "detect" ? {amount:2, credit:"b"} :
         {deposit_status:"complete",balance:{...target, available:target.available + 2, version:9}}};
@@ -81,6 +82,19 @@ async function page(overrides = {}, paste = true, exchange = null) {
   await tick();
   return {elements, calls, events, target, workspace};
 }
+
+test("Available Credits hands unsupported keys to session review only after a definite detection rejection", async () => {
+  for (const status of [400, 503]) {
+    const reviewed = [];
+    const {elements, calls} = await page({}, true, null, {
+      status, async reviewCredit(token){ reviewed.push(token); return ""; }
+    });
+    assert.deepEqual(calls.map(c => c.op), ["detect"]);
+    assert.deepEqual(reviewed, status === 400 ? ["cashuBsample"] : []);
+    assert.equal(elements.input.value, "");
+    assert.equal(elements["deposit-review"].hidden, true);
+  }
+});
 
 test("inline review shows the detected destination before a single confirmed deposit", async () => {
   const {elements, calls} = await page({available:999});
@@ -925,8 +939,15 @@ for (const hold of [false, true]) test(hold ?
   for(const file of ["assignments.js","session_link.js"])
     vm.runInContext(require("node:fs").readFileSync(__dirname+"/"+file,"utf8"),context);
   await tick();
-  el("managedToken").value="cashuBsynthetic";
-  await el("managedReview").onclick();
+  if(hold){
+    assert.equal(await context.window.sessionWork.reviewCredit("cashuBsynthetic"),"");
+    assert.match(await context.window.sessionWork.reviewCredit("cashuBother"),/Finish/);
+  }else{
+    el("managedToken").value=" cashuB\nsynthe\u200Btic ";
+    await el("managedReview").onclick();
+  }
+  assert.equal(calls[0].token,"cashuBsynthetic");
+  assert.equal(el("managedToken").value,"");
   assert.equal(calls.length,1);
   assert.ok(el("managedSummary").textContent.includes("Create an Inference Session with 50 "+name));
   if(hold)assert.match(el("managedSummary").textContent,/even if no model accepts/);

@@ -280,6 +280,8 @@ class Managed(unittest.TestCase):
         self.assertEqual(self.client.post("/testdrive/session/managed").status_code,404)
         page = self.client.get("/balances").text
         guest = self.client.get("/testdrive").text
+        self.assertIn('<textarea id="managedToken"', page)
+        self.assertIn('<input id="sessionKey" type="password"', page)
         for label in ("User Session", 'href="#clearSession">Inference Sessions',
                       "Connect an external Inference Session", "managedToken"):
             self.assertIn(label, page)

@@ -112,7 +112,7 @@
           <button type="button" id="resume-deposit">Resume deposit</button>
         </div>
         <div id="deposit-entry">
-          <p>Paste a fresh Bech32m (cashub1) or cashuB token. Taskwell will find the matching balance. If the review doesn’t open, tap Review token.</p>
+          <p>Paste a fresh Bech32m (cashub1) or cashuB token. Review the destination before confirming. If the review doesn’t open, tap Review token.</p>
           <label>Credit Key
             <textarea id="input" rows="3" maxlength="16384" autocorrect="off" autocomplete="off" spellcheck="false" autocapitalize="off"></textarea>
           </label>
@@ -181,10 +181,10 @@
       Taskwell stores the Session API Key and Recovery Key encrypted for your account.</p>
     <div id="managedList"></div>
     <fieldset id="managedPanel">
-      <label>Credit Key<input type="password" id="managedToken" placeholder="cashub1… or cashuB…"
-        autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+      <label>Credit Key<textarea id="managedToken" rows="3" maxlength="16384" placeholder="cashub1… or cashuB…"
+        autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false"></textarea></label>
       <button id="managedReview" type="button">Review Credit Key</button>
-      <div id="managedConfirm" hidden>
+      <div id="managedConfirm" tabindex="-1" hidden>
         <p id="managedSummary"></p>
         <button id="managedApprove" type="button">Confirm</button>
         <button id="managedCancel" type="button" class="secondary">Cancel</button>

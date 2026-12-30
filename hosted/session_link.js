@@ -192,7 +192,7 @@
     return send({op:"start", key, rate_version:terms.rate_version, title, parent}, feedback);
   }
 
-  window.sessionWork = {history, start, remove:(id, feedback) => send({op:"delete", id}, feedback)};
+  window.sessionWork = {history, start, reviewCredit, remove:(id, feedback) => send({op:"delete", id}, feedback)};
   el("sessionResume").onclick = () => {
     if (resumeKey() && view?.job && confirm("Resume the original inference request? This can complete the purchase for up to " +
         view.job.ceiling.toLocaleString() + " " + view.job.name + "."))
@@ -398,6 +398,7 @@
           ". Confirming exchanges the entire Credit Key. Keep the original until funding is confirmed.";
         el("managedApprove").textContent = create ? "Create and fund Inference Session" : "Confirm top-up";
         el("managedConfirm").hidden = false;
+        el("managedToken").value = "";
         el("managedToken").disabled = el("managedReview").hidden = true;
         managedStatus.textContent = "";
       } else if (op === "collect") {
@@ -433,7 +434,21 @@
     }
   }
 
-  el("managedReview").onclick = () => manage({op:"review", token:el("managedToken").value.trim()});
+  async function reviewCredit(token) {
+    if (review || el("managedToken").value.trim() || collecting)
+      return "Finish the current Inference Session review or collection first.";
+    if (!view || view.running || view.job || saving || pending)
+      return "Inference Sessions are busy. Check for pending work and try Review token again.";
+    await manage({op:"review", token});
+    if (!review) return managedStatus.textContent || "Could not verify session funding.";
+    const panel = el("managedConfirm");
+    panel.focus({preventScroll:true});
+    panel.scrollIntoView({block:"center"});
+    return "";
+  }
+
+  el("managedReview").onclick = () => manage({op:"review",
+    token:el("managedToken").value.replace(/[\s\u200B\u00AD]/gu, "")});
   el("managedApprove").onclick = () => review && manage(review);
   el("managedCancel").onclick = clearReview;
   el("managedCopy").onclick = async () => {
