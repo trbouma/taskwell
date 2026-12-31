@@ -20,7 +20,7 @@ async function displayShare() {
       return;
     }
     if (!response.ok) throw Error();
-    if (response.headers.get("Content-Type") === "image/png") {
+    if (["image/png", "image/svg+xml"].includes(response.headers.get("Content-Type"))) {
       const image = node("img", "");
       image.alt = "Shared Taskwell image";
       image.src = URL.createObjectURL(await response.blob());

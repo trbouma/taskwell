@@ -108,8 +108,8 @@ def install(app, site, session, vault, metered):
             index = bytes.fromhex(key)
             answer, research, expires = result(db, vault, index, rid)
             if expires:
-                png = session_images.retrieve(db, vault, index, rid)
-                return Response(png, media_type="image/png", headers=ROBOTS)
+                raw, media = session_images.retrieve(db, vault, index, rid)
+                return Response(raw, media_type=media, headers=ROBOTS)
         # Only final output crosses the public boundary, never the report object.
         return {"answer": answer, "parts": reports.document(answer, research), "research": research}
 

@@ -10,6 +10,7 @@ window.assignments = (() => {
     ["openrouter://google/gemini-2.5-flash-lite", "Gemini 2.5 Flash-Lite"],
     ["openrouter://openai/gpt-4.1-nano", "GPT-4.1 Nano"],
     ["openrouter://qwen/qwen3-coder", "Qwen3 Coder"],
+    ["cheaperinference://recraft-v4", "Recraft V4"],
     ["openrouter://openai/gpt-image-2", "GPT Image 2"],
     [sonar, "Perplexity Sonar Pro"],
     ["qwen3:8b", "Qwen3 8B · Boumster"],
@@ -22,7 +23,7 @@ window.assignments = (() => {
     ["numes://deepseek/deepseek-v4.1-flash:free", "DeepSeek V4.1 Flash"]
   ]);
   const modelName = r => modelNames.get(r.model) || r.model;
-  const providerName = r => ({ollama:"Ollama", openrouter:"OpenRouter", numes:"Numes", "numes-btc":"Numes (BTC)"})[r.provider] || r.provider;
+  const providerName = r => ({cheaperinference:"Cheaper Inference", ollama:"Ollama", openrouter:"OpenRouter", numes:"Numes", "numes-btc":"Numes (BTC)"})[r.provider] || r.provider;
   const balanceFor = row => balances.find(b => b.id === row.credit);
   const capacity = (b, row) => !b || b.pending || b.assignment || !row.enabled ? 0 :
     research(row) ? Number(row.price === 1 && row.max_tender === 100000 && b.largest > 0 && b.largest <= row.max_tender) :
@@ -32,6 +33,11 @@ window.assignments = (() => {
   function pricing(row) {
     const format = n => n.toLocaleString("en-US", {maximumFractionDigits:6});
     if (row.image) {
+      if (row.output_format === "svg") {
+        const rate = row.output_per_million === 100000 ? "1 Inference Credit per 10 SVG tokens" :
+          format(row.output_per_million) + " Inference Credits per million SVG tokens";
+        return rate + " · Rounded up · Free input · Up to " + format(row.max_charge) + " Inference Credits per design";
+      }
       if (row.price) return format(row.price) + " Inference Credits per image";
       return format(row.output_per_million / row.denominator) +
         " Inference Credits per output token · Free input · Up to " + format(row.max_charge) + " Inference Credits per image";
@@ -133,12 +139,13 @@ window.assignments = (() => {
   function sessionProgress(job) {
     if (!job) return "Checking your saved work…";
     let title = job.title || "";
-    const image = job.model === "openrouter://openai/gpt-image-2";
+    const vector = job.model === "cheaperinference://recraft-v4";
+    const image = vector || job.model === "openrouter://openai/gpt-image-2";
     // New text requests include Wizard guidance. Revisions store their Wizard separately.
     const preset = !image && !job.revision && job.model && job.route &&
       sessionWizards([job], true).find(w => title.endsWith(" " + w.instruction));
     if (preset) title = title.slice(0, -preset.instruction.length - 1);
-    const name = job.wizard || preset?.name || (image ? "Image Wizard" : "");
+    const name = job.wizard || preset?.name || (vector ? "Graphic Design Wizard" : image ? "Image Wizard" : "");
     const model = modelName(job);
     const label = [name, model && !name.includes(model) && model].filter(Boolean).join(" · ");
     const action = job.revision ? "Revising" : image ? "Creating your image" : "Working on";
@@ -784,13 +791,16 @@ window.assignments = (() => {
 
   function imageResult(report, saved) {
     const receipt = saved.image;
+    const vector = receipt.terms?.output_format === "svg";
     report.append(node("p", saved.title), node("p", number(receipt.charged) +
       " Inference Credits charged · " + number(receipt.remaining) + " remaining at purchase"));
     if (receipt.usage) {
       const usage = receipt.usage, terms = receipt.terms;
-      const capped = usage.completion_tokens * terms.output_per_million > terms.max_charge * terms.denominator;
-      report.append(node("p", number(usage.prompt_tokens) + " input tokens · " +
-        number(usage.completion_tokens) + " output tokens · " + pricing({...terms, image:true}) +
+      const tokens = vector ? usage.svg_tokens : usage.completion_tokens;
+      const capped = tokens * terms.output_per_million > terms.max_charge * terms.denominator;
+      const counts = vector ? number(tokens) + " SVG tokens" :
+        number(usage.prompt_tokens) + " input tokens · " + number(tokens) + " output tokens";
+      report.append(node("p", counts + " · " + pricing({...terms, image:true}) +
         (capped ? " · Charge capped" : "")));
     }
     const note = node("p", "");
@@ -805,9 +815,9 @@ window.assignments = (() => {
     preview.loading = "lazy";
     preview.className = "generated-image";
     preview.src = "/balances/session/images/" + saved.id;
-    const download = node("a", "Download PNG");
+    const download = node("a", vector ? "Download SVG" : "Download PNG");
     download.href = preview.src;
-    download.download = "taskwell-" + saved.id + ".png";
+    download.download = "taskwell-" + saved.id + (vector ? ".svg" : ".png");
     preview.onerror = () => {
       preview.hidden = download.hidden = true;
       note.textContent = "Image unavailable or expired. Refresh history to check. Your receipt is saved.";

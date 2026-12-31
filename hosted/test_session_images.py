@@ -5,6 +5,8 @@ import io
 import json
 import time
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
 import httpx
 from PIL import Image
@@ -205,3 +207,122 @@ class ImageWizard(unittest.TestCase):
         self.assertIsNone(state["job"])
         self.assertEqual(state["failure"], "image_timeout")
         self.assertFalse(state["reports"])
+
+
+class GraphicDesignWizard(unittest.TestCase):
+    post = work.SessionWork.post
+    read = work.SessionWork.read
+
+    def setUp(self):
+        ImageWizard.setUp(self)
+        self.vector = dict(mint=qwen.MINT, unit=qwen.UNIT, keyset_id=qwen.KEYSET,
+            provider="cheaperinference", model="cheaperinference://recraft-v4", n=1,
+            style="vector_illustration", output_format="svg", response_format="b64_json",
+            pricing="metered-svg-v1", max_charge=1000, output_per_million=100000,
+            denominator=1000000, rounding="ceil_total", max_tender=100000, tokenizer="qwen3",
+            tokenizer_sha256=images.TOKENIZER_SHA256, token_basis="delivered_svg_utf8",
+            add_special_tokens=False, max_bytes=524288, download_seconds=86400,
+            max_prompt_chars=1500)
+        self.price()
+        self.data["rate_version"] = self.vector["rate_version"]
+        original = self.f.gateway
+
+        def gateway(request):
+            if str(request.url) == "https://compute.safebox.dev/v1/images/models?format=svg":
+                self.assertEqual(request.headers["Authorization"], "Bearer " + link.KEY)
+                return httpx.Response(200, json=dict(object="list", data=[self.vector]))
+            return original(request)
+        self.f.gateway = gateway
+        self.svg = (b'<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" '
+                    b'viewBox="0 0 1024 1024"><path d="M0 0L9 9L5 0Z"/></svg>')
+
+    def price(self):
+        self.vector.pop("rate_version", None)
+        self.vector["rate_version"] = hashlib.sha256(
+            json.dumps(["session-image-v1", self.vector], sort_keys=True).encode()).hexdigest()
+
+    def mock(self, request):
+        self.assertEqual(str(request.url), "https://compute.safebox.dev/v1/images/generations")
+        self.assertEqual(request.headers["Authorization"], "Bearer " + link.KEY)
+        retry = request.headers["Idempotency-Key"]
+        payload = json.loads(request.content)
+        self.calls.append((retry, payload))
+        if retry not in self.results:
+            now = int(time.time())
+            self.f.balance["available"] -= 573
+            self.results[retry] = dict(id=retry, created=now, expires_at=now+86400,
+                terms=self.vector.copy(), charged=573, remaining=self.f.balance["available"],
+                sha256=hashlib.sha256(self.svg).hexdigest(), usage=dict(svg_tokens=5721))
+        receipt = self.results[retry].copy()
+        if self.mode == "overcharge":
+            receipt["charged"] = 574
+        return httpx.Response(200, json=dict(receipt=receipt,
+            data=[dict(media_type="image/svg+xml", b64_json=base64.b64encode(self.svg).decode())]))
+
+    def test_discovery_and_authorization(self):
+        data = self.f.check().json()
+        self.assertEqual(data["image"], self.offer)
+        self.assertEqual(data["vector"], self.vector)
+        self.f.balance["available"] = 999
+        self.assertIsNone(self.f.check().json()["vector"])
+        self.assertEqual(self.post().status_code, 409)
+        self.f.balance["available"] = 1000
+        self.assertIsNone(self.f.check().json()["image"])
+        self.assertEqual(self.f.check().json()["vector"], self.vector)
+        self.vector["output_per_million"] = 200000
+        self.price()
+        self.assertEqual(self.post().status_code, 409)
+        self.vector["tokenizer_sha256"] = "0"*64
+        self.price()
+        self.assertIsNone(self.f.check().json()["vector"])
+        self.assertFalse(self.calls)
+
+    def test_replay_after_rate_change_and_download(self):
+        self.f.balance["available"] = 1000
+        self.mode = "overcharge"
+        self.assertEqual(self.post().status_code, 202)
+        state = self.read()
+        self.assertEqual(state["job"]["wizard"], "Graphic Design Wizard")
+        self.assertEqual(state["job"]["ceiling"], 1000)
+        self.assertFalse(state["reports"])
+        self.mode = "ok"
+        self.vector["output_per_million"] = 200000
+        self.price()
+        self.assertEqual(self.client.post(work.PATH, headers=self.headers, json=dict(
+            op="resume", version=state["version"], id=state["job"]["id"], key=link.KEY)).status_code, 202)
+        report, = self.read()["reports"]
+        self.assertEqual(self.calls[0], self.calls[1])
+        self.assertEqual(self.calls[0][1], dict(model=images.VECTOR_MODEL, prompt=self.data["title"],
+                                                rate_version=self.data["rate_version"]))
+        self.assertEqual(report["image"]["charged"], 573)
+        self.assertEqual(report["image"]["remaining"], 427)
+        self.assertEqual(report["image"]["usage"], {"svg_tokens":5721})
+        path = "/balances/session/images/" + report["id"]
+        response = self.client.get(path)
+        self.assertEqual(response.content, self.svg)
+        self.assertEqual(response.headers["content-type"], "image/svg+xml")
+        self.assertIn("sandbox", response.headers["content-security-policy"])
+        # The container copies the logo from assets into the server root.
+        with patch("server.ROOT", Path(__file__).resolve().parents[1] / "assets"):
+            logo = self.client.get("/taskwell-logo.svg")
+            self.assertEqual(logo.status_code, 200)
+            self.assertNotIn("content-disposition", logo.headers)
+        self.assertEqual(self.f.login("other").get(path).status_code, 404)
+
+    def test_charge_and_active_content(self):
+        for n, cost in [(1,1), (10,1), (11,2), (5721,573), (16000,1000)]:
+            self.assertEqual(images.expected_charge(self.vector, dict(usage=dict(svg_tokens=n))), cost)
+        for n in [0, True, 1.2, 524289]:
+            with self.assertRaises(ValueError):
+                images.expected_charge(self.vector, dict(usage=dict(svg_tokens=n)))
+        for unsafe in [b'<!DOCTYPE svg>'+self.svg, self.png,
+                       self.svg.replace(b'<path', b'<path onload="alert(1)"'),
+                       self.svg.replace(b'<path', b'<path fill="url(https://example.com)"'),
+                       self.svg.replace(b'</svg>', b'<script>alert(1)</script></svg>')]:
+            with self.assertRaises(ValueError):
+                images.validate_svg(unsafe)
+        self.svg = unsafe
+        self.assertEqual(self.post().status_code, 202)
+        state = self.read()
+        self.assertFalse(state["reports"])
+        self.assertIn("job", state)

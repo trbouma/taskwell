@@ -194,10 +194,12 @@ async def inspect(key, expected=None, *, balance_only=False, images=True, identi
         models, profiles = catalogue(data, credit)
         # Older open tabs understand only the original Qwen3 Coder terms.
         terms = next((p for p in profiles if p["route"] == qwen.ROUTE), None)
-        image = None
-        if images and credit == qwen.CREDIT and session_images.PRICE <= available and not reserved:
-            image = await session_images.discover(client, read, available)
-        return dict(state=balance["state"], available=available, reserved=reserved, image=image,
+        image = vector = None
+        if images and credit == qwen.CREDIT and not reserved:
+            image, vector = await asyncio.gather(
+                session_images.discover(client, read, available),
+                session_images.discover(client, read, available, vector=True))
+        return dict(state=balance["state"], available=available, reserved=reserved, image=image, vector=vector,
                     mint=credit.mint, unit=credit.unit, name=credit.name, credit=credit.id,
                     models=models, profiles=profiles, terms=terms)
 

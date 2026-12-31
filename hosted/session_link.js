@@ -11,6 +11,8 @@
   let view, selected, profiles = [], saving = false, timer, generation = 0;
 
   function describe(terms) {
+    if (terms.output_format === "svg") return "Recraft V4 via Cheaper Inference · 1 SVG · " +
+      window.assignments.pricing(terms) + ". Qwen3 counts the entire SVG, including metadata. Download within 24 hours.";
     if (terms.image) return "GPT Image 2 via OpenRouter · 1 PNG · 1,024 × 1,024 · low quality setting. " +
       window.assignments.pricing(terms) + ". Download within 24 hours. Describe the image in up to 1,500 characters.";
     const price = terms.input_per_million === 0 && terms.output_per_million < 1000000 &&
@@ -85,9 +87,12 @@
     for (const [key, result] of sources) {
       if (duplicate(key, result)) continue;
       if (result.state !== "active" || !result.available || result.reserved) continue;
-      const image = result.image;
-      if (image && result.available >= (image.price ?? image.max_charge)) {
-        profiles.push({id:"image", name:"Image Wizard", model:image.model, instruction:"",
+      for (const [image, id, name, example] of [
+        [result.image, "image", "Image Wizard"],
+        [result.vector, "vector", "Graphic Design Wizard", "Describe a vector design, such as a red canoe emblem with a golden sun and flat colours."]
+      ]) {
+        if (!image || result.available < (image.price ?? image.max_charge)) continue;
+        profiles.push({id, name, example, model:image.model, instruction:"",
           key, available:result.available, slot:String(profiles.length),
           terms:{...image, image:true, name:result.name}});
       }
@@ -124,7 +129,7 @@
 
   function explainChoices() {
     const results = [...sources.values()];
-    const held = results.some(s => s.available && !s.models.length && !s.image);
+    const held = results.some(s => s.available && !s.models.length && !s.image && !s.vector);
     const unavailable = failed || results.some(s => s.state === "models unavailable");
     const insufficient = results.some(s => s.name === "Inference Credits" && s.available < 5000 && !s.reserved);
     const hint = unavailable ? "Some balances or models could not be checked. Refresh to retry." :
@@ -132,7 +137,7 @@
       held ? "Your credits are saved. No Wizard accepts this balance yet. Add Inference Credits or connect a shared balance." :
       "Add a Credit Key or connect a shared balance to unlock Wizards.";
     discovery.textContent = view?.job ? "" : (!profiles.length || unavailable) ? hint :
-      insufficient && !profiles.some(w => w.terms.image) ? "Image Wizard needs 5,000 available Inference Credits in one managed or shared balance." : "";
+      insufficient && !profiles.some(w => w.terms.image) ? "Graphic Design Wizard needs 1,000 available Inference Credits and Image Wizard needs 5,000 in a single balance." : "";
     if (unified) el("fundWizard").hidden = !!profiles.length || !!view?.job;
   }
 
@@ -205,6 +210,7 @@
           group.modelsChecked = true;
           for (const row of balance.models) group.models.add(row.model);
           if (balance.image) group.models.add("GPT Image 2");
+          if (balance.vector) group.models.add("Recraft V4");
         }
         label += " · " + balance.available.toLocaleString() + " available" +
           (balance.reserved ? " · " + balance.reserved.toLocaleString() + " reserved" : "");
@@ -220,7 +226,7 @@
         view?.job || view?.running ? "check after the pending request" :
         checking ? "checking balance…" : !result ? "balance unavailable" : "";
       const note = wait || (result.state === "models unavailable" ? "models unavailable" :
-        !result.models.length && !result.image ? "" :
+        !result.models.length && !result.image && !result.vector ? "" :
         result.available && !profiles.some(w => w.key === key) ? "no eligible Wizard" : "");
       add(item.credit || result?.credit, item.name, label, wait ? null : result, note);
     }
@@ -477,8 +483,9 @@
       const names = window.assignments.sessionWizards([row], verified).map(w => w.name);
       models.append(node("li", row.model + " · " + (names.join(", ") || "No matching wizard")));
     }
+    if (result.vector) models.append(node("li", "Recraft V4 · Graphic Design Wizard · " + window.assignments.pricing({...result.vector, image:true})));
     if (result.image) models.append(node("li", "GPT Image 2 · Image Wizard · " + window.assignments.pricing({...result.image, image:true})));
-    if (!result.image && !result.models.length) models.append(node("li", "No compatible models are available right now."));
+    if (!result.image && !result.vector && !result.models.length) models.append(node("li", "No compatible models are available right now."));
     status.textContent = "Connected · " + result.state + " · checked " + new Date().toLocaleTimeString();
   }
 
@@ -557,7 +564,7 @@
           return changeRemembered({op:"forget", handle});
       };
       const note = info?.state === "models unavailable" ? " · models unavailable" :
-        info && !info.models.length && !info.image ? " · no compatible models yet" : "";
+        info && !info.models.length && !info.image && !info.vector ? " · no compatible models yet" : "";
       list.append(node("p", summary + note), show, remove);
     }
   }
@@ -612,7 +619,7 @@
         (result.reserved ? " · " + result.reserved.toLocaleString() + " reserved" : "") +
         (result.state === "models unavailable" ? " · models unavailable" :
          !result.available && !result.reserved ? " · top up with a Credit Key" :
-         !result.reserved && !result.models.length && !result.image ? " · no compatible models yet" :
+         !result.reserved && !result.models.length && !result.image && !result.vector ? " · no compatible models yet" :
          !result.reserved && !profiles.some(w => w.key === handle) ? " · no eligible Wizard" : "")
         : pending || item.action || view.job ? "" : "unverified";
       list.append(node("strong", item.name + (summary ? " · " + summary : "")));

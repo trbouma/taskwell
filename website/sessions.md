@@ -188,6 +188,32 @@ response. Taskwell displays provider terms and does no currency conversion.
 
 [Explore which models each balance can fund](milestone-008.md).
 
+## Create a vector design
+
+Choose **Graphic Design Wizard · Recraft V4** in **My Wizards**. A single
+eligible Inference Session needs at least **1,000 available Inference Credits**
+to cover the maximum charge. Taskwell checks this separately from the
+5,000-credit Image Wizard. After a top-up, select **Refresh Wizards and balances**.
+
+Describe a design in up to 1,500 characters. For example, try this prompt.
+
+> Design a square emblem for a lakeside canoe club. Use a red canoe, dark
+> pines and a golden sun. Use simple shapes, flat colours and no text.
+
+Review the selected balance and price before approving one design. Clear402
+sends the description to Recraft V4 through Cheaper Inference. It counts
+the complete SVG text, including metadata, with the Qwen3 tokenizer.
+At the pilot rate, 10 SVG tokens cost one credit. Clear402 rounds up once
+and caps the charge at 1,000 credits. The prompt is free. For example,
+5,721 SVG tokens cost **573 credits**. The rest stays in your session.
+
+In **My Taskwells**, check the preview, token count and charge. Choose
+**Download SVG** within 24 hours to keep the original, scalable file.
+Share links observe the same deadline. **Continue Taskwell** creates a
+new purchase from the revised description and keeps the previous version.
+If the purchase is pending, choose **Resume saved inference request** with
+the original session to recover it before ordering another design.
+
 ## Create an image
 
 In **My Wizards**, choose **Image Wizard**. It appears when Clear402

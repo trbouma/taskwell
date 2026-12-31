@@ -267,7 +267,8 @@ class History:
                 if data["op"] == "image":
                     if len(title) > terms["image"]["max_prompt_chars"]:
                         raise HTTPException(400)
-                    link["wizard"] = "Image Wizard"
+                    link["wizard"] = ("Graphic Design Wizard" if terms["model"] == session_images.VECTOR_MODEL
+                                      else "Image Wizard")
                     if "parent" in data:
                         parent = next((r for r in state.get("reports", [])
                                        if r["id"] == data["parent"] and "image" in r), None)
@@ -362,10 +363,10 @@ def install(app, site, session, vault):
     async def download(request: Request, report: str):
         from fastapi import Response
         user = await session_link.authorize(request, session)
-        png = await run_in_threadpool(History(vault, user).image, report)
+        raw, media = await run_in_threadpool(History(vault, user).image, report)
         if await run_in_threadpool(session, request) != user:
             raise HTTPException(401)
-        return Response(png, media_type="image/png", headers={"Cross-Origin-Resource-Policy": "same-origin"})
+        return Response(raw, media_type=media, headers={"Cross-Origin-Resource-Policy": "same-origin"})
 
     @app.post("/balances/session/work", status_code=202)
     async def work(request: Request):
@@ -424,8 +425,9 @@ def install(app, site, session, vault):
                 expected = (credit, item["session_id"])
             snapshot = await session_link.checked(key, expected, images=op == "image")
             if op == "image":
-                offer = snapshot.get("image")
-                if not offer or offer["rate_version"] != data["rate_version"]:
+                offer = next((item for item in (snapshot.get("image"), snapshot.get("vector"))
+                              if item and item["rate_version"] == data["rate_version"]), None)
+                if not offer:
                     raise HTTPException(409, "Check image availability, price and balance")
                 matches = [dict(image=offer, model=offer["model"], provider=offer["provider"],
                                 credit=qwen.CREDIT.id, ceiling=offer.get("max_charge", offer.get("price")),

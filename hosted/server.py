@@ -105,8 +105,12 @@ def create_app(cache=None, secret=None):
         except RedisError:
             return JSONResponse({"detail": "Sessions unavailable"}, 503, headers=HEADERS)
         response.headers.update(HEADERS)
+        if (response.headers.get("content-type") == "image/svg+xml"
+                and (request.url.path.startswith("/balances/session/images/") or request.url.path == "/share/result")):
+            response.headers["Content-Security-Policy"] = "sandbox; default-src 'none'; frame-ancestors 'none'"
+            response.headers["Content-Disposition"] = "attachment; filename=taskwell.svg"
         if request.url.path == "/share" and response.status_code == 200:
-            # Only the public viewer creates a blob URL from a verified PNG response.
+            # Only the public viewer creates a blob URL from a verified image response.
             response.headers["Content-Security-Policy"] += "; img-src 'self' blob:"
         if request.url.path == "/html-preview" and response.status_code == 200:
             # The opaque sandbox passes this policy to its nested srcdoc document.

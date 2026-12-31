@@ -96,6 +96,22 @@ class Shares(unittest.TestCase):
         self.store([],idx)
         self.assertEqual(self.visit(url).status_code,404)
 
+    def test_shared_vector_and_revocation(self):
+        raw = b'<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><path d="M0 0L5 0L5 5Z"/></svg>'
+        receipt = dict(expires_at=int(time.time())+200, sha256=hashlib.sha256(raw).hexdigest(),
+                       terms=dict(model=session_images.VECTOR_MODEL))
+        rows = [dict(self.report, image=receipt, answers=[])]
+        self.store(rows)
+        with closing(self.v.connect()) as db, db:
+            session_images.store(db, self.v, self.idx, rows, dict(receipt=receipt, raw=raw))
+        url = self.owner("create").json()["url"]
+        response = self.visit(url)
+        self.assertEqual(response.content, raw)
+        self.assertEqual(response.headers["Content-Type"], "image/svg+xml")
+        self.assertIn("sandbox", response.headers["Content-Security-Policy"])
+        self.owner("revoke")
+        self.assertEqual(self.visit(url).status_code, 404)
+
     def test_image_deadline(self):
         png = b"synthetic PNG"
         expiry = int(time.time()) + 200
@@ -103,7 +119,7 @@ class Shares(unittest.TestCase):
         rows = [dict(self.report, image=receipt, answers=[])]
         self.store(rows)
         with closing(self.v.connect()) as db, db:
-            session_images.store(db,self.v,self.idx,rows,dict(receipt=receipt,png=png))
+            session_images.store(db,self.v,self.idx,rows,dict(receipt=receipt,raw=png))
         data = self.owner("create").json()
         self.assertEqual(data["expires"],expiry)
         response = self.visit(data["url"])

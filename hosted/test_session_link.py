@@ -46,6 +46,8 @@ class SessionLink(unittest.TestCase):
     def gateway(self, request):
         self.assertEqual(request.headers["Authorization"], "Bearer " + KEY)
         self.assertEqual(request.method, "GET")
+        if str(request.url) == "https://compute.safebox.dev/v1/images/models?format=svg":
+            return httpx.Response(200, json={"object":"list", "data":[]})
         self.assertEqual(str(request.url), "https://compute.safebox.dev" + request.url.path)
         self.calls.append(request.url.path)
         return httpx.Response(self.status, headers={"Location": "https://example.invalid"},
