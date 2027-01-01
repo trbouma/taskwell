@@ -44,7 +44,7 @@ HEALTH_ROUTE = "metered-openrouter-lingsante-3-1-air-vl"
 CLEARCARE = ("https://clear.safebox.dev", "cmu-000f9493cb4bc7f6",
              "0158adaf66b8f8e007cf4056ec66c02ef1acfba8676fb87c274bc545ed95367ba2")
 HEALTH_IMAGE = dict(transport="data_url", formats=["image/jpeg", "image/png"],
-                    max_images=1, max_bytes=131072, max_side=1024)
+                    max_images=1, max_bytes=2 * 1024 * 1024, max_side=1024)
 PROFILES = {
     HEALTH_ROUTE: (HEALTH, "openrouter", 4096),
     CLAUDE_ROUTE: (CLAUDE, "openrouter", 16384),

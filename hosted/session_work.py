@@ -86,7 +86,7 @@ def checked_attachment(url):
         with Image.open(io.BytesIO(raw), formats=[fmt]) as picture:
             picture.load()
     except (KeyError, ValueError, OSError, SyntaxError, Image.DecompressionBombError, OverflowError):
-        raise HTTPException(400, "Use a static PNG or JPEG up to 128 KiB and 1024 pixels per side") from None
+        raise HTTPException(400, "Use a static PNG or JPEG up to 2 MiB and 1024 pixels per side") from None
     return url
 
 
@@ -412,7 +412,7 @@ def install(app, site, session, vault):
         user = await session_link.authorize(request, session, site, "application/json")
         from balances import unique
         try:
-            raw = await session_link.body(request, 192 * 1024)
+            raw = await session_link.body(request, 3 * 1024 * 1024)
             data = json.loads(raw.decode(), object_pairs_hook=unique)
             op = data["op"]
             fields = {"op", "version"}

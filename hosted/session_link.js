@@ -387,7 +387,7 @@
     };
   }
 
-  const maxImageBytes = 128 * 1024;
+  const maxImageBytes = 2 * 1024 * 1024;
   let preparingImage = false;
 
   async function fitAttachment(file, bitmap) {

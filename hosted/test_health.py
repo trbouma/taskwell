@@ -21,6 +21,19 @@ def picture(fmt="PNG", side=160):
     return "data:image/" + fmt.lower() + ";base64," + base64.b64encode(out.getvalue()).decode()
 
 
+def sized_png(size):
+    # Valid private ancillary chunk to hit the byte boundary exactly.
+    import zlib
+
+    buf = io.BytesIO()
+    Image.new("RGB", (32, 32), "green").save(buf, format="PNG")
+    png = buf.getvalue()
+    n = size - len(png) - 12
+    payload = b"paDd" + bytes(n)
+    chunk = n.to_bytes(4, "big") + payload + zlib.crc32(payload).to_bytes(4, "big")
+    return "data:image/png;base64," + base64.b64encode(png[:-12] + chunk + png[-12:]).decode()
+
+
 class HealthWizard(unittest.TestCase):
     post = work.SessionWork.post
     read = work.SessionWork.read
@@ -45,7 +58,7 @@ class HealthWizard(unittest.TestCase):
     def test_vision_recovery_and_text_revision(self):
         profile, = self.f.check().json()["profiles"]
         self.assertEqual((profile["credit"], profile["ceiling"]), (CARE.id, 21))
-        image = picture()
+        image = sized_png(2097152)
         self.assertGreater(len(image), 16384)
         real = self.mock
         def lost(request):
@@ -77,7 +90,7 @@ class HealthWizard(unittest.TestCase):
 
     def test_unsafe_input_never_dispatched(self):
         for bad in (None, "https://example.org/image", "data:image/png;base64,!!!!",
-                    picture().replace("png", "jpeg"), picture(side=410), picture("JPEG", 1025)):
+                    picture().replace("png", "jpeg"), sized_png(2097153), picture("JPEG", 1025)):
             self.assertEqual(self.post(attachment=bad).status_code, 400)
         self.assertIsNone(self.read()["job"])
         self.assertFalse(self.calls)

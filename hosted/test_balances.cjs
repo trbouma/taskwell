@@ -1480,12 +1480,12 @@ test("ClearCare selects LingSante, confirms attachments and keeps them out of te
     getContext:()=>({drawImage(){}}),
     toBlob(done,type){
       sizes.push([this.width,this.height]);
-      done({type,size:this.width===1024 ? 200000 : 120000});
+      done({type,size:this.width===1024 ? 2097153 : 2097152});
     }
   } : node(tag,"");
   context.FileReader=class {
     readAsDataURL(blob){
-      assert.equal(blob.size,120000);
+      assert.equal(blob.size,2097152);
       this.result="data:image/jpeg;base64,AQ==";
       this.onload();
     }

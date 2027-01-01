@@ -265,7 +265,7 @@ With a funded **ClearCare** balance, choose **Health and Wellness Wizard · Ling
 
 > Which days have the most and fewest steps? Describe the pattern in two sentences and suggest one simple way to build a walking habit.
 
-Choose a static PNG or JPEG. Your browser automatically fits a copy within 1,024 × 1,024 pixels and 128 KiB before upload. It preserves proportions and may compress the copy as a JPEG or reduce its dimensions further. Your original stays unchanged. The pilot sends your question and any image, including metadata, through Clear402 to OpenRouter and its provider. Use synthetic data only. Leave out personal health information. The Wizard is for general education and has not been evaluated for clinical use.
+Choose a static PNG or JPEG. Your browser automatically fits a copy within 1,024 × 1,024 pixels and 2 MiB before upload. It preserves proportions and may compress the copy as a JPEG or reduce its dimensions further. Your original stays unchanged. The pilot sends your question and any image, including metadata, through Clear402 to OpenRouter and its provider. Use synthetic data only. Leave out personal health information. The Wizard is for general education and has not been evaluated for clinical use.
 
 At 5,000 ClearCare credits per million output tokens, a 300-token answer costs two credits. Text and image input are free. Each answer rounds up separately and costs at most 21 credits, subject to the available balance.
 
