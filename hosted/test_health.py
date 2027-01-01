@@ -189,6 +189,24 @@ class HealthWizard(unittest.TestCase):
         self.assertIsNone(self.read()["job"])
         self.assertFalse(self.calls)
 
+    def test_muse_profile_and_image(self):
+        offer = dict(self.offer, model=link.MUSE, route_id=link.MUSE_ROUTE,
+                     provider="cheaperinference", output_limit=8192, max_charge_limit=41,
+                     coding=dict(self.offer["coding"], max_tokens=8192))
+        offer["rate_version"] = qwen.digest(offer)
+        self.row.update(id=link.MUSE, clear402=[offer])
+        profile, = self.f.check().json()["profiles"]
+        self.assertEqual((profile["output"], profile["ceiling"]), (8192, 41))
+        self.assertEqual(self.post(rate_version=offer["rate_version"], attachment=sized_png(1024),
+                                   save_attachment=True).status_code, 202)
+        self.assertEqual(self.calls[0][1]["model"], link.MUSE)
+        self.assertEqual(self.read()["reports"][0]["wizard"], "Health and Wellness Wizard")
+        for change in (dict(provider="openrouter"), dict(route_id=link.HEALTH_ROUTE),
+                       dict(model=link.HEALTH), dict(output_limit=4096,max_charge_limit=21)):
+            invalid = dict(offer, **change)
+            invalid["rate_version"] = qwen.digest(invalid)
+            self.assertIsNone(link.profile(invalid, CARE))
+
     def test_extended_lingsante_profile(self):
         offer = dict(self.offer, output_limit=8192, max_charge_limit=41,
                      coding=dict(self.offer["coding"], max_tokens=8192))

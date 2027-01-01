@@ -261,7 +261,7 @@ my change**.
 
 ## Try the Health and Wellness Wizard
 
-With a funded **ClearCare** balance, choose **Health and Wellness Wizard · LingSante 3.1 Air VL** in My Wizards. Ask a general wellness question or attach one synthetic chart. For example, try this prompt with a sample step-count chart.
+With a funded **ClearCare** balance, choose **Health and Wellness Wizard · Muse Spark 1.3** in My Wizards. Ask a general wellness question or attach one synthetic chart. For example, try this prompt with a sample step-count chart.
 
 > Which days have the most and fewest steps? Describe the pattern in two sentences and suggest one simple way to build a walking habit.
 
@@ -272,12 +272,12 @@ For a PDF, Taskwell extracts text in your browser. The original file and filenam
 1. Enter a question, such as “Explain the labels and units on this fictional lab report in plain language.”
 2. Check the extracted text against the original. Verify decimals, units and table columns. Edit it or highlight a passage and choose **Keep selected text only**. You can send up to 8,000 characters.
 3. For a scan or chart, select one page as an image instead. Check the preview carefully. Edits to the text do not hide anything in the picture.
-4. Confirm the review and choose **Do a Taskwell**. Confirm the price. LingSante receives your question with the edited text or one page image in a single request.
+4. Confirm the review and choose **Do a Taskwell**. Confirm the price. Muse Spark receives your question with the edited text or one page image in a single request.
 
 The excerpt stays encrypted during pending work and recovery. Taskwell does not add it separately to the completed report. The answer may repeat it. A selected page image follows the same storage and sharing rules as an uploaded picture.
 
-For a static PNG or JPEG, choose the image directly. Your browser automatically fits a copy within 1,024 × 1,024 pixels and 2 MiB before upload. It preserves proportions and may compress the copy as a JPEG or reduce its dimensions further. Your original stays unchanged. The pilot sends your question and any image, including metadata, through Clear402 to OpenRouter and its provider. Use synthetic data only. Leave out personal health information. The Wizard is for general education and has not been evaluated for clinical use.
+For a static PNG or JPEG, choose the image directly. Your browser automatically fits a copy within 1,024 × 1,024 pixels and 2 MiB before upload. It preserves proportions and may compress the copy as a JPEG or reduce its dimensions further. Your original stays unchanged. The pilot sends your question and any image, including metadata, through Clear402 to Cheaper Inference and its provider. Clear402 requests zero data retention for Muse Spark. Use synthetic data only. Leave out personal health information. The Wizard is for general education and has not been evaluated for clinical use.
 
-At 5,000 ClearCare credits per million output tokens, a 300-token answer costs two credits. Text and image input are free. Each answer rounds up separately. An 8,192-token answer costs 41 credits at most. The earlier 4,096-token offer has a 21-credit maximum. A smaller available balance reduces the output allowance.
+At 5,000 ClearCare credits per million output tokens, a 300-token completion including reasoning costs two credits. Text and image input are free. Each answer rounds up separately. An 8,192-token answer costs 41 credits at most. The earlier 4,096-token offer has a 21-credit maximum. A smaller available balance reduces the output allowance.
 
 Taskwell keeps the attachment in the encrypted pending request for recovery. When the answer is ready, Taskwell stores an encrypted copy without file metadata for sharing and PDF downloads. When you delete this version of your Taskwell or it leaves history, Taskwell deletes its stored image and disables its share link. Revoking the link alone keeps the image in your history. People can keep copies they already downloaded. **Download PDF** includes the image above the answer. Review both before choosing **Share image and answer**. Anyone with the link can copy both. **Continue Taskwell** sends the earlier text. Attach the image again if the next answer needs it.

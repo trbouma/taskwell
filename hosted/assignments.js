@@ -5,8 +5,10 @@ window.assignments = (() => {
   let timer, generation = 0, stopped = false, previousOptions, previousReports;
   const sonar = "openrouter://perplexity/sonar-pro";
   const research = row => row.route === "inference-sonar-pro" && row.model === sonar;
+  const museModel = "cheaperinference://muse-spark-1.3";
   const healthModel = "openrouter://inclusionai/lingsante-3.1-air-vl";
   const modelNames = new Map([
+    [museModel, "Muse Spark 1.3"],
     [healthModel, "LingSante 3.1 Air VL"],
     ["openrouter://anthropic/claude-sonnet-4.6", "Claude Sonnet 4.6"],
     ["openrouter://google/gemini-2.5-flash-lite", "Gemini 2.5 Flash-Lite"],
@@ -119,7 +121,8 @@ window.assignments = (() => {
   function sessionWizards(rows, verified = false) {
     const options = presets(rows).map(p => p.wizard);
     for (const row of rows) {
-      if (verified && row.model === healthModel && row.route === "metered-openrouter-lingsante-3-1-air-vl")
+      if (verified && ((row.model === museModel && row.route === "metered-cheaperinference-muse-spark-1-3") ||
+          (row.model === healthModel && row.route === "metered-openrouter-lingsante-3-1-air-vl")))
         options.push({id:"health", name:"Health and Wellness Wizard", model:row.model,
           instruction:"Explain general wellness in plain language. Use educational examples only. Do not diagnose or prescribe.",
           example:"Compare the daily step counts in this sample chart and suggest a simple way to build a walking habit."});
@@ -319,7 +322,8 @@ window.assignments = (() => {
 
   // Keep the new-task picker independent. Saved DOM controls contain only local
   // option numbers and display labels, never API keys or managed handles.
-  function healthUpload(container, revision = false) {
+  function healthUpload(container, model, revision = false) {
+    const muse = model === museModel;
     const input = node("input", "");
     input.type = "file";
     input.accept = "image/png,image/jpeg,application/pdf,.pdf";
@@ -360,11 +364,11 @@ window.assignments = (() => {
     };
     review.hidden = true;
     remove.onclick = () => { input.value = ""; input.onchange(); };
-    const guidance = node("a", "LingSante uses, limits and privacy ↗");
-    guidance.href = "/model-disclaimer#lingsante";
+    const guidance = node("a", (muse ? "Muse Spark" : "LingSante") + " uses, limits and privacy ↗");
+    guidance.href = "/model-disclaimer#" + (muse ? "muse" : "lingsante");
     guidance.target = "_blank";
     guidance.rel = "noopener noreferrer";
-    container.append(node("p", "For general education only. Use synthetic examples. OpenRouter and its provider receive the text and any image, including metadata. Leave out personal health information."), label, remove,
+    container.append(node("p", "For general education only. Use synthetic examples. " + (muse ? "Cheaper Inference" : "OpenRouter") + " and its provider receive the text and any image, including metadata. Leave out personal health information."), label, remove,
       node("small", "PDFs up to 10 MiB and 12 pages open locally. Review the text or one page image before sending. Images fit within 1,024 pixels per side and 2 MiB."), review,
       node("small", (revision ? "Attach the image again if needed. " : "") +
         "When you send an image, Taskwell stores it for sharing and PDF downloads. Deleting this version also deletes its stored image."), guidance);
@@ -409,7 +413,7 @@ window.assignments = (() => {
     balance.onchange = () => {
       const w = selection();
       attachment.replaceChildren();
-      if (w?.id === "health") w.upload = healthUpload(attachment, true);
+      if (w?.id === "health") w.upload = healthUpload(attachment, w.model, true);
       details.textContent = w ? w.funding + " · " + w.details + " " + w.instruction :
         !groups.length ? "No funded Wizards available. Check your balance and refresh rates." :
         "Choose a funded Wizard and model.";

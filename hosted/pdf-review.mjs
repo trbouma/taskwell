@@ -86,7 +86,7 @@ export async function review(file, panel, signal) {
     clearTimeout(timer);
     if (closed) return;
     const mode = element("select");
-    const label = element("label", "What should LingSante receive with your question?");
+    const label = element("label", "What should the Wizard receive with your question?");
     label.append(mode);
     mode.add(new Option("Edited text only", "text"));
     for (let n = 1; n <= pdf.numPages; ++n)

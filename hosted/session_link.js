@@ -59,7 +59,7 @@
       const attachment = el("healthAttachment");
       attachment.hidden = selected?.id !== "health";
       attachment.replaceChildren();
-      if (!attachment.hidden) selected.upload = window.assignments.healthUpload(attachment);
+      if (!attachment.hidden) selected.upload = window.assignments.healthUpload(attachment, selected.model);
       input.placeholder = selected?.example || (selected?.terms.image ?
         "Describe the picture you want, including its style and colours." : "Describe the result you want.");
       input.oninput = () => window.assignments.countText(input, el("wizardLimit"),
@@ -480,7 +480,7 @@
     const notice = option.id === "health" ?
       "\n\nEducational use only. Send " + (reviewed?.pdf_text ? "the reviewed PDF text and question" :
         withImage ? "the attached image and text" : "text only") +
-      " to LingSante via OpenRouter? Use synthetic data only." +
+      (option.model === "cheaperinference://muse-spark-1.3" ? " to Muse Spark 1.3 via Cheaper Inference?" : " to LingSante via OpenRouter?") + " Use synthetic data only." +
       (withImage ? " Taskwell saves the image for PDF downloads and sharing. Anyone with a share link can see it. Deleting this version deletes the stored image." : "") : "";
     if (!confirm(title + notice + disclosure + "\n\n" + label(option) + "\n" + describe(terms) +
         "\nSpend from this balance?")) return false;

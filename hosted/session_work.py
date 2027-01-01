@@ -335,7 +335,7 @@ class History:
                             + target["instruction"])
                     elif parent.get("credit", qwen.CREDIT.id) != terms["credit"]:
                         raise Conflict
-                if terms.get("route") == session_link.HEALTH_ROUTE:
+                if terms.get("route") in session_link.HEALTH_ROUTES:
                     link["wizard"] = "Health and Wellness Wizard"
                     messages.insert(0, {"role": "system", "content": (
                         "Provide general wellness education using synthetic examples only. "
@@ -524,7 +524,7 @@ def install(app, site, session, vault):
                 matches = [p for p in matches if all(data["target"][k] == p[k]
                            for k in ("model", "provider", "route", "credit"))]
             terms = matches[0] if len(matches) == 1 else None
-            if terms and ("attachment" in data or "pdf_text" in data) and terms.get("route") != session_link.HEALTH_ROUTE:
+            if terms and ("attachment" in data or "pdf_text" in data) and terms.get("route") not in session_link.HEALTH_ROUTES:
                 raise HTTPException(400)
             if (not terms
                     or not 0 < snapshot["available"] <= terms["balance_limit"] or snapshot["reserved"]):

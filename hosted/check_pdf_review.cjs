@@ -25,8 +25,8 @@ c.save()`]);
  p.on("pageerror",console.error);
  p.on("console",msg=>console.log(msg.text().slice(0,160)));
  p.on("dialog",d=>d.accept());
- const model="openrouter://inclusionai/lingsante-3.1-air-vl", route="metered-openrouter-lingsante-3-1-air-vl";
- const profile={model,route,provider:"openrouter",credit:"care",name:"ClearCare",pricing:"metered-v2",
+ const model="cheaperinference://muse-spark-1.3", route="metered-cheaperinference-muse-spark-1-3";
+ const profile={model,route,provider:"cheaperinference",credit:"care",name:"ClearCare",pricing:"metered-v2",
    input_per_million:0,output_per_million:5000,output:8192,ceiling:41,tender:1000,rate_version:"verified"};
  const work={reports:[],version:1,managed:[{handle:"managed:"+"c".repeat(32),name:"ClearCare"}]};
  await p.context().route("**/*",r=>{
