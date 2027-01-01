@@ -1442,7 +1442,7 @@ test("ClearCare selects LingSante, confirms attachments and keeps them out of te
   const key="managed:"+"c".repeat(32), name="ClearCare - for Healthcare";
   const model="openrouter://inclusionai/lingsante-3.1-air-vl", route="metered-openrouter-lingsante-3-1-air-vl";
   const profile={model,route,provider:"openrouter",credit:"care",name,pricing:"metered-v2",
-    input_per_million:0,output_per_million:5000,output:4096,ceiling:21,tender:1000,rate_version:"verified"};
+    input_per_million:0,output_per_million:5000,output:8192,ceiling:41,tender:1000,rate_version:"verified"};
   const work={reports:[],version:1,managed:[{handle:key,name}]};
   const context=vm.createContext({window:{addEventListener(){}},clearTimeout,AbortController,
     Option:function(label,value){this.label=label;this.value=value}, balances:[],el,node,csrf:"csrf",busy:false,

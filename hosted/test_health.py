@@ -189,6 +189,22 @@ class HealthWizard(unittest.TestCase):
         self.assertIsNone(self.read()["job"])
         self.assertFalse(self.calls)
 
+    def test_extended_lingsante_profile(self):
+        offer = dict(self.offer, output_limit=8192, max_charge_limit=41,
+                     coding=dict(self.offer["coding"], max_tokens=8192))
+        offer["rate_version"] = qwen.digest(offer)
+        self.row["clear402"] = [offer]
+        profile, = self.f.check().json()["profiles"]
+        self.assertEqual((profile["output"], profile["ceiling"]), (8192, 41))
+        self.assertEqual(self.post(rate_version=offer["rate_version"], pdf_text="sample chart").status_code, 202)
+        self.assertEqual(self.read()["reports"][0]["answers"][0]["estimate"], 1)
+        self.assertEqual(self.calls[0][1]["max_tokens"], 8192)
+        for change in (dict(max_charge_limit=21), dict(output_per_million=5001),
+                       dict(coding=self.offer["coding"]), dict(input_per_million=1)):
+            invalid = dict(offer, **change)
+            invalid["rate_version"] = qwen.digest(invalid)
+            self.assertIsNone(link.profile(invalid, CARE))
+
     def test_offer_mismatch(self):
         for change in (dict(output_per_million=5001), dict(route_id="other"),
                        dict(coding=dict(version=1, tools=True, max_tokens=4096)),

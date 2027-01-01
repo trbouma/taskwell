@@ -46,7 +46,7 @@ CLEARCARE = ("https://clear.safebox.dev", "cmu-000f9493cb4bc7f6",
 HEALTH_IMAGE = dict(transport="data_url", formats=["image/jpeg", "image/png"],
                     max_images=1, max_bytes=2 * 1024 * 1024, max_side=1024)
 PROFILES = {
-    HEALTH_ROUTE: (HEALTH, "openrouter", 4096),
+    HEALTH_ROUTE: (HEALTH, "openrouter", 8192),
     CLAUDE_ROUTE: (CLAUDE, "openrouter", 16384),
     "metered-boumster-qwen3-8b-coding": (LOCAL, "ollama", 4096),
     "metered-boumster-qwen3-8b-secondary": (LOCAL, "ollama", 4096),
@@ -143,8 +143,9 @@ def profile(offer, credit):
                 if (identity(credit) != CLEARCARE or offer["pricing"] != "metered-v2"
                         or offer["coding"].get("image_input") != HEALTH_IMAGE
                         or offer["input_per_million"] != 0 or offer["cached_input_per_million"] != 0
-                        or offer["output_per_million"] != 5000 or offer["max_charge_limit"] != 21
-                        or offer["output_limit"] != limit or offer["max_tender"] != 1000):
+                        or offer["output_per_million"] != 5000 or offer["max_tender"] != 1000
+                        or (offer["output_limit"], offer["max_charge_limit"]) not in
+                        ((4096, 21), (8192, 41))):
                     return None
             if route == CLAUDE_ROUTE:
                 if (credit != qwen.CREDIT or offer["pricing"] != "metered-v2"
