@@ -1445,7 +1445,7 @@ test("ClearCare selects LingSante, confirms attachments and keeps them out of te
     Option:function(label,value){this.label=label;this.value=value}, balances:[],el,node,csrf:"csrf",busy:false,
     document:{body:{dataset:{}},getElementById:el,createElement:node},
     confirm:text=>{ approvals.push(text); return true; },
-    createImageBitmap:async()=>({width:64,height:64,close(){}}),
+    createImageBitmap:async file=>({width:file.width || 64,height:file.height || 64,close(){}}),
     FileReader:class { readAsDataURL(){this.result="data:image/png;base64,AA==";this.onload();} },
     async fetch(url,options){
       if(!options.body)return {ok:true,json:()=>work};
@@ -1473,4 +1473,27 @@ test("ClearCare selects LingSante, confirms attachments and keeps them out of te
   assert.equal(await context.window.sessionWork.start("Shorter","parent",node("p",""),choice),true);
   assert.equal(sent[1].attachment,undefined);
   assert.equal(sent[1].target.wizard,"Health and Wellness Wizard");
+
+  // Attach a large photo to a fresh revision. Require a second pass to fit the byte limit.
+  const sizes=[];
+  context.document.createElement=tag=>tag==="canvas" ? {
+    getContext:()=>({drawImage(){}}),
+    toBlob(done,type){
+      sizes.push([this.width,this.height]);
+      done({type,size:this.width===1024 ? 200000 : 120000});
+    }
+  } : node(tag,"");
+  context.FileReader=class {
+    readAsDataURL(blob){
+      assert.equal(blob.size,120000);
+      this.result="data:image/jpeg;base64,AQ==";
+      this.onload();
+    }
+  };
+  const retry=context.window.sessionWork.revisionPicker(revision,{model,credit:"care",source:key,wizard:"Health and Wellness Wizard"});
+  retry().upload.files=[{type:"image/jpeg",size:4000000,width:3000,height:2000}];
+  assert.equal(await context.window.sessionWork.start("Use this chart","parent",node("p",""),retry),true);
+  assert.deepEqual(sizes[0],[1024,683]);
+  assert.deepEqual(sizes.at(-1),[819,546]);
+  assert.equal(sent[2].attachment,"data:image/jpeg;base64,AQ==");
 });

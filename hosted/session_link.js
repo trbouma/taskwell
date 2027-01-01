@@ -387,23 +387,58 @@
     };
   }
 
+  const maxImageBytes = 128 * 1024;
+  let preparingImage = false;
+
+  async function fitAttachment(file, bitmap) {
+    const longest = Math.max(bitmap.width, bitmap.height);
+    if (longest <= 1024 && file.size <= maxImageBytes) return file;
+
+    const canvas = document.createElement("canvas");
+    const encode = (type, quality) => new Promise(resolve => canvas.toBlob(resolve, type, quality));
+    // Draw from the original each time. Keep charts lossless when possible.
+    for (let side = Math.min(1024, longest); side >= 1; side = Math.floor(side * 0.8)) {
+      canvas.width = Math.max(1, Math.round(bitmap.width * side / longest));
+      canvas.height = Math.max(1, Math.round(bitmap.height * side / longest));
+      const ctx = canvas.getContext("2d");
+      if (!ctx) break;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      if (file.type === "image/png") {
+        const png = await encode("image/png");
+        if (png?.size && png.size <= maxImageBytes) return png;
+        // JPEG has no alpha channel. Keep dark labels readable on transparent charts.
+        ctx.globalCompositeOperation = "destination-over";
+        ctx.fillStyle = "white";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      }
+      for (const quality of [0.9, 0.78, 0.65]) {
+        const jpeg = await encode("image/jpeg", quality);
+        if (!jpeg) throw Error("Cannot convert this image. Try a different PNG or JPEG.");
+        if (jpeg.size && jpeg.size <= maxImageBytes) return jpeg;
+      }
+    }
+    throw Error("Cannot resize this image. Try a different PNG or JPEG.");
+  }
+
   async function readAttachment(file) {
-    if (!["image/png", "image/jpeg"].includes(file.type) || !file.size || file.size > 131072)
-      throw Error("Choose a PNG or JPEG up to 128 KiB.");
+    if (!["image/png", "image/jpeg"].includes(file.type) || !file.size)
+      throw Error("Choose a PNG or JPEG image.");
     const bitmap = await createImageBitmap(file);
+    let prepared;
     try {
-      if (Math.max(bitmap.width, bitmap.height) > 1024) throw Error("Resize the image to 1,024 pixels per side or less.");
+      prepared = await fitAttachment(file, bitmap);
     } finally { bitmap.close(); }
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(reader.result);
       reader.onerror = reader.onabort = () => reject(Error("Cannot open this file."));
-      reader.readAsDataURL(file);
+      reader.readAsDataURL(prepared);
     });
   }
 
   async function start(title, parent, feedback, revisionChoice, parent_store) {
-    if (saving || pending || !view || view.running || view.job || !profiles.length) {
+    if (preparingImage || saving || pending || !view || view.running || view.job || !profiles.length) {
       feedback.textContent = "Choose an available Wizard and finish any pending work.";
       return false;
     }
@@ -442,11 +477,15 @@
         "\nSpend from this balance?")) return false;
     let attachment;
     if (file) {
+      preparingImage = true;
+      feedback.textContent = "Preparing your image on this device…";
       try {
         attachment = await readAttachment(file);
       } catch (error) {
         feedback.textContent = error instanceof DOMException ? "Cannot read this image." : error.message;
         return false;
+      } finally {
+        preparingImage = false;
       }
       const current = parent ? revisionChoice?.() : chosen();
       if (current?.upload !== option.upload || current.upload.files[0] !== file) {
