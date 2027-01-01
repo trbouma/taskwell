@@ -1010,10 +1010,16 @@ window.assignments = (() => {
       report.className = "report";
       report.dataset.id = id;
       const title = node("summary", (r.parent ? "Revision · " : "") + shortTitle(r) + " ");
-      const badge = node("span", status[r.status] || r.status);
+      const delivery = r.mode === "session" && r.status === "complete" && !r.image ? r.delivery : null;
+      const badge = node("span", delivery === "recovered" ? "Automatically recovered" :
+        delivery === "resume_recovered" ? "Automatically recovered after resume" :
+        delivery === "resumed" ? "Completed after resume" :
+        delivery === "normal" ? "Completed normally" : status[r.status] || r.status);
       badge.className = r.status === "complete" ? "state complete" : "state";
       title.append(badge, describe(r,b));
       report.append(title, node("p", (r.wizard ? r.wizard + " · " : "") + "Model ID · " + r.model));
+      if (delivery === "recovered" || delivery === "resume_recovered")
+        report.append(node("p", "Taskwell retrieved the saved answer from Clear402 after a connection problem. The lookup was free."));
       if (r.parent) {
         if (prior) {
           const earlier = node("button", "View previous version · " + shortTitle(prior));

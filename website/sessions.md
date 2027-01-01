@@ -51,6 +51,17 @@ inference request**. A manual resume can finish a pending purchase. Starting
 a new Taskwell would be a separate purchase. Image and vector generation keep
 their existing recovery controls.
 
+New chat results in **My Taskwells** show how each version arrived.
+
+- **Completed normally** means the original request returned its answer.
+- **Automatically recovered** means Taskwell verified and saved the answer from a free lookup.
+- **Completed after resume** means you resumed the job manually.
+- **Automatically recovered after resume** means the resumed request also needed a free lookup.
+
+Older results keep their original labels. A successful lookup may include a random
+reference stored in encrypted history to match the gateway event. It cannot
+retrieve an answer or spend credits.
+
 ## What can I spend?
 
 Two Session API Keys holding 2,300 and 3,100 Inference Credits give you

@@ -195,7 +195,14 @@ def completed_answer(client, headers, job):
         saved = read_response(response)
         if saved["binding"] != binding:
             raise ValueError
-        return answer(saved["answer"], job), None
+        result = answer(saved["answer"], job)
+        # The verified lookup path determines recovery, even on older
+        # gateways that do not supply a diagnostic reference.
+        result["recovered"] = True
+        reference = response.headers.get("X-Clear402-Lookup-ID", "")
+        if re.fullmatch(r"[0-9a-f]{24}", reference):
+            result["lookup_id"] = reference
+        return result, None
 
 
 class History:
@@ -277,6 +284,14 @@ class History:
             prune = any("image" in r or "attachment" in r for r in state.get("reports", []))
             if result:
                 report = {k: job[k] for k in ("id", "title", "parent", "root", "parent_store", "root_store", "source", "wizard") if k in job}
+                if image is None:
+                    recovered = result.pop("recovered", False)
+                    if recovered:
+                        report["delivery"] = "resume_recovered" if job.get("replaying") else "recovered"
+                        if "lookup_id" in result:
+                            report["lookup_id"] = result.pop("lookup_id")
+                    else:
+                        report["delivery"] = "resumed" if job.get("replaying") else "normal"
                 if image:
                     report["image"] = image["receipt"]
                 elif attachment:

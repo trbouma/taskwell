@@ -1506,3 +1506,21 @@ test("ClearCare selects LingSante, confirms attachments and keeps them out of te
   assert.deepEqual(sizes.at(-1),[819,546]);
   assert.equal(sent[2].attachment,"data:image/jpeg;base64,AQ==");
 });
+
+test("session versions distinguish normal, resumed and automatically recovered answers", () => {
+  const elements = {};
+  const node = (tag,text) => ({tag,text,children:[],dataset:{},focus(){},
+    append(...items){this.children.push(...items)},replaceChildren(...items){this.children=items}});
+  const el = id => elements[id] ??= node("div","");
+  const reports = ["normal","recovered","resumed","resume_recovered",undefined].map((delivery,i) =>
+    ({id:String(i),status:"complete",mode:"session",title:"Plan",model:"test",answers:[],delivery}));
+  const context = vm.createContext({el,node,clearTimeout,window:{},document:{getElementById:el},
+    balances:[{id:"session",version:1,name:"ClearCare",reports}],busy:false});
+  vm.runInContext(require("node:fs").readFileSync(__dirname+"/assignments.js","utf8"),context);
+  context.window.assignments.render();
+  const rows = el("reports").children;
+  assert.deepEqual(rows.map(row => row.children[0].children[0].text),
+    ["Completed normally","Automatically recovered","Completed after resume",
+     "Automatically recovered after resume","Completed"]);
+  assert.equal(rows.filter(row=>row.children.some(c=>c.text?.includes("lookup was free"))).length,2);
+});

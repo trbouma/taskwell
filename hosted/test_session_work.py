@@ -83,6 +83,8 @@ class SessionWork(unittest.TestCase):
         first = self.read()
         report, = first["reports"]
         self.assertEqual(report["answers"][0]["estimate"], 8)
+        self.assertEqual(report["delivery"], "normal")
+        self.assertNotIn("lookup_id", report)
         self.assertEqual(self.f.check().json()["available"], 22)
         self.assertEqual(self.post().status_code, 409)
         self.assertEqual(self.post(version=first["version"], parent=report["id"], title="Blue").status_code,202)
@@ -193,12 +195,41 @@ class SessionWork(unittest.TestCase):
             state = self.read()
         self.assertIsNone(state["job"])
         self.assertEqual(len(state["reports"]), 1)
+        self.assertEqual(state["reports"][0]["delivery"], "recovered")
+        self.assertNotIn("lookup_id", state["reports"][0])
         self.assertEqual(len(self.calls), 1)
         self.assertEqual(len(requests), 2)
         self.assertEqual(requests[0].headers["idempotency-key"], requests[1].headers["idempotency-key"])
         self.assertEqual(requests[0].headers["authorization"], requests[1].headers["authorization"])
         binding = hashlib.sha256(json.dumps([self.calls[0][1]], sort_keys=True).encode()).hexdigest()
         self.assertEqual(json.loads(requests[1].content), {"clear402_lookup": binding})
+
+    def test_timeout_during_manual_resume_records_both_steps(self):
+        original = self.mock
+        lookups = []
+        def lost(request):
+            body = json.loads(request.content)
+            if "clear402_lookup" not in body:
+                original(request)
+                raise httpx.ReadTimeout("response lost")
+            lookups.append(body)
+            if len(lookups) == 1:
+                return httpx.Response(404)
+            return httpx.Response(200, headers={"X-Clear402-Lookup-ID": "unexpected"},
+                json=dict(binding=body["clear402_lookup"], answer=self.results[self.calls[0][0]]))
+
+        with patch.object(self, "mock", lost):
+            self.assertEqual(self.post().status_code, 202)
+            pending = self.read()
+            self.assertFalse(pending["reports"])
+            self.data = dict(op="resume", version=pending["version"], id=pending["job"]["id"], key=link.KEY)
+            self.assertEqual(self.post().status_code, 202)
+            report, = self.read()["reports"]
+        self.assertEqual(report["delivery"], "resume_recovered")
+        self.assertNotIn("lookup_id", report)
+        self.assertEqual(self.calls[0], self.calls[1])
+        self.assertEqual(lookups[0], lookups[1])
+        self.assertEqual(len(self.results), 1)
 
     def test_wrong_lookup_binding_leaves_job_pending(self):
         seen = []
@@ -234,7 +265,8 @@ class SessionWork(unittest.TestCase):
         self.assertEqual(self.post(key="sk-"+"b"*64).status_code,409)
         self.assertEqual(self.post(title="another").status_code,400)
         self.assertEqual(self.post().status_code,202)
-        self.assertEqual(len(self.read()["reports"]),1)
+        saved, = self.read()["reports"]
+        self.assertEqual(saved["delivery"], "resumed")
         self.assertEqual(self.calls[0],self.calls[1])
         self.assertEqual(len(self.results),1)
         self.assertEqual(self.post().status_code,409)

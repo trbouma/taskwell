@@ -196,7 +196,8 @@ class HealthWizard(unittest.TestCase):
             data = json.loads(request.content)
             if "clear402_lookup" in data:
                 lookups.append(data)
-                return httpx.Response(200, json=dict(binding=data["clear402_lookup"],
+                return httpx.Response(200, headers={"X-Clear402-Lookup-ID": "d"*24},
+                    json=dict(binding=data["clear402_lookup"],
                     answer=self.results[request.headers["idempotency-key"]]))
             original(request)
             raise httpx.ReadTimeout("lost after settlement")
@@ -214,6 +215,8 @@ class HealthWizard(unittest.TestCase):
         self.assertFalse(state["job"])
         self.assertEqual(len(self.calls), 1)
         self.assertEqual(len(lookups), 1)
+        self.assertEqual(state["reports"][0]["delivery"], "recovered")
+        self.assertEqual(state["reports"][0]["lookup_id"], "d"*24)
         self.assertEqual(set(lookups[0]), {"clear402_lookup"})
         self.assertIn("attachment", state["reports"][0])
         self.assertEqual(self.calls[0][1]["model"], link.MUSE)
