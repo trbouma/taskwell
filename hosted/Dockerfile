@@ -4,7 +4,7 @@ WORKDIR /srv/taskwell
 COPY hosted/requirements.txt .
 RUN pip install --no-cache-dir --only-binary=:all: --require-hashes -r requirements.txt
 COPY --chmod=0644 hosted/identity.py hosted/gateway.py hosted/funding.py hosted/funding.js ./
-COPY --chmod=0644 hosted/server.py hosted/index.html hosted/preview.css hosted/flower-shop.jpg assets/taskwell-logo.svg website/assets/allowance.js ./
+COPY --chmod=0644 hosted/server.py hosted/index.html hosted/model-disclaimer.html hosted/preview.css hosted/flower-shop.jpg assets/taskwell-logo.svg website/assets/allowance.js ./
 RUN mkdir -p -m 0755 vendor
 COPY --chmod=0644 hosted/testdrive.py hosted/balances.py hosted/session_work.py hosted/session_images.py hosted/managed_sessions.py hosted/session_link.py hosted/session_link.js hosted/credits.py hosted/vault.py hosted/balances.html hosted/balances.js ./
 COPY --chmod=0644 hosted/vendor/clear402/client.py hosted/vendor/clear402/protocol.py ./vendor/clear402/

@@ -45,6 +45,21 @@ class Auth(unittest.TestCase):
     def client(self):
         return TestClient(self.app, base_url=s.SITE, follow_redirects=False)
 
+    def test_model_disclaimer_is_public_and_static(self):
+        self.assertIn('href="/model-disclaimer"', self.browser.get("/").text)
+        response = self.browser.get("/model-disclaimer")
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.headers["content-type"].startswith("text/html"))
+        self.assertEqual(response.headers["referrer-policy"], "no-referrer")
+        self.assertNotIn("set-cookie", response.headers)
+        self.assertNotIn("<script", response.text)
+        self.assertFalse(self.cache)
+        for fragment in ("privacy", "guidance", "lingsante"):
+            self.assertIn(f'id="{fragment}"', response.text)
+            self.assertIn(f'href="#{fragment}"', response.text)
+        self.assertIn("LingSante 3.1 Air VL", response.text)
+        self.assertIn("does not guarantee anonymity", response.text)
+
     def start(self):
         response = self.browser.get("/login")
         self.assertTrue(response.headers["location"].startswith(s.OIDC + "/auth?"))

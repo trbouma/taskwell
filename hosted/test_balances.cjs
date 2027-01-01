@@ -1459,6 +1459,10 @@ test("ClearCare selects LingSante, confirms attachments and keeps them out of te
   assert.equal(el("sessionWizard").children[0].label,"Health and Wellness Wizard · LingSante 3.1 Air VL");
   assert.match(el("sessionTerms").textContent,/1 credit per 200 output tokens/);
   assert.equal(el("healthAttachment").hidden,false);
+  const link=el("healthAttachment").children.find(child=>child.tag==="a");
+  assert.equal(link.href,"/model-disclaimer#lingsante");
+  assert.equal(link.target,"_blank");
+  assert.equal(link.rel,"noopener noreferrer");
   const input=el("healthAttachment").children[1].children[0];
   input.files=[{type:"image/png",size:100}];
   el("sessionTask").value="Describe the sample chart";

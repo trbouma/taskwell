@@ -331,10 +331,14 @@ window.assignments = (() => {
     remove.hidden = true;
     input.onchange = () => { remove.hidden = !input.files?.length; };
     remove.onclick = () => { input.value = ""; input.onchange(); };
+    const guidance = node("a", "LingSante uses, limits and privacy ↗");
+    guidance.href = "/model-disclaimer#lingsante";
+    guidance.target = "_blank";
+    guidance.rel = "noopener noreferrer";
     container.append(node("p", "For general education only. Use synthetic examples. OpenRouter and its provider receive the text and any image, including metadata. Leave out personal health information."), label, remove,
       node("small", "Taskwell automatically fits a copy to 1,024 pixels on the longest side and 2 MiB before upload. Your original stays unchanged."),
       node("small", revision ? "Earlier attachments are not resent. Attach the image again if needed." :
-        "The image is kept for pending work only. Completed history and share links include the answer, which can describe the image."));
+        "The image is kept for pending work only. Completed history and share links include the answer, which can describe the image."), guidance);
     return input;
   }
 

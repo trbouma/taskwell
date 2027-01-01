@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="What Taskwell shares with AI providers, how to protect your identity and when to use the Health and Wellness Wizard.">
+  <title>Model disclaimer and privacy · Taskwell</title>
+  <link rel="icon" href="/taskwell-logo.svg">
+  <link rel="stylesheet" href="/preview.css">
+</head>
+<body>
+  <header>
+    <strong><img src="/taskwell-logo.svg" alt="" width="42" height="42">Taskwell</strong>
+    <nav><a href="/">Home</a><a href="https://trbouma.github.io/taskwell/" rel="noreferrer">Documentation ↗</a></nav>
+  </header>
+  <main class="model-guide">
+    <div>
+      <small>Before you ask</small>
+      <h1>Model disclaimer <span>and privacy</span></h1>
+      <p class="guide-lead">You can ask a question without giving the AI provider your name. The words and images you choose to send can still identify you.</p>
+      <nav aria-label="On this page">
+        <a href="#privacy">Who sees what?</a>
+        <a href="#guidance">Using AI answers</a>
+        <a href="#lingsante">Health and Wellness Wizard</a>
+      </nav>
+    </div>
+
+    <section id="privacy" aria-labelledby="privacy-title">
+      <h2 id="privacy-title">Who sees what?</h2>
+      <p>Prepaid credits let you use a model without opening a personal billing account with the company running it. For example, you can ask what happens at a first counselling appointment without giving the model your name, employer or clinic.</p>
+      <dl>
+        <dt>Taskwell</dt>
+        <dd>When you sign in, Taskwell knows your account and saves your instructions and results in your workspace. Signing out leaves that history in place. Anyone with a share link can read the shared result until you revoke access. They can keep a copy.</dd>
+        <dt>Clear402</dt>
+        <dd>Taskwell sends your request and a payment credential to Clear402. It uses the credential to check funds, settle the charge and support recovery. Calls on the same Prepaid Key can be linked. Clear402 uses its own credentials to contact external AI providers.</dd>
+        <dt>The AI provider and model</dt>
+        <dd>Taskwell does not add your account name, email address or sign-in cookie to the model request. Clear402 keeps your payment keys out of the conversation. The services processing your request receive the instructions and any attached image. When you continue a Taskwell, the next model can also receive your earlier instructions and answer, even if you switch providers.</dd>
+      </dl>
+      <p class="guide-note"><strong>Accountless payment does not guarantee anonymity.</strong> Services may record usage details such as timing and token counts. Storage, training and deletion policies vary by provider. Taskwell cannot promise that every provider deletes your request or excludes it from training.</p>
+      <p>Use fictional examples where possible. Remove names, faces, record numbers, location details and image metadata before uploading. Automatic resizing can leave metadata intact. Keep passwords and payment keys out of your instructions.</p>
+    </section>
+
+    <section id="guidance" aria-labelledby="guidance-title">
+      <h2 id="guidance-title">How much should I rely on an answer?</h2>
+      <p>AI can produce a convincing answer that contains errors, overlooks important details or invents sources. Check important facts against original sources. Review generated files and code before you run or share them.</p>
+      <p>Our model recommendations describe where we think each Wizard is useful. A specialist model can still make mistakes. For decisions involving your health, rights, money or safety, seek qualified advice.</p>
+    </section>
+
+    <!-- Add a section with a stable fragment and a link in the page navigation for each model. -->
+    <section id="lingsante" aria-labelledby="lingsante-title">
+      <small>Health and Wellness Wizard</small>
+      <h2 id="lingsante-title">LingSante 3.1 Air VL</h2>
+      <p class="guide-route">inclusionAI · Via Clear402 and OpenRouter · ClearCare credits</p>
+      <p><strong>For general education only.</strong> We recommend this model for explaining wellness terms in plain language, comparing fictional nutrition labels and describing patterns in sample charts.</p>
+      <blockquote>“A sample chart shows 3,000 steps on Monday, 4,500 on Tuesday and 3,500 on Wednesday. What changed, and what can’t we conclude from three days?”</blockquote>
+      <h3>Where to draw the line</h3>
+      <p>The developer describes LingSante as a research model. Taskwell has tested how it handles requests and images. We have not validated its clinical accuracy. It can misread labels, units and visual details.</p>
+      <p>Do not rely on it to diagnose symptoms, interpret clinical scans, choose a treatment, change medication or decide whether to seek urgent care. For personal medical advice, contact a qualified healthcare professional. In an emergency, contact local emergency services.</p>
+      <h3>What happens to my image?</h3>
+      <p>Use synthetic data only. Do not upload personal health records or identifiable photos. OpenRouter and the provider running LingSante receive your question and any attached image. Taskwell keeps the image encrypted while the request is pending so it can recover an interrupted purchase.</p>
+      <p>The original attachment is omitted from completed history and share links. The saved answer can still describe the image or repeat text from it. Review the answer before sharing. To use the picture in a follow-up, attach it again.</p>
+      <nav aria-label="LingSante sources">
+        <a href="https://huggingface.co/inclusionAI/LingSante-3.1-air-VL" rel="noreferrer">Developer’s model card ↗</a>
+        <a href="https://openrouter.ai/docs/guides/privacy/data-collection" rel="noreferrer">OpenRouter data collection ↗</a>
+        <a href="https://openrouter.ai/docs/guides/privacy/provider-logging" rel="noreferrer">Provider retention policies ↗</a>
+      </nav>
+    </section>
+  </main>
+  <footer><a href="/">Back to Taskwell</a></footer>
+</body>
+</html>

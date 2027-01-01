@@ -308,3 +308,18 @@ main.shared-page { display: block; padding: clamp(1rem, 5vw, 3rem) 0; max-width:
 #sharedCredits .remember-option { display: flex; align-items: center; gap: .6rem; }
 #sharedCredits #sessionRemember { width: auto; margin: 0; }
 #rememberedList button { margin: .25rem .5rem .5rem 0; }
+
+/* Public model guidance */
+.model-guide { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; max-width: 50rem; margin: auto; padding: 3rem 0 1rem }
+.model-guide h1 { font-size: clamp(2.25rem, 6vw, 3.8rem); text-wrap: balance }
+.model-guide h2 { font-size: clamp(1.45rem, 4vw, 2rem); margin-bottom: .5rem }
+.model-guide h3 { margin: 1.5rem 0 .4rem }
+.model-guide p { max-width: 68ch; margin: .7rem 0 1rem }
+.model-guide .guide-lead { font-size: 1.18rem; max-width: 55ch }
+.model-guide .guide-route { color: #25569a; font-size: .92rem; font-weight: 600 }
+.model-guide nav { gap: .5rem 1.25rem; margin-top: 1.25rem }
+.model-guide section { scroll-margin-top: 1rem; overflow-wrap: anywhere }
+.model-guide dt { font-weight: 700; margin-top: 1.2rem }
+.model-guide dd { color: #495e78; margin: .25rem 0 0 }
+.model-guide blockquote, .model-guide .guide-note { margin: 1.25rem 0; padding: 1rem; border-left: 4px solid #255bd6; background: #f2f6ff; color: #102848 }
+.model-guide .guide-note { border-color: #ffbe4e; background: #fff8e9 }

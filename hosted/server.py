@@ -233,6 +233,10 @@ def create_app(cache=None, secret=None):
         response.delete_cookie(SESSION, **COOKIE)
         return response
 
+    @app.get("/model-disclaimer")
+    def model_disclaimer():
+        return FileResponse(ROOT / "model-disclaimer.html", media_type="text/html")
+
     @app.get("/flower-shop.jpg")
     def flower_shop():
         return FileResponse(ROOT / "flower-shop.jpg", media_type="image/jpeg")

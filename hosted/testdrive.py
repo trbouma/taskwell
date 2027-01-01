@@ -174,7 +174,7 @@ def guest_page(template):
         "<body>", '<body data-drive="{{deadline}}">')
     template = template.replace('id="rateDetails"', 'id="rateDetails" hidden')
     template = template.split('<nav class="workspace-nav">')[0] + """
-  <nav><a href="/">Home</a><a href="/login">Sign in</a></nav>
+  <nav><a href="/">Home</a><a href="/model-disclaimer" target="_blank" rel="noopener noreferrer">Model disclaimer and privacy ↗</a><a href="/login">Sign in</a></nav>
 </header>
 <main class="library funds drive">
   <div class="intro">
