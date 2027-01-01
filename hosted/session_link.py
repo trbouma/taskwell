@@ -39,7 +39,14 @@ LOCAL = "qwen3:8b"
 GEMINI = "gemini://gemini-3.1-flash-lite"
 CLAUDE = "openrouter://anthropic/claude-sonnet-4.6"
 CLAUDE_ROUTE = "metered-openrouter-claude-sonnet-4-6"
+HEALTH = "openrouter://inclusionai/lingsante-3.1-air-vl"
+HEALTH_ROUTE = "metered-openrouter-lingsante-3-1-air-vl"
+CLEARCARE = ("https://clear.safebox.dev", "cmu-000f9493cb4bc7f6",
+             "0158adaf66b8f8e007cf4056ec66c02ef1acfba8676fb87c274bc545ed95367ba2")
+HEALTH_IMAGE = dict(transport="data_url", formats=["image/jpeg", "image/png"],
+                    max_images=1, max_bytes=131072, max_side=1024)
 PROFILES = {
+    HEALTH_ROUTE: (HEALTH, "openrouter", 4096),
     CLAUDE_ROUTE: (CLAUDE, "openrouter", 16384),
     "metered-boumster-qwen3-8b-coding": (LOCAL, "ollama", 4096),
     "metered-boumster-qwen3-8b-secondary": (LOCAL, "ollama", 4096),
@@ -108,8 +115,11 @@ def catalogue(data, credit):
                 or offer["pricing"] not in ("metered-v1", "metered-v2")):
             raise ValueError
         seen.add(model)
-        models.append(dict(model=model, route=route))
         terms = profile(offer, credit)
+        if model == HEALTH or route == HEALTH_ROUTE:
+            if not terms or "image" not in row.get("architecture", {}).get("input_modalities", []):
+                continue
+        models.append(dict(model=model, route=route))
         if terms:
             profiles.append(terms)
     return models, profiles
@@ -129,6 +139,13 @@ def profile(offer, credit):
             model, provider, limit = PROFILES[route]
             row = metered.describe("Coding", offer, {identity(credit): credit.name}, session=True)
             limit_per_call = qwen.CALL_LIMIT
+            if route == HEALTH_ROUTE:
+                if (identity(credit) != CLEARCARE or offer["pricing"] != "metered-v2"
+                        or offer["coding"].get("image_input") != HEALTH_IMAGE
+                        or offer["input_per_million"] != 0 or offer["cached_input_per_million"] != 0
+                        or offer["output_per_million"] != 5000 or offer["max_charge_limit"] != 21
+                        or offer["output_limit"] != limit or offer["max_tender"] != 1000):
+                    return None
             if route == CLAUDE_ROUTE:
                 if (credit != qwen.CREDIT or offer["pricing"] != "metered-v2"
                         or not 1 <= metered.positive(offer["max_charge_limit"]) <= offer["max_tender"]):
@@ -143,7 +160,7 @@ def profile(offer, credit):
         else:
             # New session offers may use our plain-text completion path. Never
             # downgrade a known model with a mismatched route to generic terms.
-            if (offer["model"] in (qwen.MODEL, LOCAL, GEMINI, CLAUDE)
+            if (offer["model"] in (qwen.MODEL, LOCAL, GEMINI, CLAUDE, HEALTH)
                     or offer["pricing"] != "metered-v2"
                     or not re.fullmatch(r"[a-zA-Z0-9_.-]{1,64}", offer["provider"])):
                 return None

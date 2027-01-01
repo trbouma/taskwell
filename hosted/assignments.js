@@ -5,7 +5,9 @@ window.assignments = (() => {
   let timer, generation = 0, stopped = false, previousOptions, previousReports;
   const sonar = "openrouter://perplexity/sonar-pro";
   const research = row => row.route === "inference-sonar-pro" && row.model === sonar;
+  const healthModel = "openrouter://inclusionai/lingsante-3.1-air-vl";
   const modelNames = new Map([
+    [healthModel, "LingSante 3.1 Air VL"],
     ["openrouter://anthropic/claude-sonnet-4.6", "Claude Sonnet 4.6"],
     ["openrouter://google/gemini-2.5-flash-lite", "Gemini 2.5 Flash-Lite"],
     ["openrouter://openai/gpt-4.1-nano", "GPT-4.1 Nano"],
@@ -117,6 +119,10 @@ window.assignments = (() => {
   function sessionWizards(rows, verified = false) {
     const options = presets(rows).map(p => p.wizard);
     for (const row of rows) {
+      if (verified && row.model === healthModel && row.route === "metered-openrouter-lingsante-3-1-air-vl")
+        options.push({id:"health", name:"Health and Wellness Wizard", model:row.model,
+          instruction:"Explain general wellness in plain language. Use educational examples only. Do not diagnose or prescribe.",
+          example:"Compare the daily step counts in this sample chart and suggest a simple way to build a walking habit."});
       if (row.model === "qwen3:8b" && ["metered-boumster-qwen3-8b-coding",
           "metered-boumster-qwen3-8b-secondary"].includes(row.route))
         options.push({...wizards.find(w => w.id === "local"), model:row.model});
@@ -313,6 +319,24 @@ window.assignments = (() => {
 
   // Keep the new-task picker independent. Saved DOM controls contain only local
   // option numbers and display labels, never API keys or managed handles.
+  function healthUpload(container, revision = false) {
+    const input = node("input", "");
+    input.type = "file";
+    input.accept = "image/png,image/jpeg";
+    const label = node("label", "Optional sample image · PNG or JPEG, up to 128 KiB and 1,024 pixels per side");
+    label.append(input);
+    const remove = node("button", "Remove image");
+    remove.type = "button";
+    remove.className = "secondary";
+    remove.hidden = true;
+    input.onchange = () => { remove.hidden = !input.files?.length; };
+    remove.onclick = () => { input.value = ""; input.onchange(); };
+    container.append(node("p", "For general education only. Use synthetic examples. OpenRouter and its provider receive the text and any image, including metadata. Leave out personal health information."), label, remove,
+      node("small", revision ? "Earlier attachments are not resent. Attach the image again if needed." :
+        "The image is kept for pending work only. Completed history and share links include the answer, which can describe the image."));
+    return input;
+  }
+
   function revisionPicker(container, saved, store, sessions = []) {
     const working = unified() || saved.image ? [] : presets(meteredOffers.filter(row => capacity(balanceFor(row), row) && !balanceFor(row).deposit))
       .map(({wizard, row}) => {
@@ -332,7 +356,8 @@ window.assignments = (() => {
     pay.append(balance);
     wizardLabel.append(wizard);
     balanceLabel.append(node("summary", "Change credits"), pay);
-    container.replaceChildren(wizardLabel, balanceLabel, details);
+    const attachment = node("div", "");
+    container.replaceChildren(wizardLabel, balanceLabel, details, attachment);
     const group = wizardGroup;
     const groups = [...new Set(profiles.map(group))];
     const options = groups.map((key, index) => {
@@ -349,6 +374,8 @@ window.assignments = (() => {
     const selection = () => choices().find(w => w.slot === balance.value && w.current());
     balance.onchange = () => {
       const w = selection();
+      attachment.replaceChildren();
+      if (w?.id === "health") w.upload = healthUpload(attachment, true);
       details.textContent = w ? w.funding + " · " + w.details + " " + w.instruction :
         !groups.length ? "No funded Wizards available. Check your balance and refresh rates." :
         "Choose a funded Wizard and model.";
@@ -1088,6 +1115,6 @@ window.assignments = (() => {
     document.getElementById("run").onclick = () => submitPaid("assign");
   }
   return {render:show, choices, stop, loadMetered,
-    pricing, sessionWizards, sessionProgress, revisionPicker, countText, preferred, wizardGroup, wizardLabelFor,
+    pricing, sessionWizards, sessionProgress, healthUpload, revisionPicker, countText, preferred, wizardGroup, wizardLabelFor,
     matchingWizards: rows => sessionWizards(rows).map(w => w.name)};
 })();

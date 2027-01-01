@@ -258,3 +258,15 @@ or **Resume saved inference request** for the original operation. You can
 retrieve the same returned Credit Key until you confirm collection. Import it
 once into your wallet and verify receipt before selecting **I have collected
 my change**.
+
+## Try the Health and Wellness Wizard
+
+With a funded **ClearCare** balance, choose **Health and Wellness Wizard · LingSante 3.1 Air VL** in My Wizards. Ask a general wellness question or attach one synthetic chart. For example, try this prompt with a sample step-count chart.
+
+> Which days have the most and fewest steps? Describe the pattern in two sentences and suggest one simple way to build a walking habit.
+
+Use a static PNG or JPEG up to 128 KiB and 1,024 pixels per side. The pilot sends your question and any image, including metadata, through Clear402 to OpenRouter and its provider. Use synthetic data only. Leave out personal health information. The Wizard is for general education and has not been evaluated for clinical use.
+
+At 5,000 ClearCare credits per million output tokens, a 300-token answer costs two credits. Text and image input are free. Each answer rounds up separately and costs at most 21 credits, subject to the available balance.
+
+Taskwell keeps the attachment in the encrypted pending request for recovery. Completed history and share links contain the result, which may describe the image. **Continue Taskwell** sends the earlier text. Attach the image again if the next answer needs it.

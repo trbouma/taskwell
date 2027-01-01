@@ -1429,3 +1429,48 @@ test("My Credits retrieves one closed balance at a time and keeps recovery until
   assert.equal(el("refundSaved").checked,false);
   assert.equal(el("cashoutRows").children[0].children[0].text,"ClearCare · 5 awaiting collection");
 });
+
+test("ClearCare selects LingSante, confirms attachments and keeps them out of text revisions", async () => {
+  const elements={}, sent=[], approvals=[];
+  const node=(tag,text)=>({tag,text,value:"",dataset:{},children:[],focus(){},scrollIntoView(){},
+    setAttribute(){},prepend(){},append(...items){this.children.push(...items)},replaceChildren(...items){this.children=items}});
+  const el=id=>elements[id]??=node("div","");
+  el("funding").dataset.unified="yes";
+  const key="managed:"+"c".repeat(32), name="ClearCare - for Healthcare";
+  const model="openrouter://inclusionai/lingsante-3.1-air-vl", route="metered-openrouter-lingsante-3-1-air-vl";
+  const profile={model,route,provider:"openrouter",credit:"care",name,pricing:"metered-v2",
+    input_per_million:0,output_per_million:5000,output:4096,ceiling:21,tender:1000,rate_version:"verified"};
+  const work={reports:[],version:1,managed:[{handle:key,name}]};
+  const context=vm.createContext({window:{addEventListener(){}},clearTimeout,AbortController,
+    Option:function(label,value){this.label=label;this.value=value}, balances:[],el,node,csrf:"csrf",busy:false,
+    document:{body:{dataset:{}},getElementById:el,createElement:node},
+    confirm:text=>{ approvals.push(text); return true; },
+    createImageBitmap:async()=>({width:64,height:64,close(){}}),
+    FileReader:class { readAsDataURL(){this.result="data:image/png;base64,AA==";this.onload();} },
+    async fetch(url,options){
+      if(!options.body)return {ok:true,json:()=>work};
+      const data=JSON.parse(options.body);
+      if(data.op==="start"){sent.push(data);return {status:202};}
+      return {ok:true,json:()=>({name,available:12,reserved:0,state:"active",models:[{model,route}],profiles:[profile]})};
+    }});
+  for(const file of ["assignments.js","session_link.js"])
+    vm.runInContext(require("node:fs").readFileSync(__dirname+"/"+file,"utf8"),context);
+  await tick();
+  assert.equal(el("sessionWizard").children[0].label,"Health and Wellness Wizard · LingSante 3.1 Air VL");
+  assert.match(el("sessionTerms").textContent,/1 credit per 200 output tokens/);
+  assert.equal(el("healthAttachment").hidden,false);
+  const input=el("healthAttachment").children[1].children[0];
+  input.files=[{type:"image/png",size:100}];
+  el("sessionTask").value="Describe the sample chart";
+  await el("sessionRun").onclick();
+  assert.match(approvals[0],/attached image and text/);
+  assert.equal(sent[0].key,key);
+  assert.equal(sent[0].rate_version,"verified");
+  assert.equal(sent[0].attachment,"data:image/png;base64,AA==");
+  const revision=node("div","");
+  const choice=context.window.sessionWork.revisionPicker(revision,{model,credit:"care",source:key,wizard:"Health and Wellness Wizard"});
+  assert.equal(choice().upload.type,"file");
+  assert.equal(await context.window.sessionWork.start("Shorter","parent",node("p",""),choice),true);
+  assert.equal(sent[1].attachment,undefined);
+  assert.equal(sent[1].target.wizard,"Health and Wellness Wizard");
+});

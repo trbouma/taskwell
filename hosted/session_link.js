@@ -56,6 +56,10 @@
       } else {
         el("wizardCost").textContent = "Choose the balance to spend from.";
       }
+      const attachment = el("healthAttachment");
+      attachment.hidden = selected?.id !== "health";
+      attachment.replaceChildren();
+      if (!attachment.hidden) selected.upload = window.assignments.healthUpload(attachment);
       input.placeholder = selected?.example || (selected?.terms.image ?
         "Describe the picture you want, including its style and colours." : "Describe the result you want.");
       input.oninput = () => window.assignments.countText(input, el("wizardLimit"),
@@ -378,8 +382,24 @@
     return () => {
       const choice = selectedRevision();
       if (!choice) return;
-      return eligible.find(w => w.id === choice.id && w.terms === choice.terms);
+      const original = eligible.find(w => w.id === choice.id && w.terms === choice.terms);
+      return original && {...original, upload:choice.upload};
     };
+  }
+
+  async function readAttachment(file) {
+    if (!["image/png", "image/jpeg"].includes(file.type) || !file.size || file.size > 131072)
+      throw Error("Choose a PNG or JPEG up to 128 KiB.");
+    const bitmap = await createImageBitmap(file);
+    try {
+      if (Math.max(bitmap.width, bitmap.height) > 1024) throw Error("Resize the image to 1,024 pixels per side or less.");
+    } finally { bitmap.close(); }
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = reader.onabort = () => reject(Error("Cannot open this file."));
+      reader.readAsDataURL(file);
+    });
   }
 
   async function start(title, parent, feedback, revisionChoice, parent_store) {
@@ -414,9 +434,29 @@
     } else title += " " + option.instruction;
     const disclosure = parent ? "\n\nSend the original instructions (if saved) and this version to " +
       option.name + " using " + terms.model + " via " + terms.provider + "?\n" : "";
-    if (!confirm(title + disclosure + "\n\n" + label(option) + "\n" + describe(terms) +
+    const file = option.id === "health" && option.upload?.files?.[0];
+    const notice = option.id === "health" ?
+      "\n\nEducational use only. Send " + (file ? "the attached image and text" : "text only") +
+      " to LingSante via OpenRouter? Use synthetic data only." : "";
+    if (!confirm(title + notice + disclosure + "\n\n" + label(option) + "\n" + describe(terms) +
         "\nSpend from this balance?")) return false;
-    return send({op:"start", key, rate_version:terms.rate_version, title, parent, parent_store, target}, feedback);
+    let attachment;
+    if (file) {
+      try {
+        attachment = await readAttachment(file);
+      } catch (error) {
+        feedback.textContent = error instanceof DOMException ? "Cannot read this image." : error.message;
+        return false;
+      }
+      const current = parent ? revisionChoice?.() : chosen();
+      if (current?.upload !== option.upload || current.upload.files[0] !== file) {
+        feedback.textContent = "Selection changed. Review the request again.";
+        return false;
+      }
+    }
+    const accepted = await send({op:"start", key, rate_version:terms.rate_version, title, parent, parent_store, target, attachment}, feedback);
+    if (accepted && file) option.upload.value = "";
+    return accepted;
   }
 
   window.sessionWork = {history, start, revisionPicker, reviewCredit, remove:(id, feedback) => send({op:"delete", id}, feedback)};
