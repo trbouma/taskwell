@@ -185,6 +185,16 @@ def install(app, site, session):
         session_work.install(app, site, session, vault)
         template = template.replace("<!--session-script-->", '<script defer src="/session-link.js"></script>')
 
+        @app.get("/pdf-review.mjs")
+        def pdf_review():
+            return FileResponse(ROOT / "pdf-review.mjs", media_type="text/javascript")
+
+        @app.get("/vendor/pdfjs/{module}")
+        def pdf_module(module: str):
+            if module not in ("pdf.min.mjs", "pdf.worker.min.mjs"):
+                raise HTTPException(404)
+            return FileResponse(ROOT / "vendor" / "pdfjs" / module, media_type="text/javascript")
+
         @app.get("/session-link.js")
         def session_script():
             return FileResponse(ROOT / "session_link.js", media_type="text/javascript")
@@ -283,11 +293,16 @@ def install(app, site, session):
             if not report:
                 raise HTTPException(404)
             answer = next((a["answer"] for a in report["answers"] if a["step"] == "Final"), None)
-            if not answer:
+            picture = None
+            if credit == "session" and kind == "pdf" and ("attachment" in report or "image" in report):
+                picture, mime = session_work.History(vault, user).image(report_id)
+                if mime != "image/png":
+                    raise HTTPException(404)
+            if not answer and not picture:
                 raise HTTPException(404)
-            items = reports.document(answer, report["model"] == SONAR)
+            items = reports.document(answer, report["model"] == SONAR) if answer else []
             result = items if kind == "formatted" else Response(
-                reports.pdf(items), media_type="application/pdf",
+                reports.pdf(items, picture), media_type="application/pdf",
                 headers={"Content-Disposition": 'attachment; filename="taskwell-report.pdf"'})
             if access(request) != user:
                 raise HTTPException(401)

@@ -13,7 +13,7 @@ from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
-from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table
+from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Table
 
 # Only these elements cross the JSON boundary. HTML remains literal text.
 TAGS = {"paragraph":"p", "strong":"strong", "em":"em", "s":"s", "blockquote":"blockquote",
@@ -144,7 +144,7 @@ def blocks(items, indent=0, prefix=""):
         prefix = ""
 
 
-def pdf(items):
+def pdf(items, picture=None):
     buffer = BytesIO()
     doc = SimpleDocTemplate(buffer, pagesize=letter, leftMargin=54, rightMargin=54,
                             topMargin=72, bottomMargin=54, title="Taskwell report", author="Taskwell")
@@ -162,5 +162,13 @@ def pdf(items):
         canvas.line(60, 735, 552, 735)
         canvas.restoreState()
 
-    doc.build(list(blocks(items)) or [Spacer(1, 1)], onFirstPage=page, onLaterPages=page)
+    story = []
+    if picture:
+        image = Image(BytesIO(picture), mask="auto")
+        scale = min(492 / image.imageWidth, (320 if items else 620) / image.imageHeight)
+        image.drawWidth = image.imageWidth * scale
+        image.drawHeight = image.imageHeight * scale
+        story.extend([image, Spacer(1, 16)])
+    story.extend(blocks(items))
+    doc.build(story or [Spacer(1, 1)], onFirstPage=page, onLaterPages=page)
     return buffer.getvalue()

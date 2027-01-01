@@ -322,23 +322,52 @@ window.assignments = (() => {
   function healthUpload(container, revision = false) {
     const input = node("input", "");
     input.type = "file";
-    input.accept = "image/png,image/jpeg";
-    const label = node("label", "Optional sample image · PNG or JPEG");
+    input.accept = "image/png,image/jpeg,application/pdf,.pdf";
+    const label = node("label", "Attach one sample · PDF, PNG or JPEG (optional)");
     label.append(input);
-    const remove = node("button", "Remove image");
+    const remove = node("button", "Remove file");
+    const review = node("div", "");
+    review.className = "pdf-review";
+    let controller;
+    input.isPdf = file => file?.type === "application/pdf" || /\.pdf$/i.test(file?.name || "");
     remove.type = "button";
     remove.className = "secondary";
     remove.hidden = true;
-    input.onchange = () => { remove.hidden = !input.files?.length; };
+    input.onchange = async () => {
+      controller?.abort();
+      input.reviewed = null;
+      const file = input.files?.[0];
+      remove.hidden = !file;
+      review.hidden = !input.isPdf(file);
+      review.replaceChildren();
+      if (review.hidden) return;
+      if (!file.size || file.size > 10 * 1024 * 1024) {
+        review.textContent = "Choose a nonempty PDF up to 10 MiB.";
+        return;
+      }
+      controller = new AbortController();
+      const {signal} = controller;
+      const panel = node("div", "Reading PDF on this device…");
+      review.append(panel);
+      try {
+        const pdf = await import("/pdf-review.mjs");
+        if (signal.aborted) return;
+        const selection = await pdf.review(file, panel, signal);
+        if (!signal.aborted && selection) input.reviewed = () => input.files[0] === file && selection();
+      } catch {
+        if (!signal.aborted) panel.textContent = "Cannot open this PDF locally. Try a current browser or remove the file.";
+      }
+    };
+    review.hidden = true;
     remove.onclick = () => { input.value = ""; input.onchange(); };
     const guidance = node("a", "LingSante uses, limits and privacy ↗");
     guidance.href = "/model-disclaimer#lingsante";
     guidance.target = "_blank";
     guidance.rel = "noopener noreferrer";
     container.append(node("p", "For general education only. Use synthetic examples. OpenRouter and its provider receive the text and any image, including metadata. Leave out personal health information."), label, remove,
-      node("small", "Taskwell automatically fits a copy to 1,024 pixels on the longest side and 2 MiB before upload. Your original stays unchanged."),
-      node("small", revision ? "Earlier attachments are not resent. Attach the image again if needed." :
-        "The image is kept for pending work only. Completed history and share links include the answer, which can describe the image."), guidance);
+      node("small", "PDFs up to 10 MiB and 12 pages open locally. Review the text or one page image before sending. Images fit within 1,024 pixels per side and 2 MiB."), review,
+      node("small", (revision ? "Attach the image again if needed. " : "") +
+        "When you send an image, Taskwell stores it for sharing and PDF downloads. Deleting this version also deletes its stored image."), guidance);
     return input;
   }
 
@@ -511,7 +540,8 @@ window.assignments = (() => {
     field.append(url);
     const actions = node("div", "");
     actions.className = "report-actions";
-    const create = node("button", "Create share link");
+    if (saved.attachment) note.textContent = "Anyone with this link can view and copy the attached image and answer. Check both for private details, including faces and labels. Revoking the link cannot remove saved copies.";
+    const create = node("button", saved.attachment ? "Share image and answer" : "Create share link");
     const copy = node("button", "Copy link");
     const revoke = node("button", "Revoke share");
     revoke.className = "secondary";
@@ -555,7 +585,7 @@ window.assignments = (() => {
       }
     }
     box.ontoggle = () => { if (box.open) manage("status"); };
-    create.onclick = () => manage("create");
+    create.onclick = () => manage(saved.attachment ? "create-with-image" : "create");
     revoke.onclick = () => manage("revoke");
     copy.onclick = async () => {
       const link = url.value;
@@ -624,13 +654,18 @@ window.assignments = (() => {
     };
   }
 
+  function pdfLink(credit, id) {
+    const download = node("a", "Download PDF");
+    download.href = api + "/reports/" + encodeURIComponent(credit) + "/" + encodeURIComponent(id) + "/pdf";
+    download.download = "taskwell-report.pdf";
+    return download;
+  }
+
   function reportActions(report, credit, id, details, original) {
     const path = api + "/reports/" + encodeURIComponent(credit) + "/" + encodeURIComponent(id) + "/";
     const buttons = node("div", "");
     buttons.className = "report-actions";
-    const download = node("a", "Download PDF");
-    download.href = path + "pdf";
-    download.download = "taskwell-report.pdf";
+    const download = pdfLink(credit, id);
     const toggle = node("button", "Show Markdown");
     toggle.type = "button";
     toggle.className = "secondary";
@@ -850,11 +885,37 @@ window.assignments = (() => {
     const download = node("a", vector ? "Download SVG" : "Download PNG");
     download.href = preview.src;
     download.download = "taskwell-" + saved.id + (vector ? ".svg" : ".png");
+    const pdf = vector ? node("button", "Print / Save as PDF") : pdfLink("session", saved.id);
+    if (vector) pdf.onclick = async () => {
+      const sheet = node("div", "");
+      sheet.className = "vector-print";
+      const copy = preview.cloneNode();
+      copy.alt = "Taskwell graphic";
+      copy.loading = "eager";
+      sheet.append(node("h1", "Taskwell"), copy);
+      pdf.disabled = true;
+      try {
+        await copy.decode();
+        if (!preview.isConnected) return;
+        document.body.append(sheet);
+        document.body.classList.add("printing-vector");
+        window.print();
+      } catch {
+        note.textContent = "Cannot print this image. Check that the download is still available.";
+      } finally {
+        sheet.remove();
+        document.body.classList.remove("printing-vector");
+        pdf.disabled = false;
+      }
+    };
     preview.onerror = () => {
-      preview.hidden = download.hidden = true;
+      preview.hidden = download.hidden = pdf.hidden = true;
       note.textContent = "Image unavailable or expired. Refresh history to check. Your receipt is saved.";
     };
-    report.append(preview, download);
+    const actions = node("div", "");
+    actions.className = "report-actions";
+    actions.append(download, pdf);
+    report.append(preview, actions);
   }
 
   function show() {
@@ -970,6 +1031,14 @@ window.assignments = (() => {
         "No payment submitted. Check your available credits and try a shorter request." :
         "Stopped before the next payment. Check rates and remaining credits."));
       if (r.image) imageResult(report, r);
+      if (r.attachment) {
+        const picture = node("img", "");
+        picture.className = "generated-image";
+        picture.loading = "lazy";
+        picture.alt = "Image attached to this version";
+        picture.src = "/balances/session/images/" + r.id;
+        report.append(picture);
+      }
       for (const a of [...r.answers].reverse()) {
         const details = node("details","");
         const source = r.model !== sonar && r.status === "complete" && a.step === "Final" && htmlDocument(a.answer);
@@ -985,7 +1054,7 @@ window.assignments = (() => {
           a.output_tokens + " output tokens · " + a.charged + " credits charged"));
         const original = reportText(r, a.answer);
         details.append(original);
-        if (!source && r.status === "complete" && a.step === "Final") {
+        if ((!source || r.attachment) && r.status === "complete" && a.step === "Final") {
           reportActions(report, b.id, r.id, details, original);
         }
         report.append(details);

@@ -57,7 +57,7 @@ try again. Connecting a remembered key again in the same tab counts it once.
 
 Anyone with the link can view and copy that version without signing in.
 They can read a formatted answer, open an interactive HTML preview in a
-sandbox, or view an image until its original download deadline. The page
+sandbox, or view a generated image until its original download deadline. Uploaded images saved with an answer appear above it. The page
 excludes your instructions, drafts, other versions, account and payment details.
 Check the answer itself for anything you want to keep private.
 
@@ -233,7 +233,7 @@ sends your description to GPT Image 2 through OpenRouter. One purchase produces
 one 1,024 × 1,024 PNG at the low quality setting.
 
 Open **My Taskwells** to preview the image, see the charge and remaining
-balance at purchase, and **Download PNG** within 24 hours. The download also
+balance at purchase, and choose **Download PNG** or **Download PDF** within 24 hours. For a vector design, select **Print / Save as PDF** and choose the PDF destination in your browser. The download also
 ends if you delete the version or it leaves history. Keep a local copy.
 **Continue Taskwell** lets you edit the description and approve a new
 image at the current offer. Only the revised text goes to the model, so the composition
@@ -265,8 +265,19 @@ With a funded **ClearCare** balance, choose **Health and Wellness Wizard · Ling
 
 > Which days have the most and fewest steps? Describe the pattern in two sentences and suggest one simple way to build a walking habit.
 
-Choose a static PNG or JPEG. Your browser automatically fits a copy within 1,024 × 1,024 pixels and 2 MiB before upload. It preserves proportions and may compress the copy as a JPEG or reduce its dimensions further. Your original stays unchanged. The pilot sends your question and any image, including metadata, through Clear402 to OpenRouter and its provider. Use synthetic data only. Leave out personal health information. The Wizard is for general education and has not been evaluated for clinical use.
+Attach **one PNG, JPEG or PDF** to a new request or revision. Use synthetic examples only.
+
+For a PDF, Taskwell extracts text in your browser. The original file and filename stay on your device. Choose an unlocked sample up to 10 MiB and 12 pages.
+
+1. Enter a question, such as “Explain the labels and units on this fictional lab report in plain language.”
+2. Check the extracted text against the original. Verify decimals, units and table columns. Edit it or highlight a passage and choose **Keep selected text only**. You can send up to 8,000 characters.
+3. For a scan or chart, select one page as an image instead. Check the preview carefully. Edits to the text do not hide anything in the picture.
+4. Confirm the review and choose **Do a Taskwell**. Confirm the price. LingSante receives your question with the edited text or one page image in a single request.
+
+The excerpt stays encrypted during pending work and recovery. Taskwell does not add it separately to the completed report. The answer may repeat it. A selected page image follows the same storage and sharing rules as an uploaded picture.
+
+For a static PNG or JPEG, choose the image directly. Your browser automatically fits a copy within 1,024 × 1,024 pixels and 2 MiB before upload. It preserves proportions and may compress the copy as a JPEG or reduce its dimensions further. Your original stays unchanged. The pilot sends your question and any image, including metadata, through Clear402 to OpenRouter and its provider. Use synthetic data only. Leave out personal health information. The Wizard is for general education and has not been evaluated for clinical use.
 
 At 5,000 ClearCare credits per million output tokens, a 300-token answer costs two credits. Text and image input are free. Each answer rounds up separately and costs at most 21 credits, subject to the available balance.
 
-Taskwell keeps the attachment in the encrypted pending request for recovery. Completed history and share links contain the result, which may describe the image. **Continue Taskwell** sends the earlier text. Attach the image again if the next answer needs it.
+Taskwell keeps the attachment in the encrypted pending request for recovery. When the answer is ready, Taskwell stores an encrypted copy without file metadata for sharing and PDF downloads. When you delete this version of your Taskwell or it leaves history, Taskwell deletes its stored image and disables its share link. Revoking the link alone keeps the image in your history. People can keep copies they already downloaded. **Download PDF** includes the image above the answer. Review both before choosing **Share image and answer**. Anyone with the link can copy both. **Continue Taskwell** sends the earlier text. Attach the image again if the next answer needs it.

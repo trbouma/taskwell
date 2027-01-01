@@ -470,13 +470,22 @@
     const disclosure = parent ? "\n\nSend the original instructions (if saved) and this version to " +
       option.name + " using " + terms.model + " via " + terms.provider + "?\n" : "";
     const file = option.id === "health" && option.upload?.files?.[0];
+    const pdf = file && option.upload.isPdf(file);
+    const reviewed = pdf ? option.upload.reviewed?.() : null;
+    if (pdf && !reviewed) {
+      feedback.textContent = "Review your PDF selection and check the confirmation box, or remove the file.";
+      return false;
+    }
+    const withImage = pdf ? !!reviewed.attachment : !!file;
     const notice = option.id === "health" ?
-      "\n\nEducational use only. Send " + (file ? "the attached image and text" : "text only") +
-      " to LingSante via OpenRouter? Use synthetic data only." : "";
+      "\n\nEducational use only. Send " + (reviewed?.pdf_text ? "the reviewed PDF text and question" :
+        withImage ? "the attached image and text" : "text only") +
+      " to LingSante via OpenRouter? Use synthetic data only." +
+      (withImage ? " Taskwell saves the image for PDF downloads and sharing. Anyone with a share link can see it. Deleting this version deletes the stored image." : "") : "";
     if (!confirm(title + notice + disclosure + "\n\n" + label(option) + "\n" + describe(terms) +
         "\nSpend from this balance?")) return false;
-    let attachment;
-    if (file) {
+    let attachment = reviewed?.attachment;
+    if (file && !pdf) {
       preparingImage = true;
       feedback.textContent = "Preparing your image on this device…";
       try {
@@ -493,8 +502,12 @@
         return false;
       }
     }
-    const accepted = await send({op:"start", key, rate_version:terms.rate_version, title, parent, parent_store, target, attachment}, feedback);
-    if (accepted && file) option.upload.value = "";
+    const accepted = await send({op:"start", key, rate_version:terms.rate_version, title, parent, parent_store, target,
+      pdf_text:reviewed?.pdf_text, attachment, save_attachment:attachment ? true : undefined}, feedback);
+    if (accepted && file) {
+      option.upload.value = "";
+      option.upload.onchange();
+    }
     return accepted;
   }
 

@@ -35,6 +35,13 @@ async function displayShare() {
       } else if (data.parts.length) {
         for (const part of data.parts) result.append(window.assignments.formattedPart(part));
       } else result.textContent = data.answer;
+      if (data.attachment) {
+        const image = node("img", "");
+        image.alt = "Image attached to this answer";
+        const bytes = Uint8Array.from(atob(data.attachment), c => c.charCodeAt(0));
+        image.src = URL.createObjectURL(new Blob([bytes], {type:"image/png"}));
+        result.prepend(image);
+      }
     }
     status.hidden = true;
   } catch {

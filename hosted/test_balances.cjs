@@ -1175,7 +1175,10 @@ test(mode === "vector" ? "Graphic Design Wizard confirms one capped purchase and
   if(vector) assert.ok(report.children.some(e=>e.text?.includes("5,721 SVG tokens")));
   if(metered) assert.ok(report.children.some(e=>e.text?.includes("196 output tokens")));
   assert.equal(report.children.find(e=>e.tag==="img").src,"/balances/session/images/done");
-  assert.equal(report.children.find(e=>e.tag==="a").download,vector ? "taskwell-done.svg" : "taskwell-done.png");
+  const links=report.children.find(e=>e.className==="report-actions").children;
+  assert.equal(links[0].download,vector ? "taskwell-done.svg" : "taskwell-done.png");
+  if(vector) assert.match(links[1].text,/Save as PDF/);
+  else assert.equal(links[1].href,"/balances/reports/session/done/pdf");
   assert.equal(el("sessionForm").hidden,true);
 });
 
@@ -1470,6 +1473,8 @@ test("ClearCare selects LingSante, confirms attachments and keeps them out of te
   assert.match(approvals[0],/attached image and text/);
   assert.equal(sent[0].key,key);
   assert.equal(sent[0].rate_version,"verified");
+  assert.equal(sent[0].save_attachment,true);
+  assert.match(approvals[0],/share link/);
   assert.equal(sent[0].attachment,"data:image/png;base64,AA==");
   const revision=node("div","");
   const choice=context.window.sessionWork.revisionPicker(revision,{model,credit:"care",source:key,wizard:"Health and Wellness Wizard"});

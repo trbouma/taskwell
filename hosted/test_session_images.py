@@ -158,6 +158,15 @@ class ImageWizard(unittest.TestCase):
         self.assertTrue(self.f.check().json()["profiles"])
         self.assertFalse(self.calls)
 
+    def test_generated_image_pdf_respects_expiry(self):
+        self.assertEqual(self.post().status_code, 202)
+        report, = self.read()["reports"]
+        path = "/balances/reports/session/" + report["id"] + "/pdf"
+        self.assertIn(b"/Subtype /Image", self.client.get(path).content)
+        with patch("session_images.time.time", return_value=report["image"]["expires_at"] + 1):
+            self.assertEqual(self.client.get(path).status_code, 410)
+        self.assertEqual(len(self.calls), 1)
+
     def test_private_download_revisions_and_delete(self):
         self.assertEqual(self.post().status_code, 202)
         state = self.read()

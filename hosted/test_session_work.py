@@ -66,6 +66,10 @@ class SessionWork(unittest.TestCase):
             time.sleep(.02)
         self.fail("worker did not finish")
 
+    def test_other_routes_reject_pdf_text(self):
+        self.assertEqual(self.post(pdf_text="example").status_code, 400)
+        self.assertFalse(self.calls)
+
     def test_text_route_rejects_attachment(self):
         self.assertEqual(self.post(attachment="data:image/png;base64,AA==").status_code, 400)
         self.assertFalse(self.calls)

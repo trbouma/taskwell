@@ -19,6 +19,10 @@
 !hosted/session_images.py
 !hosted/managed_sessions.py
 !hosted/session_link.js
+!hosted/pdf-review.mjs
+!hosted/vendor/pdfjs/pdf.min.mjs
+!hosted/vendor/pdfjs/pdf.worker.min.mjs
+!hosted/vendor/pdfjs/LICENSE
 !hosted/credits.py
 !hosted/vault.py
 !hosted/balances.html

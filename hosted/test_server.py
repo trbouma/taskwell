@@ -59,6 +59,7 @@ class Auth(unittest.TestCase):
             self.assertIn(f'href="#{fragment}"', response.text)
         self.assertIn("LingSante 3.1 Air VL", response.text)
         self.assertIn("does not guarantee anonymity", response.text)
+        self.assertIn("deletes its stored image and disables its share link", response.text)
 
     def start(self):
         response = self.browser.get("/login")

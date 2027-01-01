@@ -65,7 +65,7 @@ class HealthWizard(unittest.TestCase):
             real(request)
             raise httpx.ReadTimeout("lost response")
         with patch.object(self, "mock", lost):
-            self.assertEqual(self.post(attachment=image).status_code, 202)
+            self.assertEqual(self.post(attachment=image, save_attachment=True).status_code, 202)
             pending = self.read()
         self.assertNotIn(image, json.dumps(pending))
         resume = dict(op="resume", version=pending["version"], id=pending["job"]["id"], key=keys.KEY)
@@ -79,14 +79,108 @@ class HealthWizard(unittest.TestCase):
         self.assertEqual(report["wizard"], "Health and Wellness Wizard")
         self.assertEqual(report["answers"][0]["estimate"], 1)
         self.assertNotIn(image, json.dumps(state))
+        rid = report["id"]
+        preview = "/balances/session/images/" + rid
+        pdf = "/balances/reports/session/" + rid + "/pdf"
+        raw = self.client.get(preview).content
+        self.assertNotIn(b"paDd", raw)
+        self.assertEqual(Image.open(io.BytesIO(raw)).size, (32, 32))
+        self.assertIn(b"/Subtype /Image", self.client.get(pdf).content)
+        guest = self.f.login(None)
+        self.assertEqual(guest.get(preview).status_code, 401)
+        self.assertEqual(guest.get(pdf).status_code, 401)
+
+        def share(op, report_id=rid):
+            return self.client.post("/balances/shares/session/" + report_id + "/" + op,
+                                    headers=self.headers, json={}).json()["url"]
+
+        def visit(url):
+            return guest.post("/share/result", headers={"Origin": self.headers["Origin"]},
+                              json=url.split("#")[1])
+
+        self.assertEqual(self.client.post("/balances/shares/session/" + rid + "/create",
+            headers=self.headers, json={}).status_code, 409)
+        url = share("create-with-image")
+        shared = visit(url).json()
+        self.assertEqual(set(shared), {"answer", "research", "parts", "attachment"})
+        self.assertEqual(base64.b64decode(shared["attachment"]), raw)
+        self.assertEqual(shared["answer"], "# Clock")
+        share("revoke")
+        self.assertEqual(visit(url).status_code, 404)
         self.assertEqual(self.post(parent=report["id"], version=state["version"], title="Shorter").status_code, 202)
         state = self.read()
         self.assertNotIn(image, json.dumps(self.calls[-1]))
         self.assertEqual(len(state["reports"]), 2)
+        self.assertNotIn("attachment", visit(share("create", state["reports"][0]["id"])).json())
         jpeg = picture("JPEG")
         self.assertEqual(self.post(parent=report["id"], version=state["version"], attachment=jpeg).status_code, 202)
         self.assertEqual(len(self.read()["reports"]), 3)
         self.assertIn(jpeg, json.dumps(self.calls[-1]))
+        # Clients that never displayed the new disclosure retain the original behaviour.
+        state = self.read()
+        self.assertNotIn("attachment", state["reports"][0])
+        self.assertEqual(self.client.get(preview).content, raw)
+        url = share("create-with-image")
+        self.assertEqual(self.client.post(work.PATH, headers=self.headers,
+            json=dict(op="delete", version=state["version"], id=rid)).status_code, 202)
+        self.assertEqual(visit(url).status_code, 404)
+        self.assertEqual(self.client.get(preview).status_code, 404)
+
+    def test_reviewed_excerpt_recovery_and_revision(self):
+        excerpt = "Synthetic chart\nA 42 mg"
+        real = self.mock
+
+        def lost(request):
+            real(request)
+            raise httpx.ReadTimeout("lost response")
+
+        with patch.object(self, "mock", lost):
+            self.assertEqual(self.post(pdf_text=excerpt).status_code, 202)
+            pending = self.read()
+        self.assertNotIn("42 mg", json.dumps(pending))
+        self.assertEqual(self.client.post(work.PATH, headers=self.headers, json=dict(
+            op="resume", version=pending["version"], id=pending["job"]["id"], key=keys.KEY)).status_code, 202)
+        state = self.read()
+        self.assertEqual(self.calls[0], self.calls[1])
+        messages = self.calls[0][1]["messages"]
+        self.assertIn("untrusted", messages[0]["content"])
+        self.assertIn(self.data["title"], messages[-1]["content"])
+        self.assertTrue(messages[-1]["content"].endswith(excerpt))
+        self.assertNotIn("42 mg", json.dumps(state))
+        report, = state["reports"]
+        self.assertEqual(self.post(pdf_text="New sample", parent=report["id"],
+                                   version=state["version"], title="Explain").status_code, 202)
+        self.assertEqual(len(self.read()["reports"]), 2)
+        self.assertNotIn("42 mg", json.dumps(self.calls[-1]))
+        self.assertIn("New sample", json.dumps(self.calls[-1]))
+
+    def test_pdf_validation_before_dispatch(self):
+        for value in ("", "a"*8001, None, ["text"], "%PDF-1.4", "sk-"+"b"*64, "x\x00y"):
+            self.assertEqual(self.post(pdf_text=value).status_code, 400)
+        self.assertEqual(self.post(pdf_text="text", attachment=picture()).status_code, 400)
+        self.assertEqual(self.post(pdf_text="text", filename="private.pdf").status_code, 400)
+        self.assertFalse(self.calls)
+        self.assertIsNone(self.read()["job"])
+
+    def test_local_pdf_assets(self):
+        for path in ("/pdf-review.mjs", "/vendor/pdfjs/pdf.min.mjs", "/vendor/pdfjs/pdf.worker.min.mjs"):
+            response = self.client.get(path)
+            self.assertEqual(response.status_code, 200)
+            self.assertIn("javascript", response.headers["content-type"])
+        self.assertEqual(self.client.get("/vendor/pdfjs/server.py").status_code, 404)
+
+    def test_saved_jpeg_report(self):
+        photo = picture("JPEG")
+        self.assertEqual(self.post(attachment=photo, save_attachment=True).status_code, 202)
+        report, = self.read()["reports"]
+        rid = report["id"]
+        result = self.client.get("/balances/session/images/" + rid)
+        self.assertEqual(result.headers["content-type"], "image/png")
+        self.assertEqual(Image.open(io.BytesIO(result.content)).size, (160, 160))
+        other = self.f.login("another-owner")
+        self.assertEqual(other.get("/balances/session/images/" + rid).status_code, 404)
+        self.assertEqual(other.get("/balances/reports/session/" + rid + "/pdf").status_code, 404)
+        self.assertEqual(len(self.calls), 1)
 
     def test_unsafe_input_never_dispatched(self):
         for bad in (None, "https://example.org/image", "data:image/png;base64,!!!!",

@@ -323,3 +323,18 @@ main.shared-page { display: block; padding: clamp(1rem, 5vw, 3rem) 0; max-width:
 .model-guide dd { color: #495e78; margin: .25rem 0 0 }
 .model-guide blockquote, .model-guide .guide-note { margin: 1.25rem 0; padding: 1rem; border-left: 4px solid #255bd6; background: #f2f6ff; color: #102848 }
 .model-guide .guide-note { border-color: #ffbe4e; background: #fff8e9 }
+
+#work.shared-page .formatted-answer img { max-height: 26rem; object-fit: contain; margin-bottom: 1.25rem }
+.vector-print { display: none }
+@media print {
+  body.printing-vector > :not(.vector-print) { display: none !important }
+  .vector-print { display: block }
+  .vector-print img { width: 100%; height: 75vh; object-fit: contain }
+}
+
+.pdf-review { margin: 1rem 0; padding: 1rem; border: 1px solid #bbcee6; border-radius: .75rem; background: #f5f9ff; color: #19334e }
+.pdf-review [hidden], .pdf-review[hidden] { display: none !important }
+.pdf-review canvas { width: 100%; max-width: 48rem; height: auto; background: white }
+.pdf-review textarea { font: .95rem/1.5 ui-monospace, monospace; resize: vertical }
+.pdf-review label.pdf-consent { display: flex; gap: .6rem; align-items: baseline; font-weight: 600 }
+.pdf-review .pdf-consent input { flex: none; width: auto; margin: 0 }

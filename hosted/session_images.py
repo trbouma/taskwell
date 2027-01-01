@@ -213,25 +213,27 @@ def store(db, vault, owner, reports, image):
         owner BLOB, report TEXT, expires INTEGER, sealed BLOB,
         PRIMARY KEY(owner, report))""")
     db.execute("DELETE FROM taskwell_images WHERE expires<=?", (int(time.time()),))
-    kept = {r["id"] for r in reports if "image" in r}
+    kept = {r["id"] for r in reports if "image" in r or "attachment" in r}
     for (saved,) in db.execute("SELECT report FROM taskwell_images WHERE owner=?", (owner,)).fetchall():
         if saved not in kept:
             db.execute("DELETE FROM taskwell_images WHERE owner=? AND report=?", (owner, saved))
-    if image and image["raw"] and image["receipt"]["expires_at"] > time.time():
+    # Report attachments have no independent deadline and leave with their version.
+    expiry = image["receipt"]["expires_at"] if image and "image" in reports[0] else None
+    if image and image["raw"] and (expiry is None or expiry > time.time()):
         report = reports[0]["id"]
         nonce = secrets.token_bytes(12)
         sealed = nonce + vault.cipher.encrypt(nonce, image["raw"], owner + report.encode())
         db.execute("INSERT INTO taskwell_images VALUES (?,?,?,?)",
-                   (owner, report, image["receipt"]["expires_at"], sealed))
+                   (owner, report, expiry, sealed))
 
 
 def retrieve(db, vault, owner, report):
     state = vault.read_key(db, owner)
-    receipt = next((r["image"] for r in state.get("reports", [])
-                    if r["id"] == report and "image" in r), None)
+    receipt = next((r.get("image") or r.get("attachment") for r in state.get("reports", [])
+                    if r["id"] == report), None)
     if not receipt:
         raise HTTPException(404)
-    if receipt["expires_at"] <= time.time():
+    if "expires_at" in receipt and receipt["expires_at"] <= time.time():
         db.execute("PRAGMA secure_delete=ON")
         db.execute("DELETE FROM taskwell_images WHERE expires<=?", (int(time.time()),))
         db.commit()

@@ -1,5 +1,6 @@
 """Read-only links to individual completed results. No copied reports or payment state."""
 from contextlib import closing
+import base64
 import json
 from pathlib import Path
 import re
@@ -35,11 +36,11 @@ def result(db, vault, index, rid):
             (index, rid, time.time())
         ).fetchone():
             raise HTTPException(410)
-        return None, False, expiry
+        return None, False, expiry, False
     answer = next((a["answer"] for a in report["answers"] if a["step"] == "Final"), None)
     if not answer:
         raise HTTPException(404)
-    return answer, report["model"] == SONAR, None
+    return answer, report["model"] == SONAR, None, "attachment" in report
 
 
 def install(app, site, session, vault, metered):
@@ -57,7 +58,9 @@ def install(app, site, session, vault, metered):
         target = vault.tag("share-target-v1", index.hex(), rid)
         with closing(vault.connect()) as db, db:
             db.execute("BEGIN" if op == "status" else "BEGIN IMMEDIATE")
-            _, _, expires = result(db, vault, index, rid)
+            _, _, expires, attached = result(db, vault, index, rid)
+            if op in ("create", "create-with-image") and attached != (op == "create-with-image"):
+                raise HTTPException(409, "Review the attached image before creating the link")
             if op == "revoke":
                 db.execute("DELETE FROM taskwell_shares WHERE target=?", (target,))
                 return {"url": None}
@@ -66,7 +69,7 @@ def install(app, site, session, vault, metered):
             if row:
                 lookup, sealed = row
                 token, _, _ = json.loads(vault.cipher.decrypt(sealed[:12], sealed[12:], target + lookup))
-            elif op == "create":
+            elif op in ("create", "create-with-image"):
                 token = secrets.token_urlsafe(32)
                 lookup = vault.tag("share-link-v1", token)
                 nonce = secrets.token_bytes(12)
@@ -78,7 +81,7 @@ def install(app, site, session, vault, metered):
     @app.post("/balances/shares/{store}/{rid}/{op}")
     async def owner(request: Request, store: str, rid: str, op: str):
         user = await session_link.authorize(request, session, site, "application/json")
-        if op not in ("create", "status", "revoke") or not re.fullmatch("[0-9a-f]{32}", rid):
+        if op not in ("create", "create-with-image", "status", "revoke") or not re.fullmatch("[0-9a-f]{32}", rid):
             raise HTTPException(404)
         if await session_link.body(request, 2) != b"{}":
             raise HTTPException(400)
@@ -106,12 +109,16 @@ def install(app, site, session, vault, metered):
             if not secrets.compare_digest(saved, token):
                 raise HTTPException(404)
             index = bytes.fromhex(key)
-            answer, research, expires = result(db, vault, index, rid)
+            answer, research, expires, attached = result(db, vault, index, rid)
             if expires:
                 raw, media = session_images.retrieve(db, vault, index, rid)
                 return Response(raw, media_type=media, headers=ROBOTS)
-        # Only final output crosses the public boundary, never the report object.
-        return {"answer": answer, "parts": reports.document(answer, research), "research": research}
+            public = {"answer": answer, "research": research}
+            if attached:
+                raw, _ = session_images.retrieve(db, vault, index, rid)
+                public["attachment"] = base64.b64encode(raw).decode("ascii")
+        public["parts"] = reports.document(answer, research)
+        return public
 
     @app.post("/share/result")
     async def shared_result(request: Request):
