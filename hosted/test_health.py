@@ -190,6 +190,17 @@ class HealthWizard(unittest.TestCase):
         self.assertFalse(self.calls)
 
     def test_muse_profile_and_image(self):
+        original = self.mock
+        lookups = []
+        def lost(request):
+            data = json.loads(request.content)
+            if "clear402_lookup" in data:
+                lookups.append(data)
+                return httpx.Response(200, json=dict(binding=data["clear402_lookup"],
+                    answer=self.results[request.headers["idempotency-key"]]))
+            original(request)
+            raise httpx.ReadTimeout("lost after settlement")
+        self.enterContext(patch.object(self, "mock", lost))
         offer = dict(self.offer, model=link.MUSE, route_id=link.MUSE_ROUTE,
                      provider="cheaperinference", output_limit=8192, max_charge_limit=41,
                      coding=dict(self.offer["coding"], max_tokens=8192))
@@ -199,6 +210,12 @@ class HealthWizard(unittest.TestCase):
         self.assertEqual((profile["output"], profile["ceiling"]), (8192, 41))
         self.assertEqual(self.post(rate_version=offer["rate_version"], attachment=sized_png(1024),
                                    save_attachment=True).status_code, 202)
+        state = self.read()
+        self.assertFalse(state["job"])
+        self.assertEqual(len(self.calls), 1)
+        self.assertEqual(len(lookups), 1)
+        self.assertEqual(set(lookups[0]), {"clear402_lookup"})
+        self.assertIn("attachment", state["reports"][0])
         self.assertEqual(self.calls[0][1]["model"], link.MUSE)
         self.assertEqual(self.read()["reports"][0]["wizard"], "Health and Wellness Wizard")
         for change in (dict(provider="openrouter"), dict(route_id=link.HEALTH_ROUTE),

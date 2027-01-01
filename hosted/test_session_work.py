@@ -1,4 +1,5 @@
 """No external network, production credentials or real payments."""
+import hashlib
 import json
 import time
 import unittest
@@ -45,6 +46,8 @@ class SessionWork(unittest.TestCase):
         self.assertNotIn("x-cashu", request.headers)
         self.assertNotIn(link.KEY.encode(), request.content)
         key = request.headers["idempotency-key"]
+        if "clear402_lookup" in json.loads(request.content):
+            return httpx.Response(404)
         self.calls.append((key, json.loads(request.content)))
         if key not in self.results:
             self.f.balance["available"] -= 4 if self.calls[-1][1]["model"] == session_link.LOCAL else 8
@@ -172,6 +175,49 @@ class SessionWork(unittest.TestCase):
         self.assertIn(target["instruction"], messages[2]["content"])
         self.assertEqual(self.client.get("/balances/data").json(), self.before)
         self.f.exchange.assert_not_called()
+
+    def test_automatic_lookup_after_gateway_timeout(self):
+        requests = []
+        original = self.mock
+
+        def lost(request):
+            requests.append(request)
+            if len(requests) == 1:
+                original(request)
+                return httpx.Response(504, text="Gateway timeout")
+            binding = json.loads(request.content)["clear402_lookup"]
+            return httpx.Response(200, json=dict(binding=binding, answer=self.results[self.calls[0][0]]))
+
+        with patch.object(self, "mock", lost):
+            self.assertEqual(self.post().status_code, 202)
+            state = self.read()
+        self.assertIsNone(state["job"])
+        self.assertEqual(len(state["reports"]), 1)
+        self.assertEqual(len(self.calls), 1)
+        self.assertEqual(len(requests), 2)
+        self.assertEqual(requests[0].headers["idempotency-key"], requests[1].headers["idempotency-key"])
+        self.assertEqual(requests[0].headers["authorization"], requests[1].headers["authorization"])
+        binding = hashlib.sha256(json.dumps([self.calls[0][1]], sort_keys=True).encode()).hexdigest()
+        self.assertEqual(json.loads(requests[1].content), {"clear402_lookup": binding})
+
+    def test_wrong_lookup_binding_leaves_job_pending(self):
+        seen = []
+        original = self.mock
+
+        def lost(request):
+            seen.append(json.loads(request.content))
+            if len(seen) == 1:
+                original(request)
+                raise httpx.ReadTimeout("response lost")
+            return httpx.Response(200, json=dict(binding="0"*64, answer=self.results[self.calls[0][0]]))
+
+        with patch.object(self, "mock", lost):
+            self.assertEqual(self.post().status_code, 202)
+            state = self.read()
+        self.assertTrue(state["job"])
+        self.assertFalse(state["reports"])
+        self.assertEqual(len(seen), 2)
+        self.assertEqual(set(seen[1]), {"clear402_lookup"})
 
     def test_uncertain_replay_after_depletion(self):
         self.f.balance["available"] = 8

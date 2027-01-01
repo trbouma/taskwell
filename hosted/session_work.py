@@ -138,32 +138,64 @@ def purchase(key, job):
                       timeout=httpx.Timeout(timeout, connect=6)) as client:
         if "image" in job["terms"]:
             return session_images.purchase(client, headers, job)
-        with client.stream("POST", "/v1/chat/completions", headers=headers, json=job["payload"]) as r:
-            raw = bytearray()
-            for part in r.iter_bytes():
-                raw.extend(part)
-                if len(raw) > 524288:
-                    raise ValueError
-            result = json.loads(raw)
-            if r.status_code == 200:
-                return answer(result, job), None
-            code = result["error"]["code"]
-            if (r.status_code, code) in {
-                (409, "purchase_not_charged"), (409, "purchase_cancelled"),
-                (502, "coding_output_limit"), (502, "provider_unavailable"),
-                (502, "coding_invalid_response"), (504, "coding_timeout"),
-            }:
-                return None, code
-            # A rejection on replay does not necessarily resolve the first attempt.
-            if not job.get("replaying") and (r.status_code, code) in {
-                (402, "insufficient_credits"), (400, "invalid_messages"), (400, "call_limit_exceeded"),
-                (409, "purchase_pending"), (409, "topup_pending"),
-                (409, "tender_limit_exceeded"), (503, "provider_unavailable"),
-                (401, "invalid_api_key"), (409, "purchase_busy"),
-                (429, "session_queue_full"), (429, "session_queue_timeout"),
-            }:
-                return None, code
+        status = None
+        try:
+            with client.stream("POST", "/v1/chat/completions", headers=headers, json=job["payload"]) as r:
+                status = r.status_code
+                result = read_response(r)
+        except (httpx.TimeoutException, httpx.ReadError, httpx.RemoteProtocolError):
+            return completed_answer(client, headers, job)
+        except ValueError:
+            if status != 504:
+                raise
+            return completed_answer(client, headers, job)
+        if status == 504:
+            error = result.get("error") if isinstance(result, dict) else None
+            if not isinstance(error, dict) or error.get("code") != "coding_timeout":
+                return completed_answer(client, headers, job)
+    if status == 200:
+        return answer(result, job), None
+    code = result["error"]["code"]
+    if (status, code) in {
+        (409, "purchase_not_charged"), (409, "purchase_cancelled"),
+        (502, "coding_output_limit"), (502, "provider_unavailable"),
+        (502, "coding_invalid_response"), (504, "coding_timeout"),
+    }:
+        return None, code
+    # A rejection on replay does not necessarily resolve the first attempt.
+    if not job.get("replaying") and (status, code) in {
+        (402, "insufficient_credits"), (400, "invalid_messages"), (400, "call_limit_exceeded"),
+        (409, "purchase_pending"), (409, "topup_pending"),
+        (409, "tender_limit_exceeded"), (503, "provider_unavailable"),
+        (401, "invalid_api_key"), (409, "purchase_busy"),
+        (429, "session_queue_full"), (429, "session_queue_timeout"),
+    }:
+        return None, code
+    raise ValueError
+
+
+def read_response(response):
+    raw = bytearray()
+    for part in response.iter_bytes():
+        raw.extend(part)
+        if len(raw) > 524288:
             raise ValueError
+    return json.loads(raw)
+
+
+def completed_answer(client, headers, job):
+    # Clear402 binds Taskwell's explicit non-streaming payload with change.digest.
+    # No model, prompt or attachment goes into this one lookup. A miss, timeout
+    # or invalid receipt leaves the encrypted checkpoint for manual recovery.
+    binding = hashlib.sha256(json.dumps([job["payload"]], sort_keys=True).encode()).hexdigest()
+    with client.stream("POST", "/v1/chat/completions", headers=headers,
+                       json={"clear402_lookup": binding}, timeout=httpx.Timeout(12, connect=6)) as response:
+        if response.status_code != 200:
+            raise ValueError
+        saved = read_response(response)
+        if saved["binding"] != binding:
+            raise ValueError
+        return answer(saved["answer"], job), None
 
 
 class History:

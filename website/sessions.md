@@ -37,6 +37,20 @@ For example, Community Food Bank shares may appear in My Credits even when
 no Wizard accepts them. Choose **Connect an existing Session API Key**
 to connect a compatible shared balance. Refreshing Wizards is free.
 
+## What happens if the connection times out?
+
+For text answers, including questions with a picture or reviewed PDF excerpt,
+Taskwell automatically checks once for a completed answer on the original
+Prepaid Key. This check cannot run the model or charge you. It sends a request
+identifier and a fingerprint instead of sending your question or image again.
+If it finds the matching answer, Taskwell saves it in **My Taskwells** with
+the original attachment and version history.
+
+If the result is still unconfirmed, keep the original job and use **Resume saved
+inference request**. A manual resume can finish a pending purchase. Starting
+a new Taskwell would be a separate purchase. Image and vector generation keep
+their existing recovery controls.
+
 ## What can I spend?
 
 Two Session API Keys holding 2,300 and 3,100 Inference Credits give you
